@@ -37,3 +37,52 @@ Success is not lines of code or number of features. It's a working habit and an 
 ## Test fixture
 
 `examples/synthetic_tone.wav` is a short generated tone, not personal speech. `examples/record_example.json` refers to its exact SHA-256 and demonstrates the planned record format.
+
+## M0 setup and usage
+
+Needs Python 3.12. No third-party dependencies.
+
+```bash
+# Linux / macOS / WSL2
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
+```
+
+```powershell
+# Windows (PowerShell)
+py -3.12 -m venv .venv; .venv\Scripts\Activate.ps1
+pip install -e .
+```
+
+Without installing, run `PYTHONPATH=src python3 -m voice_archive ...`.
+
+Choose an archive folder **outside this repository and outside OneDrive or pCloud folders**. `init` refuses such paths.
+
+```bash
+export VOICE_ARCHIVE_ROOT=~/voice-archive-data      # or pass --archive PATH
+voice-archive init
+voice-archive import /path/to/exported-audio --dry-run   # shows what would happen
+voice-archive import /path/to/exported-audio             # copy-only, source never changed
+voice-archive list [--json]                              # records, or a deterministic inventory
+voice-archive verify                                     # checks hashes and references, exit 1 on problems
+```
+
+Import options: `--device NAME` (default `unknown`), `--recursive` (sub-folders; symbolic links are never followed).
+Supported extensions: `.wav .mp3 .m4a`. Other files are reported and skipped. `.wma` stays out until a real Kodak sample shows it is needed.
+
+### Tests
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -t .
+python3 scripts/mutation_check.py     # breaks the code on purpose; every mutant must fail a test
+```
+
+Tests use only synthetic data, run offline, and keep the archive in a temporary folder.
+
+### Known limits (M0)
+
+- The writer lock uses `fcntl` on Linux/macOS and `msvcrt` on Windows. The Windows path is not tested yet.
+- A repeat import counts as the same occurrence when relative path, size, mtime and hash match. Two different folders with the same relative path and mtime look the same.
+- File names are stored as the OS reports them. macOS may return different Unicode forms (NFC/NFD) for the same name.
+- Duration is read for WAV only. File mtime on the recorder's file system may carry a wrong time zone; it is only ever a candidate with status `unverified`.
+- `fsync` calls cannot be checked by tests.
