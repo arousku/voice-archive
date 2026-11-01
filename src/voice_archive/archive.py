@@ -1,0 +1,136 @@
+"""Archive layout, location safety checks, single-writer lock and atomic writes."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import uuid
+from pathlib import Path
+
+SCHEMA_VERSION = 1
+MARKER = "archive.json"
+LOCK = ".lock"
+STAGING = ".staging"
+SYNC_FOLDER_HINTS = ("onedrive", "pcloud")
+
+
+class ArchiveError(Exception):
+    """A problem the user must fix. The message is shown as is."""
+
+
+def check_location(root: Path) -> Path:
+    """Refuse an archive root inside a git repository or a sync folder (D-01)."""
+    root = root.expanduser().resolve()
+    for part in root.parts:
+        if any(hint in part.lower() for hint in SYNC_FOLDER_HINTS):
+            raise ArchiveError(f"archive root is inside a sync folder ({part!r}): {root}")
+    for folder in (root, *root.parents):
+        if (folder / ".git").exists():
+            raise ArchiveError(f"archive root is inside a git repository ({folder}): {root}")
+    return root
+
+
+def atomic_write_bytes(path: Path, data: bytes) -> None:
+    """Write via a temporary file in the same folder, fsync, then rename."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".tmp-{uuid.uuid4().hex}")
+    try:
+        with open(tmp, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            tmp.unlink()
+        raise
+    fsync_dir(path.parent)
+
+
+def fsync_dir(folder: Path) -> None:
+    """Flush a folder entry to disk where the OS allows it (not on Windows)."""
+    if os.name == "nt":
+        return
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def dumps_json(data: dict) -> bytes:
+    return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def write_json(path: Path, data: dict) -> None:
+    atomic_write_bytes(path, dumps_json(data))
+
+
+class Archive:
+    def __init__(self, root: Path):
+        self.root = root
+
+    @property
+    def originals(self) -> Path:
+        return self.root / "originals" / "sha256"
+
+    @property
+    def records(self) -> Path:
+        return self.root / "records"
+
+    @property
+    def staging(self) -> Path:
+        return self.root / STAGING
+
+
+def init_archive(root: Path) -> tuple[Archive, bool]:
+    """Create the archive layout. Return (archive, created). Safe to repeat."""
+    root = check_location(root)
+    marker = root / MARKER
+    created = not marker.exists()
+    root.mkdir(parents=True, exist_ok=True)
+    archive = Archive(root)
+    for folder in (archive.originals, archive.records, archive.staging):
+        folder.mkdir(parents=True, exist_ok=True)
+    if created:
+        write_json(marker, {"schema_version": SCHEMA_VERSION, "kind": "voice-archive"})
+    else:
+        open_archive(root)
+    return archive, created
+
+
+def open_archive(root: Path) -> Archive:
+    root = check_location(root)
+    marker = root / MARKER
+    try:
+        info = json.loads(marker.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ArchiveError(f"not an archive (run `init` first): {root}") from None
+    except (OSError, ValueError) as exc:
+        raise ArchiveError(f"unreadable archive marker {marker}: {exc}") from None
+    if not isinstance(info, dict) or info.get("schema_version") != SCHEMA_VERSION:
+        raise ArchiveError(f"unsupported archive schema in {marker}")
+    return Archive(root)
+
+
+@contextlib.contextmanager
+def writer_lock(archive: Archive):
+    """Hold the single-writer lock. The OS drops it if the process dies."""
+    handle = open(archive.root / LOCK, "a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        raise ArchiveError("another process holds the archive write lock") from None
+    try:
+        yield
+    finally:
+        handle.close()
