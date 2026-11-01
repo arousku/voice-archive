@@ -17,6 +17,18 @@ This file governs work in this repository for Codex, Claude Code, or other codin
 - No automatic external calls, token purchases, production credentials, network opening, router/BIOS/Windows power configuration, or live pCloud/UpCloud modifications without explicit approval.
 - Never silently mark an extracted reminder as delivered or scheduled. A phone notification is real only after explicit successful acknowledgement from its actual scheduler; not in Phase 1.
 - If a proposed change adds a service, plugin, external account, or database, record why simpler options are insufficient.
+- Copy `D-xx` entries in `docs/05_DECISIONS_AND_RISKS.md` as written. Never widen them. Ask the owner before you change one.
+- Use the terms in `GLOSSARY.md`. Do not use the words listed under `_Avoid_`.
+
+## Working rules (from past projects)
+
+- Work in named slices. Each slice ends in a commit on the current branch. Push only when the owner approves.
+- Before each slice, say which model and effort level fit. Mechanical work fits a mid-size model at low or medium effort.
+- Keep `HANDOFF.md` at 40 lines or fewer: current slice, next step, blockers. Put history in `docs/LOG.md`.
+- Test data must disagree with the code under test. Do not derive an expected value from the code's own logic. Example: compute the expected SHA-256 by an independent method, and use fixtures with a wrong mtime.
+- A passing test proves little. Before a milestone is done, break the code on purpose with hand-listed mutants. Run them on a copy of the tree. Every mutant must fail a test. Report each mutant that survives.
+- Write each open gap in `HANDOFF.md`.
+- Source of these rules: `ai-context/lessons/bagbadger.md`.
 
 ## Implementation cadence
 

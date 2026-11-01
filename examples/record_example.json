@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
-  "id": "rec-synthetic-001",
+  "id": "rec-75bb51f64a27fc88",
+  "partition_basis": "imported_at",
   "audio": {
     "sha256": "75bb51f64a27fc8886a8a41b48e24fa4bd653faa583b1d9fd0a8046c63965360",
     "relative_path": "originals/sha256/75/75bb51f64a27fc8886a8a41b48e24fa4bd653faa583b1d9fd0a8046c63965360.wav",
@@ -10,6 +11,9 @@
     {
       "device": "synthetic-fixture",
       "source_filename": "synthetic_tone.wav",
+      "source_relative_path": "synthetic_tone.wav",
+      "file_mtime_raw": null,
+      "size_bytes": 8044,
       "imported_at": "2026-11-01T18:00:00+02:00"
     }
   ],

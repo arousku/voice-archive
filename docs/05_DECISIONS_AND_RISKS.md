@@ -28,6 +28,11 @@
 | U-06 | U | pCloud/rclone/restic connectivity and reliable remote restore | M1 test |
 | U-07 | U | S24 background upload, trusted-side client encryption, phone reminder ACK | Deferred phone spike |
 | U-08 | U | Windows S3 wake timers work consistently; Wi-Fi WoWLAN unsupported via driver | Deferred power-management spike |
+| U-09 | U | Use the Google Elephant-Goldfish Model (EGM) plugin (`github.com/google/elephant-goldfish-model`) for cold-context design review before M1, M2 or M4. Not used in M0. Needs a code audit first: network calls, telemetry, subagent support. `AGENTS.md` requires a written reason that simpler options are not enough. | Decide before M1 starts. Audit the plugin code. Compare with a manual fresh-session review. |
+
+## Working-method lessons
+
+The working rules in `AGENTS.md` come from `ai-context/lessons/bagbadger.md` (copy of that project's lessons). The reverse-engineering items there do not apply to this project. A script that checks these docs for stale names is planned after M0.
 
 ## Top risks (order to address)
 
