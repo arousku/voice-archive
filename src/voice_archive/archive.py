@@ -19,6 +19,10 @@ class ArchiveError(Exception):
     """A problem the user must fix. The message is shown as is."""
 
 
+class IdCollisionError(ArchiveError):
+    """Two different audio contents share a record id. Stops the whole import."""
+
+
 def check_location(root: Path) -> Path:
     """Refuse an archive root inside a git repository or a sync folder (D-01)."""
     root = root.expanduser().resolve()

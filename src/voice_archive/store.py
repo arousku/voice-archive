@@ -83,5 +83,7 @@ def store_original(archive: Archive, source: Path, sha256: str, size: int, ext: 
         raise
     verified_hash, verified_size = hash_file(final)
     if verified_hash != sha256 or verified_size != size:
-        raise ArchiveError(f"verification failed after promote: {final}")
+        # Our own fresh copy, never the source: remove it so no bad original stays trusted.
+        final.unlink()
+        raise ArchiveError(f"verification failed after promote, copy removed: {final.name}")
     return final, True
