@@ -1,0 +1,28 @@
+# Never commit archives, private voice data, ASR models, secrets or local state
+.env
+.env.*
+*.key
+*.pem
+**/secrets/
+**/archive/
+**/originals/
+**/state/
+**/models/
+**/private/
+**/recordings/
+*.sqlite*
+*.db
+*.wav
+*.mp3
+*.m4a
+*.wma
+*.ogg
+*.flac
+__pycache__/
+.pytest_cache/
+.venv/
+dist/
+build/
+
+# Explicitly included fictional/synthetic test fixture
+!examples/synthetic_tone.wav

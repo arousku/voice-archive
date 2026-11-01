@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "rec-synthetic-001",
+  "audio": {
+    "sha256": "75bb51f64a27fc8886a8a41b48e24fa4bd653faa583b1d9fd0a8046c63965360",
+    "relative_path": "originals/sha256/75/75bb51f64a27fc8886a8a41b48e24fa4bd653faa583b1d9fd0a8046c63965360.wav",
+    "size_bytes": 8044
+  },
+  "sources": [
+    {
+      "device": "synthetic-fixture",
+      "source_filename": "synthetic_tone.wav",
+      "imported_at": "2026-11-01T18:00:00+02:00"
+    }
+  ],
+  "time": {
+    "file_mtime_raw": null,
+    "recorded_at_candidate": null,
+    "recorded_at_status": "unknown",
+    "recorded_at_basis": "synthetic-test",
+    "event_at": null
+  },
+  "transcriptions": [],
+  "corrections": [],
+  "derived_items": [],
+  "processing": {
+    "preservation": "local-only",
+    "transcription": "pending"
+  }
+}

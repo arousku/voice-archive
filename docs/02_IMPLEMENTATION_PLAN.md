@@ -1,0 +1,84 @@
+# 02 — Implementation plan (bounded milestones)
+
+**Build order:** Kodak preservation → restore → local Finnish speech-to-text → daily use → action candidates → optional enhancements. **Stop after the milestone the user has approved.** Do not implement the roadmap as a monolith.
+
+## M0 — Repository and synthetic import spike (first assignment)
+
+**Goal:** Prove a safe, repeatable, OS-neutral import using only invented/test recordings.
+
+Deliver:
+- Python 3.12 project; `uv` recommended if present, but support a conventional `venv`/pip path. CLI entrypoint `voice-archive` (or `python -m voice_archive`). Commands: `init`, `import <folder> --dry-run`, `import <folder>`, `list`, `verify`.
+- Source file scanning for explicitly supported audio extensions (initial allowlist `.wav`, `.mp3`, `.m4a`, `.wma` if a sample proves Kodak uses it; unsupported files reported, never overwritten). No assumption that VRC550 output is MP3 or WAV until a real local test establishes it.
+- Import only from a user-selected source folder. Read-only/hash original, copy into archive content-addressed originals using temporary file + `fsync`/atomic rename where possible, re-hash and verify. Deduplicate identical bytes; preserve source names and import occurrences, never delete source.
+- One portable, human-readable JSON sidecar per *unique audio content* with versioned schema, original filename(s), source device (`unknown` unless known), import time, candidate recorded time **with confidence/source**, duration when detectable, and processing status. Preserve raw timestamps without silently converting them to event dates.
+- CLI `verify` reports broken references and hashes without modifying files. A deterministic inventory is produced in machine-readable form.
+- Tests on synthetic fixtures: idempotent re-import, same filename/different bytes, different filenames/same bytes, non-audio, zero-byte, mid-copy failure, filename Unicode, interrupted run, clock missing/wrong, source non-deletion, no network, path traversal avoidance, archive outside repo.
+- `README` setup for Windows, later Linux/macOS. `.gitignore` excludes archives, secrets, logs, model files and personal audio.
+
+**Definition of done:** Rerunning import on synthetic folder doesn't duplicate audio or lose provenance; test suite passes; manual inspection of JSON is understandable; `verify` passes. **No ASR, database, web UI or cloud access in M0.**
+
+## M1 — Preservation and encrypted recoverability
+
+**Goal:** Ensure real recordings can survive disk failure *before* they are processed.
+
+Deliver:
+- An explicit backup adapter using `restic` with an encrypted repository, configured by the user and transported to pCloud through a reviewed rclone setup (do not assume pCloud integration works until tested). Keep keys off cloud; store recovery instructions securely and test from a distinct temporary restore location.
+- `backup --preflight`, `backup`, `restore-test`, and per-record preservation status. Off-site backup run promptly after verified copy; backup failure never deletes anything and is shown prominently. Prefer encryption and snapshot versioning to naive sync.
+- Document retention, lock/unlock recovery, credential handling, and what happens when pCloud/network unavailable. Don't treat the VPS relay as a backup.
+- Explicit check that archive isn't in OneDrive, pCloud Drive, or any auto-sync folder.
+
+**Gate:** One known file restored from an actual encrypted remote repository and hash-matched; credentials/recovery instructions backed up outside the PC. **Before real family data or ASR, demonstrate recovery.** Existing powered 2TB HDD is not a prerequisite.
+
+## M2 — Local Finnish transcription, optional acceleration
+
+**Goal:** Keep recordings useful even when ASR fails.
+
+Deliver:
+- Local ASR interface (`transcribe(audio_path, config) -> segments + metadata`); a dummy backend in tests and a locally installed `faster-whisper` backend (or benchmarked equivalent). No API calls. CPU fallback if GPU/CUDA/CTranslate2 incompatible with Windows/WSL; no pipeline crash destroys preserved audio.
+- Store exact raw machine output, model name/version/settings, language, segments/timestamps if supplied, processing state. Corrected transcript is separate from raw original; every correction traceable. Missing confidence must remain unknown rather than invented.
+- Test Finnish, short clips, mixed Finnish/English, silence/pocket noise, names and child speech. Child quote status defaults *unverified* and must be personally audio-checked before display as verified quote.
+- CLI commands `transcribe --pending` and `correct <id>` (or simple UI); never retranscribe by overwriting corrections; version reprocessing.
+
+**Gate:** A small private on-device benchmark with real Kodak clips reviewed locally by the user, including latency and meaningful errors. Do not copy transcripts into coding-agent logs.
+
+## M3 — Everyday experience: Day + Search
+
+**Goal:** Finding and replaying recordings is pleasant without manual filing.
+
+Deliver:
+- Rebuildable SQLite FTS5 (verify Finnish inflected name retrieval via comparison of tokenization/trigram or other approaches; don't assert perfect Finnish stemming). DB is an index only, not the sole copy of user data.
+- Small local browser UI bound to `127.0.0.1` or an existing viewer *after a brief usability spike*. Day/timeline, player linked to source audio, recorded/imported times clearly distinguished, transcript editing/history, FTS search, failed/missing transcription visible, stable IDs, keyboard-friendly controls.
+- Benchmark Obsidian on 10–20 fictional clips: day view, audio, correction, tasks; if wiki-like friction persists, do **not** force it. UI choice does not affect archive format.
+
+**Gate:** User can retrieve 10 known synthetic or locally generated test moments and play them quickly; no source editing required; an ASR failure doesn't hide the clip.
+
+## M4 — Actions Inbox + calendar drafts (small product)
+
+**Goal:** Surface candidates without creating false obligations or missing deadlines silently.
+
+Deliver:
+- Deterministic baseline for explicit action/deadline patterns; optional **local** model can be compared using a labelled dataset if rule baseline fails. Candidate items support multiple items per clip: task, appointment, memory, thought/intention, correction.
+- Each candidate cites original clip + span/transcript + provenance; mark ambiguous and missed-before-import deadlines; recorded time used only if trusted. Never auto-add deadlines on uncertain language.
+- Inbox: accept, dismiss, 'thought not task', edit. Approved calendar handoff via `.ics` or validated Google Calendar prefill; user confirms in calendar. For tasks, use one existing authoritative task app/list, not a second perpetual task database. Record handoff, not speculative completion.
+- Explicit states: recorded → arrived → preserved → transcribed → candidate → reviewed → handed-off; **no 'reminder scheduled' without scheduler acknowledgement.**
+
+**Gate:** Hand-labelled Finnish clips show useful recall with tolerable false positives; import lag measured; no silent wrong due dates; review friction tolerable. Urgent reminders remain **unreliable until the phone delivery loop is actually validated**.
+
+## M5 — 30–60-day real pilot and decision gate
+
+Use in normal life, tracking only operational metrics, not sensitive content: import latency, failures, restore status, ASR corrections, action hit/miss samples, review time, known-moment retrieval, whether UI gets reopened voluntarily. Address any recurring import/backlog problem before adding AI or more UIs. Two **optional** voice letters may be recorded manually (one now, one later); no coaching product needed.
+
+**Decision:** If the habit is valuable, pick one next improvement. If not, simplify. Avoid judging a whole life from biased snippets.
+
+## M6+ — Deferred enhancements, individually approved
+
+- Evidence-backed semantic relationships, portable accepted links and derived JSON Canvas views; generated canvases must not overwrite manually rearranged ones.
+- Reflective prompts and letters, user-authored goals/questions; optional grounded Q&A, no diagnosis, personality scoring or inferred failure from silence.
+- S24 as **secondary recorder** with automatic or manual encrypted transfer; UpCloud as optional temporary ciphertext relay; processing still on home PC; no remote AI assumed.
+- Windows S3 periodic-wake experiment **only after** data pipeline is useful; the MT7921 currently reports `WakeOnMagicPacket: Unsupported` and is not `wake_armed`. Never make WoWLAN a dependency. Router/ethernet bridge work is an alternative only if measured urgent need warrants it.
+- Return path for alert candidates requires actual phone-side acceptance/scheduling and delivery tests; 'uploaded' or 'processed' is not 'reminder set'.
+- Only after user-reviewed payload and attestation/provenance testing: optional confidential remote AI adapter. Not required.
+
+## What the coding agent should do today
+
+**Implement M0 only.** First show a short file tree and tests you intend to write; then create code, write tests and run them. No production audio, GPU work, Google APIs, Obsidian plugins, UpCloud credentials, network sockets or cloud model calls.

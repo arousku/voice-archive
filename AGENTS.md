@@ -1,0 +1,35 @@
+# AGENTS.md — guardrails for coding agents
+
+This file governs work in this repository for Codex, Claude Code, or other coding agents.
+
+## Mandatory behavior
+
+- Follow the milestones in `docs/02_IMPLEMENTATION_PLAN.md`. **Implement only the currently requested milestone**; don't silently start subsequent phases.
+- Never modify, rename, truncate, overwrite, or delete user-supplied source audio. Source imports are copy-only. A hash check alone does not authorize deleting the source.
+- Do not process, read, upload, commit, share, sample, or transmit the user's real family audio or transcripts to a cloud coding agent, issue tracker or LLM. Use synthetic/fictional fixture data unless the user explicitly approves an exact disclosure.
+- Code and tests should work offline by default, without cloud tokens, UpCloud, Obsidian, Google Calendar, or a GPU (use test doubles for ASR). A real ASR adapter may separately need model installation.
+- Place archive, runtime state and secrets **outside the repository**, outside OneDrive-managed folders and pCloud synchronization folders. Add `.gitignore` protections before creating files.
+- Keep original audio authoritative. Machine transcripts are **machine captions**, not verified quotations. Preserve raw ASR and user corrections as separate history.
+- Keep event date, recorder timestamp, original file mtime and `imported_at` distinct. Never infer a reliable event date just because import occurred today. Treat recorder clock as suspect until calibrated.
+- Preserve one recording's multiple distinct candidate items (memory + task + idea + calendar) when present. Do not enforce one category per recording.
+- All AI outputs are suggestions with provenance, never facts. No invented deadlines, confirmations of completed tasks, or verified quotes.
+- For code generation: prefer small standard-library components and documented interfaces; pin dependencies when introduced; add migration and restore tests. Do not rely on WSL being a security boundary.
+- No automatic external calls, token purchases, production credentials, network opening, router/BIOS/Windows power configuration, or live pCloud/UpCloud modifications without explicit approval.
+- Never silently mark an extracted reminder as delivered or scheduled. A phone notification is real only after explicit successful acknowledgement from its actual scheduler; not in Phase 1.
+- If a proposed change adds a service, plugin, external account, or database, record why simpler options are insufficient.
+
+## Implementation cadence
+
+For each milestone:
+1. Describe proposed files and behavioral changes briefly.
+2. Implement a thin vertical slice.
+3. Run automated tests and report exact commands/results.
+4. Demonstrate one end-to-end scenario using fabricated data.
+5. List known limitations, irreversible risks, and the next milestone **without implementing it**.
+
+## Security/privacy defaults
+
+- No telemetry, network callbacks, speech uploads, crash-reporting SDKs or auto-cloud AI fallback.
+- No remote LLM calls, even to claimed confidential-computing endpoints, until a separate, reviewed approval design exists.
+- Local-first and least-privilege. Never expose a localhost admin web UI on the LAN automatically; bind to `127.0.0.1` and use local auth as appropriate.
+- All source file references are relative paths or content IDs, not hard-coded drive letters/usernames.
