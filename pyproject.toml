@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "voice-archive"
+version = "0.0.0"
+description = "Privacy-first, copy-only voice recording archive (M0)"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+voice-archive = "voice_archive.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

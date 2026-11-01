@@ -26,3 +26,5 @@ build/
 
 # Explicitly included fictional/synthetic test fixture
 !examples/synthetic_tone.wav
+*.egg-info/
+.mutation/
