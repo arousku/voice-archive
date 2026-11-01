@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
 
 from . import archive as arch
+from . import importer, verify as verifier
 
 
 def _archive_arg(parser: argparse.ArgumentParser) -> None:
@@ -30,12 +32,64 @@ def cmd_init(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_import(args: argparse.Namespace) -> int:
+    archive = arch.open_archive(_require_root(args))
+    results = importer.import_folder(
+        archive, Path(args.folder), device=args.device, dry_run=args.dry_run, recursive=args.recursive
+    )
+    counts: dict[str, int] = {}
+    for item in results:
+        counts[item.status] = counts.get(item.status, 0) + 1
+        print(f"{item.status:17} {item.path}" + (f"  ({item.detail})" if item.detail else ""))
+    summary = ", ".join(f"{n} {status}" for status, n in sorted(counts.items())) or "nothing found"
+    print(("dry run: " if args.dry_run else "") + summary)
+    return 1 if counts.get("error") else 0
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    report = verifier.verify(arch.open_archive(_require_root(args)))
+    if args.json:
+        print(json.dumps(report.inventory, indent=2, ensure_ascii=False))
+    else:
+        for item in report.inventory:
+            print(f"{item['id']}  {item['first_imported_at']}  {item['size_bytes']:>10} B  "
+                  f"x{item['occurrences']}  {item['recorded_at_status']}")
+    return 0
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    report = verifier.verify(arch.open_archive(_require_root(args)))
+    for line in report.problems:
+        print(f"PROBLEM: {line}")
+    for line in report.notes:
+        print(f"note: {line}")
+    print(f"checked {report.checked} record(s), {len(report.problems)} problem(s)")
+    return 1 if report.problems else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voice-archive", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     init = sub.add_parser("init", help="create an empty archive")
     _archive_arg(init)
     init.set_defaults(func=cmd_init)
+
+    imp = sub.add_parser("import", help="copy audio from a folder into the archive")
+    _archive_arg(imp)
+    imp.add_argument("folder", help="folder with exported audio (never modified)")
+    imp.add_argument("--dry-run", action="store_true", help="show what would happen, write nothing")
+    imp.add_argument("--device", default="unknown", help="source device name (default: unknown)")
+    imp.add_argument("--recursive", action="store_true", help="also scan sub-folders (symlinks not followed)")
+    imp.set_defaults(func=cmd_import)
+
+    lst = sub.add_parser("list", help="list records")
+    _archive_arg(lst)
+    lst.add_argument("--json", action="store_true", help="deterministic machine-readable inventory")
+    lst.set_defaults(func=cmd_list)
+
+    ver = sub.add_parser("verify", help="check hashes and references, change nothing")
+    _archive_arg(ver)
+    ver.set_defaults(func=cmd_verify)
     return parser
 
 

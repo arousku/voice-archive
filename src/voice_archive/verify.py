@@ -1,0 +1,58 @@
+"""Read-only inventory and integrity check. Never writes to the archive."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import records as rec
+from . import store
+from .archive import Archive
+
+
+@dataclass
+class VerifyReport:
+    checked: int = 0
+    problems: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    inventory: list[dict] = field(default_factory=list)
+
+
+def verify(archive: Archive) -> VerifyReport:
+    report = VerifyReport()
+    referenced: set[Path] = set()
+    for path in rec.record_files(archive):
+        report.checked += 1
+        try:
+            record = rec.load_record(path)
+        except rec.RecordError as exc:
+            report.problems.append(f"bad sidecar: {exc}")
+            continue
+        if path.stem != record["id"]:
+            report.problems.append(f"{path.name}: file name does not match id {record['id']}")
+        audio = record["audio"]
+        original = (archive.root / audio["relative_path"]).resolve()
+        referenced.add(original)
+        if not original.is_file():
+            report.problems.append(f"{record['id']}: missing original {audio['relative_path']}")
+        else:
+            sha, size = store.hash_file(original)
+            if sha != audio["sha256"] or size != audio["size_bytes"]:
+                report.problems.append(f"{record['id']}: original does not match its hash or size")
+        report.inventory.append({
+            "id": record["id"],
+            "sha256": audio["sha256"],
+            "relative_path": audio["relative_path"],
+            "size_bytes": audio["size_bytes"],
+            "occurrences": len(record["sources"]),
+            "first_imported_at": record["sources"][0]["imported_at"],
+            "recorded_at_status": record["time"].get("recorded_at_status"),
+            "record_file": path.relative_to(archive.root).as_posix(),
+        })
+    for stored in sorted(archive.originals.glob("*/*")):
+        if stored.is_file() and stored.resolve() not in referenced:
+            report.problems.append(f"orphan original (no record): {stored.relative_to(archive.root).as_posix()}")
+    for leftover in sorted(archive.staging.glob("*")):
+        report.notes.append(f"leftover staging file (removed by next import): {leftover.name}")
+    report.inventory.sort(key=lambda item: item["id"])
+    return report
