@@ -8,7 +8,9 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - s1b State root + backup log; "Last good backup" line in list/import: done (backup_log.py, VOICE_ARCHIVE_STATE)
 - s1c runner seam + `backup` (backup.py; fake runner tests; local restic demo ok): done
 - s1d `restore-test` (restore_test.py; fake runner tests; local restic demo ok): done
-- s1e README, real-restic tests, mutation run: done. Next: final RECOVERY.md read-through (larger model), then owner gate steps
+- s1e README, real-restic tests, mutation run: done
+- s1f RECOVERY.md read-through; all restic/voice-archive steps run in a clean shell on a local repo: done
+- Next: owner decides on s1g (import without .staging/, see gaps), then owner gate steps (rclone config, init, backup, restore-test, one file)
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
@@ -32,5 +34,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - restore-test logs nothing; the owner keeps no record of the last good restore-test. `restic check` does not read all data; the full restore does.
 - `backup` captures restic output: no live progress during a long first backup to pCloud.
 - Ctrl-C during backup can leave a stale restic lock in the repository; RECOVERY.md draft covers `restic unlock`.
+- `import` into a restored Archive crashes (traceback, nothing written): the Snapshot has no .staging/ and clean_staging needs it. cmd_import does not catch OSError. RECOVERY.md runs `init` after restore as the workaround.
+- Kit: GitHub repo is private, so the GitHub login is in the kit list. Bitwarden 2FA recovery code outside Bitwarden is advice in RECOVERY.md, not a decision.
 - Windows lock (msvcrt) and Windows paths untested.
 - Expected mutation survivor: removing fsync in store.py.
