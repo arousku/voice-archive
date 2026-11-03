@@ -1,6 +1,6 @@
 """Hand-listed mutation check. Copies the tree, breaks one line at a time, expects tests to fail.
 
-Usage: python3 scripts/mutation_check.py
+Usage: python3 scripts/mutation_check.py [mutant-id ...]   (no ids: all mutants)
 Runs on a copy in a temporary folder, so the real source is never changed.
 A mutant that no test catches ("SURVIVED") marks a gap in the tests.
 """
@@ -107,7 +107,10 @@ MUTANTS = [
     ("rt-ignore-restore-exit", "restore_test.py", '            raise RestoreTestFailed(f"restic restore exit', '            print(f"restic restore exit', False),
     ("rt-empty-snapshots-ok", "restore_test.py", "    if not isinstance(snapshots, list) or not snapshots:", "    if not isinstance(snapshots, list):", False),
     ("rt-any-snapshot-id", "restore_test.py", "    if not isinstance(snapshot_id, str) or not SNAPSHOT_ID.match(snapshot_id):", "    if not isinstance(snapshot_id, str):", False),
-    ("rt-many-paths", "restore_test.py", "len(paths) != 1 or", "len(paths) < 1 or", False),
+    ("rt-any-path", "restore_test.py", "    if paths != [root]:", "    if not isinstance(paths, list) or len(paths) != 1:", False),
+    ("rt-no-path-filter", "restore_test.py", '"--json", "--path", str(live.root), "latest"]', '"--json", "latest"]', False),
+    ("log-any-root", "backup_log.py", 'and entry.get("root") == str(root) and entry.get("repo") == repo)', 'and entry.get("repo") == repo)', False),
+    ("log-any-repo", "backup_log.py", 'and entry.get("root") == str(root) and entry.get("repo") == repo)', 'and entry.get("root") == str(root))', False),
     ("rt-skip-name-hash", "restore_test.py", "        if sha != match.group(1):", "        if False:", False),
     ("rt-accept-symlink", "restore_test.py", "        if path.is_symlink() or not match or", "        if not match or", False),
     ("rt-any-folder", "restore_test.py", " or path.parent != restored.originals / match.group(1)[:2]:", ":", False),
@@ -141,6 +144,12 @@ def run_tests(tree: Path) -> bool:
 
 
 def main() -> int:
+    wanted = set(sys.argv[1:])
+    unknown = wanted - {m[0] for m in MUTANTS}
+    if unknown:
+        print(f"unknown mutant id(s): {', '.join(sorted(unknown))}")
+        return 2
+    mutants = [m for m in MUTANTS if not wanted or m[0] in wanted]
     survivors = []
     with tempfile.TemporaryDirectory(prefix="mutation-") as tmp:
         base = Path(tmp) / "base"
@@ -149,7 +158,7 @@ def main() -> int:
         if not run_tests(base):
             print("baseline tests fail: fix them before a mutation run")
             return 2
-        for mutant_id, filename, old, new, expected_survivor in MUTANTS:
+        for mutant_id, filename, old, new, expected_survivor in mutants:
             tree = Path(tmp) / mutant_id
             shutil.copytree(base, tree)
             target = tree / PKG / filename
@@ -164,7 +173,7 @@ def main() -> int:
             if not killed and not expected_survivor:
                 survivors.append(mutant_id)
             shutil.rmtree(tree)
-    print(f"\n{len(MUTANTS)} mutants, {len(survivors)} unexpected survivor(s)")
+    print(f"\n{len(mutants)} mutants, {len(survivors)} unexpected survivor(s)")
     return 1 if survivors else 0
 
 

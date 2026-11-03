@@ -1,58 +1,87 @@
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from voice_archive import backup_log, importer
 
 from .base import EET, NOW, ArchiveTestCase
 
 VERSIONS = {"restic": "0.16.4", "rclone": "v1.60.1"}
+REPO = "rclone:pcloud:voice-archive-restic"
 
 
 class BackupLogTests(ArchiveTestCase):
+    def record(self, snapshot_id, at, root=None, repo=REPO):
+        backup_log.record_good_backup(snapshot_id, at, VERSIONS, root or self.archive.root, repo)
+
     def import_one(self, name="a.wav", data=b"abc", now=NOW):
         self.make(name, data, mtime=1_700_000_000)
         importer.import_folder(self.archive, self.src, now=now)
 
     def test_no_log_means_no_backup_known(self):
         self.import_one()
-        line = backup_log.status_line(self.archive)
+        line = backup_log.status_line(self.archive, REPO)
         self.assertEqual(line, "Last good backup: No backup known; 1 Records not remotely protected")
 
     def test_counts_records_imported_after_last_backup(self):
         self.import_one("a.wav", b"abc", now=NOW)
-        backup_log.record_good_backup("deadbeef", NOW + timedelta(hours=1), VERSIONS)
+        self.record("deadbeef", NOW + timedelta(hours=1))
         self.import_one("b.wav", b"hello", now=NOW + timedelta(days=1))
         self.import_one("c.wav", b"world", now=NOW + timedelta(days=2))
-        line = backup_log.status_line(self.archive)
+        line = backup_log.status_line(self.archive, REPO)
         self.assertEqual(line, "Last good backup: 2026-03-05T13:00:00+02:00; 2 Records imported since")
 
     def test_newest_backup_wins_across_time_zones(self):
         utc = timezone.utc
-        backup_log.record_good_backup("new", datetime(2026, 3, 6, 10, 0, tzinfo=utc), VERSIONS)  # 12:00 EET
-        backup_log.record_good_backup("old", datetime(2026, 3, 6, 11, 0, tzinfo=EET), VERSIONS)  # 09:00 UTC
-        self.assertEqual(backup_log.last_good_backup(), datetime(2026, 3, 6, 10, 0, tzinfo=utc))
+        self.record("new", datetime(2026, 3, 6, 10, 0, tzinfo=utc))  # 12:00 EET
+        self.record("old", datetime(2026, 3, 6, 11, 0, tzinfo=EET))  # 09:00 UTC
+        self.assertEqual(backup_log.last_good_backup(self.archive.root, REPO), datetime(2026, 3, 6, 10, 0, tzinfo=utc))
 
     def test_damaged_log_lines_are_skipped_and_lost_log_is_unknown(self):
-        backup_log.record_good_backup("ok", NOW, VERSIONS)
+        self.record("ok", NOW)
+        mine = {"root": str(self.archive.root), "repo": REPO}  # damaged in other ways, but for this Archive
+        bad = [dict(mine, at="nonsense", snapshot_id="x"), dict(mine, at="2026-03-09T00:00:00", snapshot_id="naive"),
+               dict(mine, at="2026-03-09T00:00:00+02:00", snapshot_id="")]
         with open(backup_log.log_path(), "a", encoding="utf-8") as handle:
-            handle.write("not json\n{\"at\": \"nonsense\", \"snapshot_id\": \"x\"}\n"
-                         "{\"at\": \"2026-03-09T00:00:00\", \"snapshot_id\": \"naive\"}\n"
-                         "{\"at\": \"2026-03-09T00:00:00+02:00\", \"snapshot_id\": \"\"}\n")
-        self.assertEqual(backup_log.last_good_backup(), NOW)
+            handle.write("not json\n" + "".join(json.dumps(entry) + "\n" for entry in bad))
+        self.assertEqual(backup_log.last_good_backup(self.archive.root, REPO), NOW)
         backup_log.log_path().unlink()
-        self.assertIsNone(backup_log.last_good_backup())
+        self.assertIsNone(backup_log.last_good_backup(self.archive.root, REPO))
 
-    def test_refuses_entry_without_snapshot_id_or_offset(self):
+    def test_refuses_entry_without_snapshot_id_offset_root_or_repo(self):
         with self.assertRaises(ValueError):
-            backup_log.record_good_backup("", NOW, VERSIONS)
+            self.record("", NOW)
         with self.assertRaises(ValueError):
-            backup_log.record_good_backup("abc", NOW.replace(tzinfo=None), VERSIONS)
+            self.record("abc", NOW.replace(tzinfo=None))
+        with self.assertRaises(ValueError):
+            self.record("abc", NOW, root=Path("archive"))
+        with self.assertRaises(ValueError):
+            self.record("abc", NOW, repo="")
         self.assertFalse(backup_log.log_path().exists())
 
     def test_log_line_format(self):
-        backup_log.record_good_backup("abc123", NOW, VERSIONS)
+        self.record("abc123", NOW)
         entry = json.loads(backup_log.log_path().read_text(encoding="utf-8"))
-        self.assertEqual(entry, {"at": "2026-03-05T12:00:00+02:00", "snapshot_id": "abc123", "versions": VERSIONS})
+        self.assertEqual(entry, {"at": "2026-03-05T12:00:00+02:00", "snapshot_id": "abc123", "versions": VERSIONS,
+                                 "root": str(self.tmp / "archive"), "repo": REPO})
+
+    def test_backup_of_other_root_or_repo_does_not_count(self):
+        # M1 review F1: a backup of a test Archive, or to a test repository, made this Archive look protected.
+        self.import_one()
+        self.record("other-root", NOW + timedelta(hours=1), root=self.tmp / "test-archive")
+        self.record("other-repo", NOW + timedelta(hours=1), repo="/tmp/test-repo")
+        self.assertIsNone(backup_log.last_good_backup(self.archive.root, REPO))
+        self.assertEqual(backup_log.status_line(self.archive, REPO),
+                         "Last good backup: No backup known; 1 Records not remotely protected")
+        self.record("this", NOW + timedelta(hours=1))
+        self.assertTrue(backup_log.status_line(self.archive, REPO).endswith("; 0 Records imported since"))
+
+    def test_old_entry_without_root_or_repo_counts_as_unknown(self):
+        # The shape that s1b-s1g wrote: it does not say which Archive or repository it covers.
+        backup_log.log_path().parent.mkdir(parents=True)
+        backup_log.log_path().write_text('{"at": "2026-03-05T12:00:00+02:00", "snapshot_id": "5f6a", '
+                                         '"versions": {"rclone": "v1.60.1-DEV", "restic": "0.16.4"}}\n')
+        self.assertIsNone(backup_log.last_good_backup(self.archive.root, REPO))
 
     def test_list_and_import_print_status_but_json_stays_clean(self):
         self.make("a.wav", b"abc", mtime=1_700_000_000)

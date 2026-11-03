@@ -97,7 +97,7 @@ class RestoreTestTests(ArchiveTestCase):
         root = str(self.tmp / "archive")
         self.assertEqual(runner.calls, [
             ["restic", "-r", "/srv/test-repo", "check"],
-            ["restic", "-r", "/srv/test-repo", "snapshots", "--json", "latest"],
+            ["restic", "-r", "/srv/test-repo", "snapshots", "--json", "--path", root, "latest"],
             ["restic", "-r", "/srv/test-repo", "restore", SNAP_ID + ":" + root, "--target", str(runner.target)],
         ])
         self.assertEqual(runner.target.parent, self.tempparent)
@@ -107,7 +107,6 @@ class RestoreTestTests(ArchiveTestCase):
         self.assertIn("2 Originals match their hash, 2 Records", out)
         self.assertIn("0 Records added, 0 changed, 0 missing", out)
         self.assertIn("restore-test ok", out)
-        self.assertNotIn("note:", out)
         self.assertEqual(self.snapshot(self.root), before)  # the Archive root is never written
 
     def test_reports_records_added_and_changed_since_snapshot(self):
@@ -279,12 +278,19 @@ class RestoreTestTests(ArchiveTestCase):
         self.assertIn("not 700", out)
         self.assertNotIn("restore", [call[3] for call in runner.calls])
 
-    def test_snapshot_of_other_path_gives_note(self):
+    def test_snapshot_of_other_path_fails_before_restore(self):
+        # M1 review F2: restic's repository-wide `latest` was another Archive's Snapshot, and the test passed.
         runner = self.fake(snapshots=backup.RunResult(0, snapshots_json("/home/old-pc/archive"), ""))
         code, out, _ = self.run_rt(runner)
-        self.assertEqual(code, 0, out)
-        self.assertEqual(runner.calls[2][4], SNAP_ID + ":/home/old-pc/archive")
-        self.assertIn("note: the Snapshot is of /home/old-pc/archive", out)
+        self.assert_failed(code, out, runner)
+        self.assertIn("/home/old-pc/archive", out)
+        self.assertNotIn("restore", [call[3] for call in runner.calls])
+
+    def test_no_snapshot_of_this_root_names_the_root(self):
+        runner = self.fake(snapshots=backup.RunResult(0, "[]\n", 'Ignoring "latest": no snapshot matched\n'))
+        code, out, _ = self.run_rt(runner)
+        self.assert_failed(code, out, runner)
+        self.assertIn(f"no Snapshot of {self.tmp / 'archive'}", out)
 
     def test_bad_password_file_stops_before_restic(self):
         self.pw.chmod(0o644)

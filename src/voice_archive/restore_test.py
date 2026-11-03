@@ -45,22 +45,26 @@ class RestoreReport:
     cleanup_error: str = ""
 
 
-def latest_snapshot(stdout: str) -> tuple[str, str, str]:
-    """(id, time, path) from `restic snapshots --json latest`. Exactly one path is expected."""
+def latest_snapshot(stdout: str, root: str) -> tuple[str, str, str]:
+    """(id, time, path) from `restic snapshots --json --path <root> latest`.
+
+    The Snapshot must hold exactly `root`. restic's `latest` without --path is the newest
+    Snapshot of any Archive root, which once let another Archive's Snapshot pass (M1 review F2).
+    """
     try:
         snapshots = json.loads(stdout)
     except ValueError:
         raise RestoreTestFailed("restic snapshots gave output that is not JSON") from None
     if not isinstance(snapshots, list) or not snapshots:
-        raise RestoreTestFailed("the repository has no Snapshot: run backup first")
+        raise RestoreTestFailed(f"the repository has no Snapshot of {root}: run backup first")
     latest = snapshots[-1]
     snapshot_id = latest.get("id") if isinstance(latest, dict) else None
     paths = latest.get("paths") if isinstance(latest, dict) else None
     if not isinstance(snapshot_id, str) or not SNAPSHOT_ID.match(snapshot_id):
         raise RestoreTestFailed(f"restic snapshots gave no valid snapshot id: {snapshot_id!r}")
-    if not isinstance(paths, list) or len(paths) != 1 or not str(paths[0]).startswith("/"):
-        raise RestoreTestFailed(f"Snapshot {snapshot_id[:8]} must hold exactly one absolute path, not {paths!r}")
-    return snapshot_id, str(latest.get("time", "?")), paths[0]
+    if paths != [root]:
+        raise RestoreTestFailed(f"Snapshot {snapshot_id[:8]} holds {paths!r}, not this Archive root {root}")
+    return snapshot_id, str(latest.get("time", "?")), root
 
 
 def check_restored(folder: Path, report: RestoreReport) -> None:
@@ -140,10 +144,10 @@ def run_restore_test(root: Path, repo: str, password_file: Path,
     result = runner(["restic", "-r", repo, "check"], env)
     if result.returncode != 0:
         raise RestoreTestFailed(f"restic check exit {result.returncode}{backup.stderr_tail(result.stderr)}")
-    result = runner(["restic", "-r", repo, "snapshots", "--json", "latest"], env)
+    result = runner(["restic", "-r", repo, "snapshots", "--json", "--path", str(live.root), "latest"], env)
     if result.returncode != 0:
         raise RestoreTestFailed(f"restic snapshots exit {result.returncode}{backup.stderr_tail(result.stderr)}")
-    report.snapshot_id, report.snapshot_time, report.snapshot_path = latest_snapshot(result.stdout)
+    report.snapshot_id, report.snapshot_time, report.snapshot_path = latest_snapshot(result.stdout, str(live.root))
 
     folder = make_restore_dir(live.root)
     report.restore_dir = folder

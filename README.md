@@ -93,7 +93,7 @@ voice-archive backup          # restic Snapshot of the Archive root to rclone:pc
 voice-archive restore-test    # restic check, full restore to a temporary folder, hash check, folder deleted
 ```
 
-Options for both: `--repo` (or `RESTIC_REPOSITORY`) and `--password-file` (default `~/.config/voice-archive/restic-password`). `backup` takes the archive lock and stops if an import runs. Any failure prints `NOT REMOTELY PROTECTED` (`backup`) or `RESTORE TEST FAILED` (`restore-test`) and exits non-zero. `list` and `import` print "Last good backup: …; N Records imported since". The log is in the State root (`VOICE_ARCHIVE_STATE`, default `~/.local/state/voice-archive`). A successful `backup` alone does not prove recovery: run `restore-test` after the first backup and now and then after that.
+Options for both: `--repo` (or `RESTIC_REPOSITORY`) and `--password-file` (default `~/.config/voice-archive/restic-password`). `backup` takes the archive lock and stops if an import runs. Any failure prints `NOT REMOTELY PROTECTED` (`backup`) or `RESTORE TEST FAILED` (`restore-test`) and exits non-zero. `list` and `import` print "Last good backup: …; N Records imported since". It counts only backups of this Archive root to the configured repository (`RESTIC_REPOSITORY` or the default). `restore-test` restores the latest Snapshot of this Archive root and fails if there is none. The log is in the State root (`VOICE_ARCHIVE_STATE`, default `~/.local/state/voice-archive`). A successful `backup` alone does not prove recovery: run `restore-test` after the first backup and now and then after that.
 
 ### Tests
 

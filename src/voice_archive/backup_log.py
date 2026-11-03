@@ -24,15 +24,24 @@ def log_path() -> Path:
     return state_root() / LOG_NAME
 
 
-def record_good_backup(snapshot_id: str, at: datetime, versions: dict[str, str]) -> None:
-    """Append one line. Call only after restic exited 0 and gave a snapshot id."""
+def record_good_backup(snapshot_id: str, at: datetime, versions: dict[str, str], root: Path, repo: str) -> None:
+    """Append one line. Call only after restic exited 0 and gave a snapshot id.
+
+    The line names the Archive root and the repository, so a backup of another
+    Archive or to another repository never counts for this one (M1 review F1).
+    """
     if at.tzinfo is None:
         raise ValueError("backup time needs a UTC offset")
     if not snapshot_id:
         raise ValueError("a good backup needs a snapshot id")
+    if not root.is_absolute():
+        raise ValueError("a good backup needs the absolute Archive root")
+    if not repo:
+        raise ValueError("a good backup needs the repository")
     path = log_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    entry = {"at": at.isoformat(), "snapshot_id": snapshot_id, "versions": versions}
+    entry = {"at": at.isoformat(), "snapshot_id": snapshot_id, "versions": versions,
+             "root": str(root), "repo": repo}
     created = not path.exists()
     with open(path, "a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
@@ -42,8 +51,12 @@ def record_good_backup(snapshot_id: str, at: datetime, versions: dict[str, str])
         fsync_dir(path.parent)
 
 
-def last_good_backup() -> datetime | None:
-    """Time of the newest good backup, or None. A missing or damaged log gives None."""
+def last_good_backup(root: Path, repo: str) -> datetime | None:
+    """Time of the newest good backup of `root` to `repo`, or None.
+
+    A missing or damaged log gives None. Entries without root and repo (written
+    before M1 s1h) do not say what they cover, so they count as unknown.
+    """
     try:
         text = log_path().read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
@@ -53,17 +66,21 @@ def last_good_backup() -> datetime | None:
         try:
             entry = json.loads(line)
             at = datetime.fromisoformat(entry["at"])
-            ok = bool(entry["snapshot_id"]) and at.tzinfo is not None
-        except (ValueError, KeyError, TypeError):
+            ok = (bool(entry["snapshot_id"]) and at.tzinfo is not None
+                  and entry.get("root") == str(root) and entry.get("repo") == repo)
+        except (ValueError, KeyError, TypeError, AttributeError):
             continue  # one bad line must not hide the good ones
         if ok and (newest is None or at > newest):
             newest = at
     return newest
 
 
-def status_line(archive: Archive) -> str:
-    """'Last good backup: …; N Records imported since'. Reads Records only, no hashing."""
-    at = last_good_backup()
+def status_line(archive: Archive, repo: str) -> str:
+    """'Last good backup: …; N Records imported since' for this Archive root and repository.
+
+    Reads Records only, no hashing.
+    """
+    at = last_good_backup(archive.root, repo)
     imported = []
     for path in records.record_files(archive):
         try:

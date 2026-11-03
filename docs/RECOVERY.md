@@ -83,7 +83,7 @@ voice-archive restore-test --archive "$VOICE_ARCHIVE_ROOT"
 It does these steps:
 
 1. It runs `restic check`.
-2. It restores the latest Snapshot into a temporary folder (mode 700, outside sync folders).
+2. It restores the latest Snapshot of this Archive root into a temporary folder (mode 700, outside sync folders). If the repository has no Snapshot of this exact path, the test fails.
 3. It compares each Original's SHA-256 with its file name.
 4. It runs `verify` on the restored copy.
 5. It reports Records added, changed or missing since the Snapshot.
@@ -152,7 +152,7 @@ Only `restore` into a new folder. Never restore into the live Archive root.
 
    The Snapshot does not hold `.staging/`, and `import` fails without it. `init` adds it and changes nothing else in an existing Archive.
 
-7. Use the restored folder as the new Archive root: `export VOICE_ARCHIVE_ROOT=~/archive-restored` (also put it in `~/.bashrc`). The old PC's State root (backup log) is gone: the status shows "No backup known" until the next `backup`. This is correct.
+7. Use the restored folder as the new Archive root: `export VOICE_ARCHIVE_ROOT=~/archive-restored` (also put it in `~/.bashrc`). The old PC's State root (backup log) is gone: the status shows "No backup known" until the next `backup`. This is correct. The new path also has no Snapshot yet, so run `backup` before `restore-test`.
 
 ## Problems
 
@@ -163,5 +163,6 @@ Do the shell setup above first.
 - **pCloud or network unavailable:** `backup` fails with NOT REMOTELY PROTECTED. The local Archive is not harmed. Try again later. Until then, do not delete any source recordings.
 - **Lost restic password with no copy:** the backup cannot be read. Nothing can fix this. Make a new repository with a new password and back up again from the local Archive.
 - **Lost backup log:** harmless. The status shows "No backup known" until the next good backup.
+- **"No backup known" after an update:** log lines written before M1 s1h do not name the Archive root and repository, so they do not count. Run `backup` once.
 - **Damaged repository:** `restic -r $R check`. Keep the output. Do not run a repair command until you know what it changes.
 - **No `forget` or `prune`** runs in M1. The repository only grows (ADR 0002, ADR 0003).

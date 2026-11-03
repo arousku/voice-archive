@@ -7,6 +7,8 @@ Demos ran on synthetic WAV files with a local restic 0.16.4 repository and a scr
 
 ## Findings (most severe first)
 
+Status: F1 and F2 fixed in s1h.
+
 ### F1 — high, false OK: the backup log does not record which Archive root or repository it covers
 `backup_log.record_good_backup` writes `at`, `snapshot_id` and `versions`. `status_line` takes the newest entry for every Archive.
 A backup of any Archive root to any repository counts as "Last good backup" for all Archives.

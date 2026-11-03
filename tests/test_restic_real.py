@@ -6,6 +6,7 @@ import subprocess
 import unittest
 from unittest import mock
 
+from voice_archive import archive as arch
 from voice_archive import backup, importer
 
 from .base import NOW, ArchiveTestCase
@@ -28,9 +29,9 @@ class RealResticTests(ArchiveTestCase):
         self.make("a.wav", b"abc", mtime=1_700_000_000)
         importer.import_folder(self.archive, self.src, now=NOW)
 
-    def cli(self, command):
+    def cli(self, command, root=None):
         with mock.patch.object(backup, "default_runner", lambda: backup.subprocess_runner):
-            return self.run_cli(command, "--archive", str(self.root), "--repo", str(self.repo),
+            return self.run_cli(command, "--archive", str(root or self.root), "--repo", str(self.repo),
                                 "--password-file", str(self.pw))
 
     def test_snapshot_holds_originals_and_records_but_not_staging_or_lock(self):
@@ -66,3 +67,24 @@ class RealResticTests(ArchiveTestCase):
         code, out, err = self.run_cli("import", str(self.src), "--archive", str(restored))
         self.assertEqual(code, 0, out + err)
         self.assertTrue((restored / ".staging").is_dir())
+
+    def test_restore_test_uses_this_roots_snapshot_not_the_newest_in_the_repository(self):
+        # M1 review F2: restic `latest` without --path picked a newer Snapshot of another Archive root.
+        other = self.tmp / "test-archive"
+        arch.init_archive(other)
+        self.assertEqual(self.cli("backup")[0], 0)
+        self.assertEqual(self.cli("backup", other)[0], 0)  # newer, empty Archive
+        code, out, _ = self.cli("restore-test")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"of {self.root} at", out)
+        self.assertIn("1 Originals match their hash, 1 Records", out)
+        self.assertIn("0 Records added, 0 changed, 0 missing", out)
+
+    def test_restore_test_fails_for_a_root_without_snapshot(self):
+        never = self.tmp / "never-backed-up"
+        arch.init_archive(never)
+        self.assertEqual(self.cli("backup")[0], 0)
+        code, out, _ = self.cli("restore-test", never)
+        self.assertNotEqual(code, 0)
+        self.assertIn(f"no Snapshot of {never}", out)
+        self.assertIn("RESTORE TEST FAILED", out)

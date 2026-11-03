@@ -81,6 +81,7 @@ class BackupTests(ArchiveTestCase):
         [entry] = self.log_lines()
         self.assertEqual(entry["snapshot_id"], SNAPSHOT)
         self.assertEqual(entry["versions"], {"restic": "0.16.4", "rclone": "v1.60.1-DEV"})
+        self.assertEqual((entry["root"], entry["repo"]), (root, "/srv/test-repo"))
         self.assertIn(SNAPSHOT, out)
         self.assertIn("Last good backup: 20", out)
         self.assertIn("0 Records imported since", out)
@@ -218,7 +219,7 @@ class BackupTests(ArchiveTestCase):
         runner = FakeRunner(backup.RunResult(0, SUMMARY + "\n", ""))
         backup.run_backup(self.root, "/srv/test-repo", self.pw, runner, now=now)
         self.assertEqual(clock_reads, [0])
-        self.assertEqual(backup_log.last_good_backup(), start)
+        self.assertEqual(backup_log.last_good_backup(self.archive.root, "/srv/test-repo"), start)
 
     def test_lock_is_held_while_restic_runs(self):
         seen = []
@@ -243,7 +244,29 @@ class BackupTests(ArchiveTestCase):
                           now=lambda: datetime(2026, 3, 6, tzinfo=timezone.utc))
         self.make("b.wav", b"hello", mtime=1_700_000_000)
         importer.import_folder(self.archive, self.src, now=datetime(2026, 3, 7, tzinfo=timezone.utc))
-        self.assertTrue(backup_log.status_line(self.archive).endswith("; 1 Records imported since"))
+        self.assertTrue(backup_log.status_line(self.archive, "/srv/test-repo").endswith("; 1 Records imported since"))
+
+    def test_backup_of_other_archive_or_repo_does_not_protect_this_one(self):
+        # M1 review F1 demo: a backup of a test Archive made `list` of the real one show "0 Records imported since".
+        self.make("a.wav", b"abc", mtime=1_700_000_000)
+        importer.import_folder(self.archive, self.src, now=NOW)
+        other = self.tmp / "test-archive"
+        arch.init_archive(other)
+        runner = FakeRunner(backup.RunResult(0, SUMMARY + "\n", ""))
+        with mock.patch.dict(os.environ, {"RESTIC_REPOSITORY": "/srv/test-repo"}), \
+                mock.patch.object(backup, "default_runner", lambda: runner):
+            code, out, _ = self.run_cli("backup", "--archive", str(other), "--password-file", str(self.pw))
+            self.assertEqual(code, 0, out)
+            _, out, _ = self.run_cli("list", "--archive", str(self.root))
+            self.assertIn("Last good backup: No backup known; 1 Records not remotely protected", out)
+            _, out, _ = self.run_cli("list", "--archive", str(other))
+            self.assertIn("; 0 Records imported since", out)
+            # The real Archive backed up to a repository that is not the configured one: still unknown.
+            code, out, _ = self.run_backup_cli(runner, "--repo", "/tmp/scratch-repo")
+            self.assertEqual(code, 0, out)
+            self.assertIn("Last good backup: 20", out)  # backup reports the repository it just used
+            _, out, _ = self.run_cli("list", "--archive", str(self.root))
+            self.assertIn("Last good backup: No backup known", out)
 
     def test_backup_changes_nothing_in_archive(self):
         self.make("a.wav", b"abc", mtime=1_700_000_000)

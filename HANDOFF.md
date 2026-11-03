@@ -7,8 +7,9 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - s1a-s1f done: ADRs, backup log, `backup`, `restore-test`, README, real-restic tests, mutation run, RECOVERY.md pass.
 - Gate: owner ran rclone config, restic init, backup, restore-test and a one-file restore on real pCloud; confirmed working 2026-11-03.
 - s1g done: import works on a restored Archive (clean_staging makes .staging/; cmd_import catches OSError).
-- D-07 M1 end review done: docs/M1_END_REVIEW.md. F1 + F2 are false OKs (status/restore-test not bound to the Archive root).
-- **Next: owner confirms the real backup.jsonl snapshot 5f6a359a has the real Archive root as path (`restic snapshots`), then fix slices for F1-F8.** Do not start M2.
+- D-07 M1 end review done: docs/M1_END_REVIEW.md (F1-F8).
+- s1h done: F1 + F2 fixed (log names root + repo; restore-test uses `--path <root> latest`). Owner: run `backup` once (old log line no longer counts).
+- **Next: s1i (F3 password file location, F4 RECOVERY latest/exit 3), then s1j (F5-F7). F8: owner names pCloud Drive letter.** Do not start M2.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
@@ -25,7 +26,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 ## Open gaps
 - restic 0.16.4, rclone v1.60.1. Snapshot paths are absolute; restore with `<id>:<root path>`. Excludes must be absolute. Exit 3 = incomplete. Details: docs/LOG.md.
 - Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
-- 128 tests pass. M1 mutation run: 107 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
+- 134 tests pass. M1 mutation run: 107 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped). s1h: 110 mutants, 4 new ones run and killed; full rerun at M1 close.
 - restore-test logs nothing; no record of the last good restore-test. `restic check` does not read all data; the full restore does.
 - `backup` shows no live progress. Ctrl-C can leave a stale restic lock (RECOVERY.md covers `restic unlock`).
 - Kit: owner stored RECOVERY.md in Bitwarden 2026-11-03 (older version); owner updates it to the 3144be2 version at the PC. restic password stored in Bitwarden (owner, 2026-11-03). pCloud and GitHub logins with 2FA codes: owner checks.

@@ -25,6 +25,11 @@ DROPPED_ENV = ("RESTIC_PASSWORD", "RESTIC_PASSWORD_COMMAND", "RESTIC_REPOSITORY"
 STDERR_TAIL = 10
 
 
+def configured_repo() -> str:
+    """The repository that `backup` and `restore-test` use by default, and that the status line checks."""
+    return os.environ.get("RESTIC_REPOSITORY") or DEFAULT_REPO
+
+
 def default_password_file() -> Path:
     env = os.environ.get("RESTIC_PASSWORD_FILE")
     return Path(env) if env else Path.home() / ".config" / "voice-archive" / "restic-password"
@@ -148,7 +153,7 @@ def run_backup(root: Path, repo: str, password_file: Path, runner: Runner | None
         raise BackupFailed(f"restic exit 0 but no snapshot id in its --json summary{stderr_tail(result.stderr)}")
     versions = tool_versions(runner, env)
     try:
-        backup_log.record_good_backup(snapshot, started, versions)
+        backup_log.record_good_backup(snapshot, started, versions, archive.root, repo)
     except OSError as exc:
         raise LogNotWritten(snapshot, exc) from None
     return snapshot

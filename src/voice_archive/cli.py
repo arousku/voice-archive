@@ -39,7 +39,7 @@ def _timeline_arg(parser: argparse.ArgumentParser, optional: bool = True) -> Non
 
 
 def _repo_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--repo", default=os.environ.get("RESTIC_REPOSITORY") or backup.DEFAULT_REPO,
+    parser.add_argument("--repo", default=backup.configured_repo(),
                         help=f"restic repository (or set RESTIC_REPOSITORY; default {backup.DEFAULT_REPO})")
     parser.add_argument("--password-file", default=str(backup.default_password_file()),
                         help="restic password file, mode 600 (or set RESTIC_PASSWORD_FILE; "
@@ -86,7 +86,7 @@ def cmd_import(args: argparse.Namespace) -> int:
     if not args.dry_run:
         for line in migrate.time_notes(archive):
             print(f"note: {line}")
-        print(backup_log.status_line(archive))
+        print(backup_log.status_line(archive, backup.configured_repo()))
         _after_write(args, archive)
     return 1 if counts.get("error") else 0
 
@@ -97,7 +97,7 @@ def cmd_list(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(report.inventory, indent=2, ensure_ascii=False))
     else:
-        print(backup_log.status_line(archive))
+        print(backup_log.status_line(archive, backup.configured_repo()))
         for item in report.inventory:
             print(f"{item['id']}  {item['recorded_at_candidate'] or '-':25}  {item['size_bytes']:>10} B  "
                   f"x{item['occurrences']}  {item['recorded_at_status']}")
@@ -173,7 +173,7 @@ def cmd_backup(args: argparse.Namespace) -> int:
         print(backup.NOT_PROTECTED)
         return 130
     print(f"backup ok: snapshot {snapshot}")
-    print(backup_log.status_line(arch.open_archive(_require_root(args))))
+    print(backup_log.status_line(arch.open_archive(_require_root(args)), args.repo))
     print("A backup is not proof of recovery. Run restore-test.")
     return 0
 
@@ -194,8 +194,6 @@ def cmd_restore_test(args: argparse.Namespace) -> int:
     print(f"Snapshot {report.snapshot_id[:8]} of {report.snapshot_path} at {report.snapshot_time}")
     print(f"restored to {report.restore_dir} (mode 700): {report.originals} Originals match their hash, "
           f"{report.records} Records, verify found 0 problems")
-    if report.snapshot_path != str(arch.check_location(_require_root(args))):
-        print(f"note: the Snapshot is of {report.snapshot_path}, not of this Archive root")
     print(f"Since the Snapshot: {len(report.added)} Records added, {len(report.changed)} changed, "
           f"{len(report.missing)} missing from the Archive root")
     for label, ids in (("changed", report.changed), ("missing", report.missing)):
