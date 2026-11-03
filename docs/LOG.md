@@ -5,3 +5,4 @@
 - 2026-11-03: Owner tested M0 on 32 real Kodak MP3 files (verify ok). Grilling Q1-Q20 settled Timeline and recorder time (ADR 0001). M0.6 slices s6a-s6c committed. 75 tests, 67 mutants. Owner noted the scope grew past a sorted folder; clock-check kept by owner choice.
 - 2026-11-03: Owner verified M0.6 gate (verify ok, Timeline order checked by script; playback trusted). Clock check kodak-vrc550 +02:00 recorded.
 - 2026-11-03: M1 grilling. Owner chose slim restic over age + pCloud Drive (ADR 0003) and a rule that audio is removed only after a Verified transcript (ADR 0002; built after M2). U-09 closed as D-07. M1 slice s1a (docs) committed.
+- 2026-11-03: M1 slice s1b committed: State root (VOICE_ARCHIVE_STATE, default ~/.local/state/voice-archive), backup.jsonl reader/writer, status line in list and import. 82 tests.

@@ -5,8 +5,8 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 
 ## Slices
 - s1a docs: ADR 0002 (audio removal rule), ADR 0003 (slim restic), GLOSSARY, D-07, plan: done
-- s1b State root + backup log; "Last good backup" line in list/import: next
-- s1c runner seam + `backup` (lock, sync-folder check, excludes, fake runner tests)
+- s1b State root + backup log; "Last good backup" line in list/import: done (backup_log.py, VOICE_ARCHIVE_STATE)
+- s1c runner seam + `backup` (lock, sync-folder check, excludes, fake runner tests): next
 - s1d `restore-test` (restic check, full restore to mode-700 temp, hash check, cleanup in finally)
 - s1e RECOVERY.md, README, real-restic tests, mutation check (needs restic installed)
 
@@ -27,6 +27,6 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - restic 0.16.4 backup exit codes (man page): 0 ok, 1 fatal (no snapshot), 3 incomplete snapshot.
 - Verify in local test: absolute vs relative paths in snapshot.
 - Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
-- 75 tests pass. Mutation check: 67 mutants, 0 unexpected survivors (M0.6).
+- 82 tests pass. Mutation check: 67 mutants, 0 unexpected survivors (M0.6).
 - Windows lock (msvcrt) and Windows paths untested.
 - Expected mutation survivor: removing fsync in store.py.

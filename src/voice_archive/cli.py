@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import archive as arch
 from .records import RecordError
-from . import importer, migrate, timeline, verify as verifier
+from . import backup_log, importer, migrate, timeline, verify as verifier
 
 
 def _archive_arg(parser: argparse.ArgumentParser) -> None:
@@ -74,15 +74,18 @@ def cmd_import(args: argparse.Namespace) -> int:
     if not args.dry_run:
         for line in migrate.time_notes(archive):
             print(f"note: {line}")
+        print(backup_log.status_line(archive))
         _after_write(args, archive)
     return 1 if counts.get("error") else 0
 
 
 def cmd_list(args: argparse.Namespace) -> int:
-    report = verifier.verify(arch.open_archive(_require_root(args)))
+    archive = arch.open_archive(_require_root(args))
+    report = verifier.verify(archive)
     if args.json:
         print(json.dumps(report.inventory, indent=2, ensure_ascii=False))
     else:
+        print(backup_log.status_line(archive))
         for item in report.inventory:
             print(f"{item['id']}  {item['recorded_at_candidate'] or '-':25}  {item['size_bytes']:>10} B  "
                   f"x{item['occurrences']}  {item['recorded_at_status']}")

@@ -41,7 +41,9 @@ class ArchiveTestCase(unittest.TestCase):
         self.tmp = Path(tmp.name).resolve()
         # Never let a test write a Timeline into the real home folder.
         self.timeline = self.tmp / "timeline"
-        env = mock.patch.dict(os.environ, {"VOICE_ARCHIVE_TIMELINE": str(self.timeline)})
+        self.state = self.tmp / "state"  # never touch the real State root
+        env = mock.patch.dict(os.environ, {"VOICE_ARCHIVE_TIMELINE": str(self.timeline),
+                                           "VOICE_ARCHIVE_STATE": str(self.state)})
         env.start()
         self.addCleanup(env.stop)
         self.src = self.tmp / "kodak"

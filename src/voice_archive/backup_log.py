@@ -1,0 +1,76 @@
+"""State root and backup log. The log is advice for the owner, never a safety proof (ADR 0003)."""
+
+from __future__ import annotations
+
+import json
+import os
+from datetime import datetime
+from pathlib import Path
+
+from . import records
+from .archive import Archive, fsync_dir
+
+LOG_NAME = "backup.jsonl"
+NO_BACKUP = "No backup known"
+
+
+def state_root() -> Path:
+    """The folder for logs and config. It holds nothing irreplaceable."""
+    env = os.environ.get("VOICE_ARCHIVE_STATE")
+    return Path(env) if env else Path.home() / ".local" / "state" / "voice-archive"
+
+
+def log_path() -> Path:
+    return state_root() / LOG_NAME
+
+
+def record_good_backup(snapshot_id: str, at: datetime, versions: dict[str, str]) -> None:
+    """Append one line. Call only after restic exited 0 and gave a snapshot id."""
+    if at.tzinfo is None:
+        raise ValueError("backup time needs a UTC offset")
+    if not snapshot_id:
+        raise ValueError("a good backup needs a snapshot id")
+    path = log_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    entry = {"at": at.isoformat(), "snapshot_id": snapshot_id, "versions": versions}
+    created = not path.exists()
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    if created:
+        fsync_dir(path.parent)
+
+
+def last_good_backup() -> datetime | None:
+    """Time of the newest good backup, or None. A missing or damaged log gives None."""
+    try:
+        text = log_path().read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    newest = None
+    for line in text.splitlines():
+        try:
+            entry = json.loads(line)
+            at = datetime.fromisoformat(entry["at"])
+            ok = bool(entry["snapshot_id"]) and at.tzinfo is not None
+        except (ValueError, KeyError, TypeError):
+            continue  # one bad line must not hide the good ones
+        if ok and (newest is None or at > newest):
+            newest = at
+    return newest
+
+
+def status_line(archive: Archive) -> str:
+    """'Last good backup: …; N Records imported since'. Reads Records only, no hashing."""
+    at = last_good_backup()
+    imported = []
+    for path in records.record_files(archive):
+        try:
+            imported.append(datetime.fromisoformat(records.load_record(path)["sources"][0]["imported_at"]))
+        except (records.RecordError, KeyError, IndexError, ValueError):
+            imported.append(None)  # unreadable Record: count it as not protected
+    if at is None:
+        return f"Last good backup: {NO_BACKUP}; {len(imported)} Records not remotely protected"
+    since = sum(1 for when in imported if when is None or when > at)
+    return f"Last good backup: {at.isoformat()}; {since} Records imported since"
