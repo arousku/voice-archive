@@ -1,0 +1,206 @@
+"""Recorded time from Kodak names, End time from mtime, schema 1 -> 2 migration.
+
+Every expected time is written by hand. The time-change dates were checked against
+the zoneinfo database (Europe/Helsinki), not against the code under test.
+"""
+
+import json
+from datetime import UTC, datetime
+
+from voice_archive import clock, importer, migrate, records, verify
+
+from .base import EET, SHA_ABC, ArchiveTestCase
+
+LATE = datetime(2026, 11, 20, 12, 0, 0, tzinfo=EET)  # import time after the fixtures
+
+
+def ts(*args) -> float:
+    return datetime(*args, tzinfo=UTC).timestamp()
+
+
+class KodakNameTests(ArchiveTestCase):
+    def do_import(self, **kwargs):
+        kwargs.setdefault("now", LATE)
+        return importer.import_folder(self.archive, self.src, **kwargs)
+
+    def times(self) -> dict:
+        out = {}
+        for path in records.record_files(self.archive):
+            record = records.load_record(path)
+            for source in record["sources"]:
+                out[source["source_filename"]] = record["time"]
+        return out
+
+    def test_start_from_name_end_from_mtime(self):
+        self.make("05112026091500.MP3", b"abc", mtime=ts(2026, 11, 5, 7, 16, 40))
+        self.do_import(device="kodak-vrc550")
+        time = self.times()["05112026091500.MP3"]
+        self.assertEqual(time["recorded_at_candidate"], "2026-11-05T09:15:00+02:00")
+        self.assertEqual(time["recorded_at_status"], "unverified")
+        self.assertEqual(time["recorded_at_basis"], "filename-start-assumed-offset")
+        self.assertEqual(time["end_at_candidate"], "2026-11-05T07:16:40.000000+00:00")
+        self.assertEqual(time["file_mtime_raw"], "2026-11-05T07:16:40.000000+00:00")
+        self.assertFalse(time["recorded_at_conflict"])
+
+    def test_day_comes_before_month_and_summer_offset(self):
+        self.make("02112026120000.MP3", b"hello")  # 2 November, not 11 February
+        self.make("15062026101500.mp3", b"world")  # 15 June: summer time
+        self.do_import()
+        times = self.times()
+        self.assertEqual(times["02112026120000.MP3"]["recorded_at_candidate"], "2026-11-02T12:00:00+02:00")
+        self.assertEqual(times["15062026101500.mp3"]["recorded_at_candidate"], "2026-06-15T10:15:00+03:00")
+
+    def test_offset_around_time_changes(self):
+        # 2026-03-29 and 2026-10-25 at 01:00 UTC (from zoneinfo).
+        cases = {
+            "29032026023000.MP3": "2026-03-29T02:30:00+02:00",
+            "29032026040000.MP3": "2026-03-29T04:00:00+03:00",
+            "25102026023000.MP3": "2026-10-25T02:30:00+03:00",
+            "25102026040000.MP3": "2026-10-25T04:00:00+02:00",
+            "28032026235959.MP3": "2026-03-28T23:59:59+02:00",
+            "26102026000000.MP3": "2026-10-26T00:00:00+02:00",
+        }
+        for index, name in enumerate(cases):
+            self.make(name, f"data-{index}".encode())
+        self.do_import()
+        times = self.times()
+        for name, expected in cases.items():
+            self.assertEqual(times[name]["recorded_at_candidate"], expected, name)
+
+    def test_unusable_names_have_no_start(self):
+        cases = {
+            "31022026120000.MP3": "no-start-in-filename",  # 31 February
+            "0211202614135.MP3": "no-start-in-filename",  # 13 digits
+            "02112026141359.wav": "no-start-in-filename",  # not the Kodak format
+            "memo 02112026141359.MP3": "no-start-in-filename",
+            "01012000001523.MP3": "filename-start-implausible",  # reset clock
+            "01122027120000.MP3": "filename-start-implausible",  # after the import
+        }
+        for index, name in enumerate(cases):
+            self.make(name, f"data-{index}".encode(), mtime=ts(2026, 11, 2, 10, 0, 0))
+        self.do_import()
+        times = self.times()
+        for name, basis in cases.items():
+            self.assertIsNone(times[name]["recorded_at_candidate"], name)
+            self.assertEqual(times[name]["recorded_at_status"], "unknown", name)
+            self.assertEqual(times[name]["recorded_at_basis"], basis, name)
+            self.assertEqual(times[name]["end_at_candidate"], "2026-11-02T10:00:00.000000+00:00", name)
+
+    def test_conflicting_names_first_wins_and_verify_warns(self):
+        self.make("02112026120000.MP3", b"abc")
+        self.make("03112026120000.MP3", b"abc")
+        self.do_import()
+        time = self.times()["02112026120000.MP3"]
+        self.assertEqual(time["recorded_at_candidate"], "2026-11-02T12:00:00+02:00")
+        self.assertTrue(time["recorded_at_conflict"])
+        self.assertEqual(time["recorded_at_conflict_values"], ["2026-11-02T12:00:00", "2026-11-03T12:00:00"])
+        report = verify.verify(self.archive)
+        self.assertEqual(report.problems, [])
+        self.assertTrue(any("different start times" in n for n in report.notes), report.notes)
+
+    def test_later_kodak_name_gives_start_for_earlier_plain_name(self):
+        self.make("memo.mp3", b"abc", mtime=ts(2026, 11, 2, 10, 5, 0))
+        self.do_import()
+        self.assertIsNone(self.times()["memo.mp3"]["recorded_at_candidate"])
+        self.make("02112026120000.MP3", b"abc", mtime=ts(2026, 11, 2, 10, 9, 0))
+        self.do_import()
+        time = self.times()["memo.mp3"]
+        self.assertEqual(time["recorded_at_candidate"], "2026-11-02T12:00:00+02:00")
+        self.assertEqual(time["end_at_candidate"], "2026-11-02T10:09:00.000000+00:00")
+        self.assertFalse(time["recorded_at_conflict"])
+
+    def test_change_window(self):
+        self.assertEqual(clock.change_window(datetime(2026, 11, 2).date()),
+                         (datetime(2026, 10, 25).date(), datetime(2027, 3, 28).date()))
+        self.assertEqual(clock.change_window(datetime(2026, 10, 25).date()),
+                         (datetime(2026, 10, 25).date(), datetime(2027, 3, 28).date()))
+        self.assertEqual(clock.change_window(datetime(2027, 6, 1).date()),
+                         (datetime(2027, 3, 28).date(), datetime(2027, 10, 31).date()))
+
+
+V1_TIME = {
+    "file_mtime_raw": "2026-11-05T07:16:40.000000+00:00",
+    "recorded_at_candidate": "2026-11-05T07:16:40.000000+00:00",
+    "recorded_at_status": "unverified",
+    "recorded_at_basis": "file-mtime-unverified-device-clock",
+    "event_at": None,
+}
+
+
+class MigrationTests(ArchiveTestCase):
+    """Schema 1 Records shaped like the ones M0 wrote, with synthetic values."""
+
+    def write_v1(self, name="05112026091500.MP3", data=b"abc", sha=SHA_ABC):
+        original = self.archive.originals / sha[:2] / f"{sha}.mp3"
+        original.parent.mkdir(parents=True, exist_ok=True)
+        original.write_bytes(data)
+        record = {
+            "schema_version": 1,
+            "id": "rec-" + sha[:16],
+            "partition_basis": "imported_at",
+            "audio": {"sha256": sha, "relative_path": f"originals/sha256/{sha[:2]}/{sha}.mp3",
+                      "size_bytes": len(data), "duration_seconds": None},
+            "sources": [{"device": "kodak-vrc550", "source_filename": name, "source_relative_path": name,
+                         "file_mtime_raw": "2026-11-05T07:16:40.000000+00:00", "size_bytes": len(data),
+                         "imported_at": "2026-11-06T02:16:40+02:00"}],
+            "time": dict(V1_TIME),
+            "transcriptions": [], "corrections": [], "derived_items": [],
+            "processing": {"preservation": "local-only", "transcription": "pending"},
+        }
+        path = self.archive.records / "2026" / "11" / f"rec-{sha[:16]}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(record), encoding="utf-8")
+        return path, record
+
+    def test_verify_reads_v1_and_asks_for_migrate(self):
+        self.write_v1()
+        report = verify.verify(self.archive)
+        self.assertEqual(report.problems, [])
+        self.assertIn("1 record(s) use schema 1: run `voice-archive migrate`", report.notes)
+
+    def test_migrate_moves_to_v2_and_keeps_raw_values(self):
+        path, before = self.write_v1()
+        result = migrate.migrate(self.archive)
+        self.assertEqual([r[0] for r in result], [before["id"]])
+        after = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(after["schema_version"], 2)
+        self.assertEqual(after["sources"], before["sources"])
+        self.assertEqual(after["audio"], before["audio"])
+        self.assertEqual(after["time"], {
+            "file_mtime_raw": "2026-11-05T07:16:40.000000+00:00",
+            "recorded_at_candidate": "2026-11-05T09:15:00+02:00",
+            "recorded_at_status": "unverified",
+            "recorded_at_basis": "filename-start-assumed-offset",
+            "recorded_at_conflict": False,
+            "recorded_at_conflict_values": [],
+            "end_at_candidate": "2026-11-05T07:16:40.000000+00:00",
+            "event_at": None,
+        })
+        log = (self.root / "history" / "changes.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(log), 1)
+        entry = json.loads(log[0])
+        self.assertEqual((entry["command"], entry["record"], entry["old_time"]), ("migrate", before["id"], V1_TIME))
+        self.assertEqual(verify.verify(self.archive).notes, [])
+        self.assertEqual(migrate.migrate(self.archive), [])  # second run changes nothing
+
+    def test_migrate_dry_run_writes_nothing(self):
+        self.write_v1()
+        snap = self.snapshot(self.root)
+        self.assertEqual(len(migrate.migrate(self.archive, dry_run=True)), 1)
+        self.assertEqual(self.snapshot(self.root), snap)
+
+    def test_import_refuses_to_extend_v1_record(self):
+        path, _ = self.write_v1()
+        snap = path.read_bytes()
+        self.make("copy.mp3", b"abc")
+        results = importer.import_folder(self.archive, self.src, now=LATE)
+        self.assertEqual(results[0].status, "error")
+        self.assertIn("migrate", results[0].detail)
+        self.assertEqual(path.read_bytes(), snap)
+
+    def test_migrate_cli(self):
+        self.write_v1()
+        code, out, _ = self.run_cli("migrate", "--archive", str(self.root), "--dry-run")
+        self.assertEqual(code, 0)
+        self.assertIn("dry run: 1 record(s) moved to schema 2", out)
+        self.assertIn("-> 2026-11-05T09:15:00+02:00", out)

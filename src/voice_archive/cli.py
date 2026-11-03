@@ -1,4 +1,4 @@
-"""Command line interface: init, import, list, verify."""
+"""Command line interface: init, import, list, verify, migrate."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from . import archive as arch
-from . import importer, verify as verifier
+from . import importer, migrate, verify as verifier
 
 
 def _archive_arg(parser: argparse.ArgumentParser) -> None:
@@ -52,7 +52,7 @@ def cmd_list(args: argparse.Namespace) -> int:
         print(json.dumps(report.inventory, indent=2, ensure_ascii=False))
     else:
         for item in report.inventory:
-            print(f"{item['id']}  {item['first_imported_at']}  {item['size_bytes']:>10} B  "
+            print(f"{item['id']}  {item['recorded_at_candidate'] or '-':25}  {item['size_bytes']:>10} B  "
                   f"x{item['occurrences']}  {item['recorded_at_status']}")
     return 0
 
@@ -65,6 +65,15 @@ def cmd_verify(args: argparse.Namespace) -> int:
         print(f"note: {line}")
     print(f"checked {report.checked} record(s), {len(report.problems)} problem(s)")
     return 1 if report.problems else 0
+
+
+def cmd_migrate(args: argparse.Namespace) -> int:
+    changed = migrate.migrate(arch.open_archive(_require_root(args)), dry_run=args.dry_run)
+    for rec_id, old, new in changed:
+        print(f"{rec_id}  {old.get('recorded_at_candidate') or '-'} -> {new['recorded_at_candidate'] or '-'}"
+              f"  ({new['recorded_at_basis']})")
+    print(("dry run: " if args.dry_run else "") + f"{len(changed)} record(s) moved to schema 2")
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -90,6 +99,11 @@ def build_parser() -> argparse.ArgumentParser:
     ver = sub.add_parser("verify", help="check hashes and references, change nothing")
     _archive_arg(ver)
     ver.set_defaults(func=cmd_verify)
+
+    mig = sub.add_parser("migrate", help="move schema 1 records to schema 2 (raw values kept)")
+    _archive_arg(mig)
+    mig.add_argument("--dry-run", action="store_true", help="show the changes, write nothing")
+    mig.set_defaults(func=cmd_migrate)
     return parser
 
 

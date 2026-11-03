@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "rec-75bb51f64a27fc88",
   "partition_basis": "imported_at",
   "audio": {
@@ -21,7 +21,10 @@
     "file_mtime_raw": null,
     "recorded_at_candidate": null,
     "recorded_at_status": "unknown",
-    "recorded_at_basis": "synthetic-test",
+    "recorded_at_basis": "no-start-in-filename",
+    "recorded_at_conflict": false,
+    "recorded_at_conflict_values": [],
+    "end_at_candidate": null,
     "event_at": null
   },
   "transcriptions": [],

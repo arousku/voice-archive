@@ -21,6 +21,7 @@ class VerifyReport:
 def verify(archive: Archive) -> VerifyReport:
     report = VerifyReport()
     referenced: set[Path] = set()
+    old_schema = 0
     for path in rec.record_files(archive):
         report.checked += 1
         try:
@@ -28,6 +29,11 @@ def verify(archive: Archive) -> VerifyReport:
         except rec.RecordError as exc:
             report.problems.append(f"bad sidecar: {exc}")
             continue
+        if record["schema_version"] != rec.RECORD_SCHEMA:
+            old_schema += 1
+        elif record["time"].get("recorded_at_conflict"):
+            values = ", ".join(record["time"].get("recorded_at_conflict_values", []))
+            report.notes.append(f"{record['id']}: file names give different start times ({values}); the first is used")
         if path.stem != record["id"]:
             report.problems.append(f"{path.name}: file name does not match id {record['id']}")
         audio = record["audio"]
@@ -46,12 +52,15 @@ def verify(archive: Archive) -> VerifyReport:
             "size_bytes": audio["size_bytes"],
             "occurrences": len(record["sources"]),
             "first_imported_at": record["sources"][0]["imported_at"],
+            "recorded_at_candidate": record["time"].get("recorded_at_candidate"),
             "recorded_at_status": record["time"].get("recorded_at_status"),
             "record_file": path.relative_to(archive.root).as_posix(),
         })
     for stored in sorted(archive.originals.glob("*/*")):
         if stored.is_file() and stored.resolve() not in referenced:
             report.problems.append(f"orphan original (no record): {stored.relative_to(archive.root).as_posix()}")
+    if old_schema:
+        report.notes.append(f"{old_schema} record(s) use schema 1: run `voice-archive migrate`")
     for leftover in sorted(archive.staging.glob("*")):
         report.notes.append(f"leftover staging file (removed by next import): {leftover.name}")
     report.inventory.sort(key=lambda item: item["id"])

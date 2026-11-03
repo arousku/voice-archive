@@ -23,8 +23,16 @@ _Avoid_: Source, import, copy
 ### Time
 
 **Recorded time** (`recorded_at`):
-When the audio was made, with a status and a basis. It stays unknown until the recorder clock is trusted.
-_Avoid_: Created date, timestamp
+When the recording started, with a status and a basis. Before a Clock check it is only a candidate with status `unverified`; a candidate may still be used to order recordings.
+_Avoid_: Created date, timestamp, end time
+
+**End time**:
+When the recording stopped. It is a cross-check for Recorded time and gives the length; it is never used as Recorded time.
+_Avoid_: Modified time
+
+**Clock check**:
+A manual confirmation, for one device, that its clock matched real time on a stated date, and which UTC offset the clock was running on. The offset belongs to the device clock, not to a place or a time-zone rule. A clock change (summer/winter time, reset, battery swap) ends the trust it gives.
+_Avoid_: Calibration, sync
 
 **Imported time** (`imported_at`):
 When an Import occurrence was copied into the archive. It is never used as Recorded time.
@@ -39,6 +47,10 @@ _Avoid_: Date, due date
 **Archive root**:
 The folder outside the repository and outside sync folders that holds Originals and Records.
 _Avoid_: Vault, library
+
+**Timeline**:
+A folder of playable files, ordered by Recorded time, usable with only a file manager and a media player. It is a supported, always-available view; it is never an Original and can be rebuilt at any time.
+_Avoid_: Export, library, playlist
 
 **State root**:
 The separate folder for logs, indexes and config. It holds nothing irreplaceable.

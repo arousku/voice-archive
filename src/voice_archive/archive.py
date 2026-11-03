@@ -8,7 +8,7 @@ import os
 import uuid
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+ARCHIVE_SCHEMA = 1
 MARKER = "archive.json"
 LOCK = ".lock"
 STAGING = ".staging"
@@ -71,6 +71,17 @@ def write_json(path: Path, data: dict) -> None:
     atomic_write_bytes(path, dumps_json(data))
 
 
+def append_change(archive: "Archive", entry: dict) -> None:
+    """Append one line to the change log before a derived Record value is rewritten."""
+    log = archive.root / "history" / "changes.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n"
+    with open(log, "a", encoding="utf-8") as handle:
+        handle.write(line)
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
 class Archive:
     def __init__(self, root: Path):
         self.root = root
@@ -98,7 +109,7 @@ def init_archive(root: Path) -> tuple[Archive, bool]:
     for folder in (archive.originals, archive.records, archive.staging):
         folder.mkdir(parents=True, exist_ok=True)
     if created:
-        write_json(marker, {"schema_version": SCHEMA_VERSION, "kind": "voice-archive"})
+        write_json(marker, {"schema_version": ARCHIVE_SCHEMA, "kind": "voice-archive"})
     else:
         open_archive(root)
     return archive, created
@@ -113,7 +124,7 @@ def open_archive(root: Path) -> Archive:
         raise ArchiveError(f"not an archive (run `init` first): {root}") from None
     except (OSError, ValueError) as exc:
         raise ArchiveError(f"unreadable archive marker {marker}: {exc}") from None
-    if not isinstance(info, dict) or info.get("schema_version") != SCHEMA_VERSION:
+    if not isinstance(info, dict) or info.get("schema_version") != ARCHIVE_SCHEMA:
         raise ArchiveError(f"unsupported archive schema in {marker}")
     return Archive(root)
 

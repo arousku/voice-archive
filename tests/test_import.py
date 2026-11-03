@@ -191,7 +191,7 @@ class ImportTests(ArchiveTestCase):
         from voice_archive import cli
 
         choices = cli.build_parser()._subparsers._group_actions[0].choices
-        self.assertEqual(sorted(choices), ["import", "init", "list", "verify"])
+        self.assertEqual(sorted(choices), ["import", "init", "list", "migrate", "verify"])
 
     def test_dry_run_writes_nothing(self):
         self.make("a.wav", b"abc")
@@ -202,6 +202,7 @@ class ImportTests(ArchiveTestCase):
 
     # 9
     def test_time_provenance(self):
+        # A plain name has no start time: the mtime is only End time, never Recorded time.
         self.make("ok.wav", b"abc", mtime=1_700_000_000)  # 2023-11-14
         self.make("old.wav", b"hello", mtime=100)  # 1970: dead recorder battery
         self.make("future.wav", b"world", mtime=NOW.timestamp() + 40 * 86400)
@@ -211,13 +212,15 @@ class ImportTests(ArchiveTestCase):
             record = records.load_record(path)
             by_name[record["sources"][0]["source_filename"]] = record
         ok = by_name["ok.wav"]["time"]
-        self.assertEqual(ok["recorded_at_status"], "unverified")
-        self.assertEqual(ok["recorded_at_candidate"], "2023-11-14T22:13:20.000000+00:00")
-        self.assertNotEqual(ok["recorded_at_candidate"], by_name["ok.wav"]["sources"][0]["imported_at"])
+        self.assertEqual(ok["recorded_at_status"], "unknown")
+        self.assertIsNone(ok["recorded_at_candidate"])
+        self.assertEqual(ok["recorded_at_basis"], "no-start-in-filename")
+        self.assertEqual(ok["end_at_candidate"], "2023-11-14T22:13:20.000000+00:00")
         for name in ("old.wav", "future.wav"):
             time = by_name[name]["time"]
             self.assertEqual(time["recorded_at_status"], "unknown", name)
             self.assertIsNone(time["recorded_at_candidate"], name)
+            self.assertIsNone(time["end_at_candidate"], name)
             self.assertIsNotNone(time["file_mtime_raw"], name)
             self.assertIsNone(time["event_at"], name)
 

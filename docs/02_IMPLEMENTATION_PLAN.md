@@ -17,6 +17,14 @@ Deliver:
 
 **Definition of done:** Rerunning import on synthetic folder doesn't duplicate audio or lose provenance; test suite passes; manual inspection of JSON is understandable; `verify` passes. **No ASR, database, web UI or cloud access in M0.**
 
+## M0.6 — Timeline and recorder time (owner-approved 2026-11-03)
+
+**Goal:** Let the owner play recordings in time order with only a file manager, and read the recorder's start time correctly.
+
+Deliver: record schema 2 with Recorded time from the Kodak file name and End time from the mtime; explicit `migrate`; `clock-check` per device (ADR 0001) with an atomic recompute and a change log; a Timeline folder of copies outside the Archive root, updated after `import`, `migrate` and `clock-check`, with `timeline --rebuild`. Only reads Originals. Synthetic tests and mutants.
+
+**Gate:** tests and mutation check pass; the owner migrates the real archive, `verify` passes, and the Timeline plays in order.
+
 ## M1 — Preservation and encrypted recoverability
 
 **Goal:** Ensure real recordings can survive disk failure *before* they are processed.

@@ -8,7 +8,11 @@ import wave
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 
-from .archive import SCHEMA_VERSION, Archive
+from . import clock
+from .archive import Archive
+
+RECORD_SCHEMA = 2
+READABLE_SCHEMAS = (1, 2)  # 1 is read only; `migrate` moves it to 2
 
 ID_RE = re.compile(r"^rec-[0-9a-f]{16}$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -38,26 +42,54 @@ def mtime_iso(mtime: float) -> str | None:
         return None
 
 
-def time_block(file_mtime_raw: str | None, imported_at: datetime) -> dict:
-    """Honest time provenance. The device clock is never trusted (AGENTS.md)."""
+def _plausible_mtime(file_mtime_raw: str | None, imported_at: datetime) -> bool:
+    if file_mtime_raw is None:
+        return False
+    return EARLIEST_PLAUSIBLE <= datetime.fromisoformat(file_mtime_raw) <= imported_at + timedelta(days=1)
+
+
+def compute_time(sources: list[dict], checks: dict[str, list[dict]], event_at: str | None = None) -> dict:
+    """Derive the time block from raw occurrence values and Clock checks (ADR 0001).
+
+    Recorded time is the start in a Kodak file name. The file mtime is only End time.
+    The earliest occurrence with a usable name wins; other differing names are a conflict.
+    """
+    starts: list[tuple[dict, datetime, str, str]] = []
+    implausible = False
+    for occ in sources:
+        wall = clock.parse_kodak_name(occ["source_filename"])
+        if wall is None:
+            continue
+        offset, basis, status = clock.choose_offset(wall, checks.get(occ["device"], []))
+        start = clock.with_offset(wall, offset)
+        imported_at = datetime.fromisoformat(occ["imported_at"])
+        if wall.date() < clock.NAME_EARLIEST or start > imported_at + timedelta(days=1):
+            implausible = True
+            continue
+        starts.append((occ, start, basis, status))
+    chosen = starts[0][0] if starts else sources[0]
+    imported_at = datetime.fromisoformat(chosen["imported_at"])
+    mtime = chosen["file_mtime_raw"]
     block = {
-        "file_mtime_raw": file_mtime_raw,
+        "file_mtime_raw": mtime,
         "recorded_at_candidate": None,
         "recorded_at_status": "unknown",
-        "recorded_at_basis": "no-file-mtime",
-        "event_at": None,
+        "recorded_at_basis": "filename-start-implausible" if implausible else "no-start-in-filename",
+        "recorded_at_conflict": False,
+        "recorded_at_conflict_values": [],
+        "end_at_candidate": mtime if _plausible_mtime(mtime, imported_at) else None,
+        "event_at": event_at,
     }
-    if file_mtime_raw is None:
-        return block
-    mtime = datetime.fromisoformat(file_mtime_raw)
-    if EARLIEST_PLAUSIBLE <= mtime <= imported_at + timedelta(days=1):
+    if starts:
+        _, start, basis, status = starts[0]
+        walls = sorted({s[1].replace(tzinfo=None).isoformat() for s in starts})
         block.update(
-            recorded_at_candidate=file_mtime_raw,
-            recorded_at_status="unverified",
-            recorded_at_basis="file-mtime-unverified-device-clock",
+            recorded_at_candidate=start.isoformat(),
+            recorded_at_status=status,
+            recorded_at_basis=basis,
+            recorded_at_conflict=len(walls) > 1,
+            recorded_at_conflict_values=walls if len(walls) > 1 else [],
         )
-    else:
-        block["recorded_at_basis"] = "file-mtime-implausible"
     return block
 
 
@@ -73,7 +105,7 @@ def wav_duration(path: Path) -> float | None:
 def new_record(sha256: str, relative_path: str, size: int, duration: float | None,
                occurrence: dict, time: dict) -> dict:
     return {
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": RECORD_SCHEMA,
         "id": record_id(sha256),
         "partition_basis": "imported_at",
         "audio": {
@@ -92,10 +124,10 @@ def new_record(sha256: str, relative_path: str, size: int, duration: float | Non
 
 
 def validate_record(rec: object) -> dict:
-    """Raise RecordError unless `rec` has the M0 shape. Returns it unchanged."""
+    """Raise RecordError unless `rec` has a readable shape. Returns it unchanged."""
     if not isinstance(rec, dict):
         raise RecordError("record is not a JSON object")
-    if rec.get("schema_version") != SCHEMA_VERSION:
+    if rec.get("schema_version") not in READABLE_SCHEMAS:
         raise RecordError(f"unsupported schema_version: {rec.get('schema_version')!r}")
     audio = rec.get("audio")
     if not isinstance(audio, dict):

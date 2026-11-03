@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from . import clock, store
 from . import records as rec
-from . import store
 from .archive import Archive, ArchiveError, IdCollisionError, atomic_write_bytes, dumps_json, writer_lock
 
 SUPPORTED_EXTENSIONS = (".wav", ".mp3", ".m4a")  # .wma only after a real sample proves it
@@ -55,7 +55,7 @@ def _same_occurrence(a: dict, b: dict) -> bool:
 
 
 def _import_one(archive: Archive, path: Path, relative: str, device: str,
-                imported_at: datetime, dry_run: bool) -> ItemResult:
+                imported_at: datetime, dry_run: bool, checks: dict) -> ItemResult:
     st = path.stat()
     sha, size = store.hash_file(path)
     rec_id = rec.record_id(sha)
@@ -74,10 +74,13 @@ def _import_one(archive: Archive, path: Path, relative: str, device: str,
             raise IdCollisionError(f"record id collision for {rec_id}: refusing to continue")
         if any(_same_occurrence(occurrence, old) for old in record["sources"]):
             return ItemResult(relative, "already-imported", record_id=rec_id)
+        if record["schema_version"] != rec.RECORD_SCHEMA:
+            raise ArchiveError(f"{rec_id} uses record schema {record['schema_version']}: run `voice-archive migrate` first")
         if dry_run:
             return ItemResult(relative, "occurrence-added", "dry run", rec_id)
         store.store_original(archive, path, sha, size, path.suffix.lower())
         record["sources"].append(occurrence)
+        record["time"] = rec.compute_time(record["sources"], checks, record["time"].get("event_at"))
         atomic_write_bytes(existing_path, dumps_json(record))
         return ItemResult(relative, "occurrence-added", record_id=rec_id)
 
@@ -90,7 +93,7 @@ def _import_one(archive: Archive, path: Path, relative: str, device: str,
         size,
         rec.wav_duration(final),
         occurrence,
-        rec.time_block(occurrence["file_mtime_raw"], imported_at),
+        rec.compute_time([occurrence], checks),
     )
     atomic_write_bytes(rec.record_path_for(archive, rec_id, imported_at), dumps_json(record))
     return ItemResult(relative, "imported", record_id=rec_id)
@@ -102,6 +105,7 @@ def import_folder(archive: Archive, folder: Path, device: str = "unknown", dry_r
         raise ArchiveError(f"import folder not found: {folder}")
     imported_at = now or datetime.now().astimezone()
     results: list[ItemResult] = []
+    checks = clock.load_checks(archive)
 
     def run() -> None:
         for path, relative in scan(folder, recursive):
@@ -110,7 +114,7 @@ def import_folder(archive: Archive, folder: Path, device: str = "unknown", dry_r
                 results.append(ItemResult(relative, "skipped", reason))
                 continue
             try:
-                results.append(_import_one(archive, path, relative, device, imported_at, dry_run))
+                results.append(_import_one(archive, path, relative, device, imported_at, dry_run, checks))
             except IdCollisionError:
                 raise
             except (ArchiveError, rec.RecordError, OSError) as exc:
