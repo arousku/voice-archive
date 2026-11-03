@@ -1,0 +1,55 @@
+"""A few tests with real restic and a local repository in a temporary folder. Skipped without restic."""
+
+import os
+import shutil
+import subprocess
+import unittest
+from unittest import mock
+
+from voice_archive import backup, importer
+
+from .base import NOW, ArchiveTestCase
+
+
+@unittest.skipUnless(shutil.which("restic"), "restic not installed")
+class RealResticTests(ArchiveTestCase):
+    def setUp(self):
+        super().setUp()
+        self.pw = self.tmp / "restic-password"
+        self.pw.write_text("synthetic-test-password")
+        self.pw.chmod(0o600)
+        self.repo = self.tmp / "repo"
+        env = mock.patch.dict(os.environ, {"RESTIC_CACHE_DIR": str(self.tmp / "restic-cache")})
+        env.start()
+        self.addCleanup(env.stop)
+        subprocess.run(["restic", "-r", str(self.repo), "init", "-q"], check=True, capture_output=True,
+                       env=dict(os.environ, RESTIC_PASSWORD_FILE=str(self.pw)))
+        self.make("a.wav", b"abc", mtime=1_700_000_000)
+        importer.import_folder(self.archive, self.src, now=NOW)
+
+    def cli(self, command):
+        with mock.patch.object(backup, "default_runner", lambda: backup.subprocess_runner):
+            return self.run_cli(command, "--archive", str(self.root), "--repo", str(self.repo),
+                                "--password-file", str(self.pw))
+
+    def test_snapshot_holds_originals_and_records_but_not_staging_or_lock(self):
+        (self.root / ".staging" / "half-copied.tmp").write_bytes(b"partial")
+        code, out, _ = self.cli("backup")
+        self.assertEqual(code, 0, out)
+        listing = subprocess.run(["restic", "-r", str(self.repo), "ls", "latest"], capture_output=True, text=True,
+                                 env=dict(os.environ, RESTIC_PASSWORD_FILE=str(self.pw))).stdout
+        inside = {line[len(str(self.root)) + 1:] for line in listing.splitlines()
+                  if line.startswith(str(self.root) + "/")}
+        self.assertTrue(any(p.startswith("originals/sha256/") and p.endswith(".wav") for p in inside))
+        self.assertTrue(any(p.startswith("records/") and p.endswith(".json") for p in inside))
+        self.assertFalse([p for p in inside if p.startswith((".staging", ".lock"))])
+
+    def test_restore_test_uses_the_newer_of_two_snapshots(self):
+        self.assertEqual(self.cli("backup")[0], 0)
+        self.make("b.wav", b"hello", mtime=1_700_000_000)
+        importer.import_folder(self.archive, self.src, now=NOW)
+        self.assertEqual(self.cli("backup")[0], 0)
+        code, out, _ = self.cli("restore-test")
+        self.assertEqual(code, 0, out)
+        self.assertIn("2 Originals match their hash", out)
+        self.assertIn("0 Records added, 0 changed, 0 missing", out)
