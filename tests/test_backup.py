@@ -255,3 +255,10 @@ class BackupTests(ArchiveTestCase):
         before.pop(".lock", None)
         after.pop(".lock", None)
         self.assertEqual(before, after)
+
+    def test_unreadable_lock_file_prints_banner_not_traceback(self):
+        (self.root / ".lock").unlink(missing_ok=True)
+        (self.root / ".lock").mkdir()  # a folder where the lock file should be: open() raises OSError
+        runner = FakeRunner(backup.RunResult(0, SUMMARY + "\n", ""))
+        code, out, _ = self.run_backup_cli(runner)
+        self.assert_not_protected(code, out, runner.calls)

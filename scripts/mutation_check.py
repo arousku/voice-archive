@@ -122,6 +122,8 @@ MUTANTS = [
     ("rt-no-cleanup", "restore_test.py", "            remove_tree(folder)\n        except OSError", "            pass\n        except OSError", False),
     ("rt-quiet-cleanup-failure", "restore_test.py", '            print(f"warning: restore folder not deleted', '            (lambda s: None)(f"warning: restore folder not deleted', False),
     ("cli-rt-cleanup-failure-ok", "cli.py", "    if report.cleanup_error:\n        print(restore_test.FAILED)\n        return 1", "    if report.cleanup_error:\n        print(restore_test.FAILED)\n        return 0", False),
+    ("cli-backup-oserror-escapes", "cli.py", "    except (arch.ArchiveError, backup.BackupFailed, OSError) as exc:", "    except (arch.ArchiveError, backup.BackupFailed) as exc:", False),
+    ("cli-rt-oserror-escapes", "cli.py", "restore_test.RestoreTestFailed, OSError) as exc:", "restore_test.RestoreTestFailed) as exc:", False),
     ("cli-rt-failure-ok", "cli.py", "        print(restore_test.FAILED)\n        return 1\n    except KeyboardInterrupt", "        print(restore_test.FAILED)\n        return 0\n    except KeyboardInterrupt", False),
     ("cli-rt-no-missing-warning", "cli.py", "    if report.missing:\n", "    if False:\n", False),
 ]

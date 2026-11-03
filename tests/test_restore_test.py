@@ -292,3 +292,9 @@ class RestoreTestTests(ArchiveTestCase):
         code, out, _ = self.run_rt(runner)
         self.assert_failed(code, out, runner)
         self.assertEqual(runner.calls, [])
+
+    def test_os_error_while_checking_hashes_prints_failure_and_deletes_folder(self):
+        with mock.patch.object(restore_test.store, "hash_file", side_effect=OSError("input/output error")):
+            code, out, _ = self.run_rt(self.fake())
+        self.assert_failed(code, out, None)
+        self.assertIn("input/output error", out)

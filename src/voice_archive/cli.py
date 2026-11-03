@@ -160,7 +160,7 @@ def cmd_backup(args: argparse.Namespace) -> int:
         print(f"warning: {exc}")
         print("`list` and `import` will not show this backup. Fix the State root and run backup again.")
         return 1
-    except (arch.ArchiveError, backup.BackupFailed) as exc:
+    except (arch.ArchiveError, backup.BackupFailed, OSError) as exc:
         print(f"error: {exc}")
         print(backup.NOT_PROTECTED)
         return 1
@@ -179,7 +179,7 @@ def cmd_restore_test(args: argparse.Namespace) -> int:
     try:
         print(f"restore-test from {args.repo} ...", flush=True)
         report = restore_test.run_restore_test(_require_root(args), args.repo, Path(args.password_file))
-    except (arch.ArchiveError, backup.BackupFailed, restore_test.RestoreTestFailed) as exc:
+    except (arch.ArchiveError, backup.BackupFailed, restore_test.RestoreTestFailed, OSError) as exc:
         print(f"error: {exc}")
         print(restore_test.FAILED)
         return 1
