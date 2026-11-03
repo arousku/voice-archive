@@ -26,9 +26,9 @@ This file governs work in this repository for Codex, Claude Code, or other codin
 - Before each slice, say which model and effort level fit. Mechanical work fits a mid-size model at low or medium effort.
 - Keep `HANDOFF.md` at 40 lines or fewer: current slice, next step, blockers. Put history in `docs/LOG.md`.
 - Test data must disagree with the code under test. Do not derive an expected value from the code's own logic. Example: compute the expected SHA-256 by an independent method, and use fixtures with a wrong mtime.
-- A passing test proves little. Before a milestone is done, break the code on purpose with hand-listed mutants. Run them on a copy of the tree. Every mutant must fail a test. Report each mutant that survives.
+- A passing test proves little. At the end of each milestone, break the code on purpose with hand-listed mutants. Run them on a copy of the tree. Every mutant must fail a test. Report each mutant that survives. New mutants cover only safety rules: rules where a bug loses data or shows a false OK. Per slice, run the unit tests only.
 - Write each open gap in `HANDOFF.md`.
-- Source of these rules: `ai-context/lessons/bagbadger.md`.
+- Source of these rules: `ai-context/lessons/bagbadger.md`. That project reverse-engineers binaries, so some of its lessons do not fit here. The mutation rule was changed for this project on 2026-11-03.
 
 ## Implementation cadence
 
