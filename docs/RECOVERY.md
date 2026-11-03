@@ -1,6 +1,6 @@
 # Recovery
 
-**Status: DRAFT (M1).** `backup` and `restore-test` exist and are tested on a local repository only. Every restic and voice-archive command below was run on synthetic data with a local repository instead of pCloud (restic 0.16.4, clean shell). `rclone config`, pCloud and `git clone` are untested. The gate is not met until one file is restored from the real remote and its hash matches.
+**Status: M1 gate passed 2026-11-03.** The owner ran first-time setup, `backup`, `restore-test` and a one-file restore on the real pCloud remote. Every restic and voice-archive command below was also run on synthetic data with a local repository (restic 0.16.4, clean shell). `git clone` of the project is untested.
 
 Goal: restore the Archive from pCloud on a new PC, using only this file and the Recovery kit. No developer memory needed.
 
@@ -58,7 +58,7 @@ restic -r rclone:pcloud:voice-archive-restic init
 ```
 
 Check: `restic -r rclone:pcloud:voice-archive-restic snapshots` lists zero snapshots and asks for no password.
-Open point: the exact rclone prompts for the EU region. Check them against rclone's pcloud docs when you run `rclone config`.
+If the rclone prompts for the EU region differ, check them against rclone's pcloud docs.
 
 ## Back up
 
