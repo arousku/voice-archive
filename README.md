@@ -68,6 +68,20 @@ voice-archive verify                                     # checks hashes and ref
 ```
 
 Import options: `--device NAME` (default `unknown`), `--recursive` (sub-folders; symbolic links are never followed).
+
+### Timeline and recorder time (M0.6)
+
+```bash
+voice-archive migrate --dry-run     # records from before M0.6: show the time fix
+voice-archive migrate               # explicit, logged in history/changes.jsonl
+voice-archive timeline              # copies ordered by Recorded time
+voice-archive timeline --rebuild    # recopy everything
+voice-archive clock-check --device kodak-vrc550 --offset +02:00 --checked-on 2026-11-02
+```
+
+The Timeline is at `~/voice-archive-timeline` (or `--timeline PATH`, `VOICE_ARCHIVE_TIMELINE`). From Windows: `\\wsl$\<distro>\home\<user>\voice-archive-timeline`. It holds copies named `YYYY-MM-DD/HH-MM-SS.mp3` and an `undated/` folder. `import`, `migrate` and `clock-check` update it; use `--no-timeline` to skip. It is never backed up and can be rebuilt at any time. Do not keep your own files in it: `--rebuild` refuses to run while they exist.
+
+Recorded time is the start time in the Kodak file name (`DDMMYYYYHHMMSS`). The file mtime is only End time. Times stay `unverified` until a `clock-check`; see `docs/adr/0001-device-clock-offset-not-zone-rules.md`.
 Supported extensions: `.wav .mp3 .m4a`. Other files are reported and skipped. `.wma` stays out until a real Kodak sample shows it is needed.
 
 ### Tests
@@ -84,5 +98,7 @@ Tests use only synthetic data, run offline, and keep the archive in a temporary 
 - The writer lock uses `fcntl` on Linux/macOS and `msvcrt` on Windows. The Windows path is not tested yet.
 - A repeat import counts as the same occurrence when relative path, size, mtime and hash match. Two different folders with the same relative path and mtime look the same.
 - File names are stored as the OS reports them. macOS may return different Unicode forms (NFC/NFD) for the same name.
-- Duration is read for WAV only. File mtime on the recorder's file system may carry a wrong time zone; it is only ever a candidate with status `unverified`.
+- Duration is read for WAV only. File mtime is End time only; its `+00:00` comes from the copying OS, not from the recorder.
+- The Finnish time-change rule is written in code (EU rule). The hour around a change is ambiguous.
+- Kodak names before 2020-01-01 count as a reset clock.
 - `fsync` calls cannot be checked by tests.

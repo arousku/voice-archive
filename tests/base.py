@@ -39,6 +39,11 @@ class ArchiveTestCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()
+        # Never let a test write a Timeline into the real home folder.
+        self.timeline = self.tmp / "timeline"
+        env = mock.patch.dict(os.environ, {"VOICE_ARCHIVE_TIMELINE": str(self.timeline)})
+        env.start()
+        self.addCleanup(env.stop)
         self.src = self.tmp / "kodak"
         self.src.mkdir()
         self.root = self.tmp / "archive"

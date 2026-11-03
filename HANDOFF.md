@@ -6,7 +6,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 ## Slices
 - s6a record schema 2, Kodak name parser, compute_time, migrate: done
 - s6b clock-check + recompute + change log: done
-- s6c Timeline (import/migrate/clock-check update it; --rebuild): in progress
+- s6c Timeline (import/migrate/clock-check update it; --rebuild): done
 
 ## Decisions (owner-confirmed, copy literally)
 - One Record per SHA-256. Each import adds an Import occurrence to sources[].
@@ -24,5 +24,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
   - migrate is explicit; v1 Records are readable but import refuses to extend them.
 
 ## Open gaps
+- Owner to run on real archive: migrate --dry-run, migrate, verify, timeline. Then M1.
+- 75 tests pass. Mutation check: 67 mutants, 0 unexpected survivors.
 - Windows lock (msvcrt) and Windows paths untested.
 - Expected mutation survivor: removing fsync in store.py.

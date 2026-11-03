@@ -1,4 +1,4 @@
-"""Command line interface: init, import, list, verify, migrate, clock-check."""
+"""Command line interface: init, import, list, verify, migrate, clock-check, timeline."""
 
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ from datetime import date
 from pathlib import Path
 
 from . import archive as arch
-from . import importer, migrate, verify as verifier
+from .records import RecordError
+from . import importer, migrate, timeline, verify as verifier
 
 
 def _archive_arg(parser: argparse.ArgumentParser) -> None:
@@ -25,6 +26,32 @@ def _require_root(args: argparse.Namespace) -> Path:
     if not args.archive:
         raise arch.ArchiveError("no archive root: use --archive or VOICE_ARCHIVE_ROOT")
     return Path(args.archive)
+
+
+def _timeline_arg(parser: argparse.ArgumentParser, optional: bool = True) -> None:
+    parser.add_argument(
+        "--timeline",
+        default=os.environ.get("VOICE_ARCHIVE_TIMELINE") or str(Path.home() / "voice-archive-timeline"),
+        help="Timeline folder (or set VOICE_ARCHIVE_TIMELINE; default ~/voice-archive-timeline)",
+    )
+    if optional:
+        parser.add_argument("--no-timeline", action="store_true", help="do not update the Timeline")
+
+
+def _print_timeline(result: timeline.TimelineResult) -> None:
+    print(f"Timeline {result.root}: {len(result.added)} added, {len(result.removed)} removed, {result.kept} kept")
+    for rel in result.blocked:
+        print(f"warning: Timeline path taken by a file this tool did not make, skipped: {rel}")
+
+
+def _after_write(args: argparse.Namespace, archive: arch.Archive) -> None:
+    """Update the Timeline after a write. A failure here never fails the command (Q7)."""
+    if args.no_timeline:
+        return
+    try:
+        _print_timeline(timeline.update(archive, Path(args.timeline)))
+    except (arch.ArchiveError, RecordError, OSError) as exc:
+        print(f"warning: Timeline not updated: {exc}")
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -47,6 +74,7 @@ def cmd_import(args: argparse.Namespace) -> int:
     if not args.dry_run:
         for line in migrate.time_notes(archive):
             print(f"note: {line}")
+        _after_write(args, archive)
     return 1 if counts.get("error") else 0
 
 
@@ -72,11 +100,14 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 def cmd_migrate(args: argparse.Namespace) -> int:
-    changed = migrate.migrate(arch.open_archive(_require_root(args)), dry_run=args.dry_run)
+    archive = arch.open_archive(_require_root(args))
+    changed = migrate.migrate(archive, dry_run=args.dry_run)
     for rec_id, old, new in changed:
         print(f"{rec_id}  {old.get('recorded_at_candidate') or '-'} -> {new['recorded_at_candidate'] or '-'}"
               f"  ({new['recorded_at_basis']})")
     print(("dry run: " if args.dry_run else "") + f"{len(changed)} record(s) moved to schema 2")
+    if not args.dry_run:
+        _after_write(args, archive)
     return 0
 
 
@@ -99,6 +130,13 @@ def cmd_clock_check(args: argparse.Namespace) -> int:
         print(f"{rec_id}  {old.get('recorded_at_candidate') or '-'} -> {new['recorded_at_candidate'] or '-'}"
               f"  ({new['recorded_at_status']})")
     print(f"{len(changed)} record(s) updated")
+    _after_write(args, archive)
+    return 0
+
+
+def cmd_timeline(args: argparse.Namespace) -> int:
+    archive = arch.open_archive(_require_root(args))
+    _print_timeline(timeline.update(archive, Path(args.timeline), rebuild=args.rebuild))
     return 0
 
 
@@ -115,6 +153,7 @@ def build_parser() -> argparse.ArgumentParser:
     imp.add_argument("--dry-run", action="store_true", help="show what would happen, write nothing")
     imp.add_argument("--device", default="unknown", help="source device name (default: unknown)")
     imp.add_argument("--recursive", action="store_true", help="also scan sub-folders (symlinks not followed)")
+    _timeline_arg(imp)
     imp.set_defaults(func=cmd_import)
 
     lst = sub.add_parser("list", help="list records")
@@ -129,6 +168,7 @@ def build_parser() -> argparse.ArgumentParser:
     mig = sub.add_parser("migrate", help="move schema 1 records to schema 2 (raw values kept)")
     _archive_arg(mig)
     mig.add_argument("--dry-run", action="store_true", help="show the changes, write nothing")
+    _timeline_arg(mig)
     mig.set_defaults(func=cmd_migrate)
 
     clk = sub.add_parser("clock-check", help="record that a device clock was right on a date (ADR 0001)")
@@ -137,7 +177,14 @@ def build_parser() -> argparse.ArgumentParser:
     clk.add_argument("--offset", required=True, help="UTC offset the device clock runs on, e.g. +02:00")
     clk.add_argument("--checked-on", required=True, type=_date, help="date you compared the clock (YYYY-MM-DD)")
     clk.add_argument("--valid-from", type=_date, help="start of trust (default: last time change before the check)")
+    _timeline_arg(clk)
     clk.set_defaults(func=cmd_clock_check)
+
+    tl = sub.add_parser("timeline", help="update the Timeline folder of copies ordered by Recorded time")
+    _archive_arg(tl)
+    _timeline_arg(tl, optional=False)
+    tl.add_argument("--rebuild", action="store_true", help="recopy every file (refused if foreign files exist)")
+    tl.set_defaults(func=cmd_timeline)
     return parser
 
 
