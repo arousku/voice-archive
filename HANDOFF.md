@@ -23,8 +23,9 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
   - Owner runs rclone config, restic init, first backup, restore-test (or approves each).
 
 ## Open gaps
-- restic/rclone not installed. Owner: sudo apt install restic rclone. Real-restic tests skip until then.
-- Verify in local test: restic 0.16.4 exit codes, absolute vs relative paths in snapshot.
+- Installed 2026-11-03: restic 0.16.4, rclone v1.60.1 (pcloud backend present). No rclone remote yet.
+- restic 0.16.4 backup exit codes (man page): 0 ok, 1 fatal (no snapshot), 3 incomplete snapshot.
+- Verify in local test: absolute vs relative paths in snapshot.
 - Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
 - 75 tests pass. Mutation check: 67 mutants, 0 unexpected survivors (M0.6).
 - Windows lock (msvcrt) and Windows paths untested.
