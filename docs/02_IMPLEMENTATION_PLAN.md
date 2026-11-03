@@ -29,13 +29,15 @@ Deliver: record schema 2 with Recorded time from the Kodak file name and End tim
 
 **Goal:** Ensure real recordings can survive disk failure *before* they are processed.
 
-Deliver:
-- An explicit backup adapter using `restic` with an encrypted repository, configured by the user and transported to pCloud through a reviewed rclone setup (do not assume pCloud integration works until tested). Keep keys off cloud; store recovery instructions securely and test from a distinct temporary restore location.
-- `backup --preflight`, `backup`, `restore-test`, and per-record preservation status. Off-site backup run promptly after verified copy; backup failure never deletes anything and is shown prominently. Prefer encryption and snapshot versioning to naive sync.
-- Document retention, lock/unlock recovery, credential handling, and what happens when pCloud/network unavailable. Don't treat the VPS relay as a backup.
-- Explicit check that archive isn't in OneDrive, pCloud Drive, or any auto-sync folder.
+Deliver (slim restic, ADR 0003; owner-approved 2026-11-03):
+- `backup`: takes the archive lock (stops with a message if an import runs), checks that the Archive root is not in OneDrive, pCloud Drive or any auto-sync folder, and runs restic with the rclone backend to pCloud. The snapshot holds the Archive root without `.staging/` and `.lock`. Password only through `RESTIC_PASSWORD_FILE`. On failure: **NOT REMOTELY PROTECTED**, non-zero exit, nothing deleted. Not run automatically after `import`. The owner runs it promptly after an import.
+- `restore-test`: `restic check`, then a full restore of the latest snapshot into a new temporary folder (mode 700, not in a sync folder). Check each Original's SHA-256 against its name, report Records changed since the snapshot, delete the folder even on failure.
+- A backup log in the State root. `list` and `import` print "Last good backup: …; N Records imported since".
+- `docs/RECOVERY.md`: setup, Recovery kit, restore one file and all files on a new PC, `restic unlock`, credential handling, and what happens when pCloud or the network is unavailable. Don't treat the VPS relay as a backup.
+- Keys never in pCloud; one copy in a separate end-to-end encrypted account (the owner's Bitwarden).
+- No `forget`/`prune` until audio removal exists (ADR 0002). Tests use a fake runner and a local restic repository; no test touches pCloud.
 
-**Gate:** One known file restored from an actual encrypted remote repository and hash-matched; credentials/recovery instructions backed up outside the PC. **Before real family data or ASR, demonstrate recovery.** Existing powered 2TB HDD is not a prerequisite.
+**Gate:** One known file restored from an actual encrypted remote repository and hash-matched; Recovery kit stored outside the PC and outside pCloud. **Before real family data or ASR, demonstrate recovery.** Existing powered 2TB HDD is not a prerequisite.
 
 ## M2 — Local Finnish transcription, optional acceleration
 
@@ -48,6 +50,10 @@ Deliver:
 - CLI commands `transcribe --pending` and `correct <id>` (or simple UI); never retranscribe by overwriting corrections; version reprocessing.
 
 **Gate:** A small private on-device benchmark with real Kodak clips reviewed locally by the user, including latency and meaningful errors. Do not copy transcripts into coding-agent logs.
+
+## Audio removal (after M2; not approved yet)
+
+Kept selection, Verified transcript confirmation (with a speech map for recordings with little speech) and removal of other Originals under ADR 0002, with remote `forget`/`prune`. Needs its own grilling and owner approval before work starts.
 
 ## M3 — Everyday experience: Day + Search
 

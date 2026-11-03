@@ -1,32 +1,31 @@
 # HANDOFF (max 40 lines; history goes to docs/LOG.md)
 
-Milestone: M0.6 Timeline + recorder time (owner-approved 2026-11-03). M1 next, not started.
+Milestone: M1 Preservation, slim restic (owner-approved 2026-11-03; ADR 0003). M0.6 done.
 Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 
 ## Slices
-- s6a record schema 2, Kodak name parser, compute_time, migrate: done
-- s6b clock-check + recompute + change log: done
-- s6c Timeline (import/migrate/clock-check update it; --rebuild): done
+- s1a docs: ADR 0002 (audio removal rule), ADR 0003 (slim restic), GLOSSARY, D-07, plan: done
+- s1b State root + backup log; "Last good backup" line in list/import: next
+- s1c runner seam + `backup` (lock, sync-folder check, excludes, fake runner tests)
+- s1d `restore-test` (restic check, full restore to mode-700 temp, hash check, cleanup in finally)
+- s1e RECOVERY.md, README, real-restic tests, mutation check (needs restic installed)
 
 ## Decisions (owner-confirmed, copy literally)
-- One Record per SHA-256. Each import adds an Import occurrence to sources[].
-- Record id = "rec-" + first 16 hex of SHA-256. Collision fails loudly.
-- records/YYYY/MM uses import month; partition_basis = "imported_at"; files never move.
-- Repeat import with same (relative path, size, mtime, hash) adds nothing. Any difference adds an occurrence.
-- Occurrence fields: device, source_filename, source_relative_path, file_mtime_raw, size_bytes, imported_at. No absolute source path.
-- 2026-11-03 grilling Q1-Q20 (see GLOSSARY.md, docs/adr/0001):
-  - Recorded time = start from Kodak name DDMMYYYYHHMMSS; file mtime = End time, never Recorded time.
-  - Offset: Clock check offset inside its window; else carried from latest earlier check (unverified); else Helsinki rule (assumed).
-  - Clock check in Archive root devices/<device>.json; default window = last time change before check .. next change.
-  - Conflicting valid names: earliest occurrence wins, conflict flag, warning only.
-  - Timeline: ~/voice-archive-timeline, copies, YYYY-MM-DD/HH-MM-SS.ext, undated/, -2 suffix, mtime = Recorded time.
-  - Timeline is never backed up or synced; rebuild refuses unknown files; incremental update leaves them alone.
-  - migrate is explicit; v1 Records are readable but import refuses to extend them.
+- M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
+- 2026-11-03 M1 grilling: see docs/adr/0002, docs/adr/0003, docs/02 M1 section.
+  - restic + rclone from apt; remote rclone:pcloud:voice-archive-restic (EU, paid Basic).
+  - Snapshot = Archive root without .staging/ and .lock. No forget/prune in M1.
+  - backup is manual, takes the lock, stops if import runs; failure = NOT REMOTELY PROTECTED, exit != 0.
+  - Log only after exit 0, with snapshot id from --json; restic exit 3 (incomplete) = failure.
+  - Status from ~/.local/state/voice-archive/backup.jsonl; lost log = "No backup known".
+  - Recovery kit in owner's Bitwarden (+ optional paper); never in pCloud.
+  - processing.preservation stays unused; remove at next schema change.
+  - Owner runs rclone config, restic init, first backup, restore-test (or approves each).
 
 ## Open gaps
-- Real archive: migrated (32 Records, schema 2) and Timeline built 2026-11-03. Clock check kodak-vrc550 +02:00 on 2026-11-03: 32 Records clock-checked, times unchanged.
-- 2026-11-03: verify ok (32 records, 0 problems). Timeline: 32 copies hash-match Records, names match Recorded time.
-- Gate left: owner listens to the Timeline once. Then M1 (needs approval).
-- 75 tests pass. Mutation check: 67 mutants, 0 unexpected survivors.
+- restic/rclone not installed. Owner: sudo apt install restic rclone. Real-restic tests skip until then.
+- Verify in local test: restic 0.16.4 exit codes, absolute vs relative paths in snapshot.
+- Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
+- 75 tests pass. Mutation check: 67 mutants, 0 unexpected survivors (M0.6).
 - Windows lock (msvcrt) and Windows paths untested.
 - Expected mutation survivor: removing fsync in store.py.

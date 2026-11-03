@@ -5,8 +5,16 @@ A private, local-first archive of short voice recordings. It keeps the original 
 ## Language
 
 **Original**:
-The audio bytes of one recording, exactly as imported. Never changed or deleted by the archive.
+The audio bytes of one recording, exactly as imported. Never changed by the archive. Removed only under ADR 0002, after a Verified transcript; removal is not built yet.
 _Avoid_: Source file, raw file, master
+
+**Kept**:
+An Original that the owner selected to keep. It is never removed. Not built yet (ADR 0002).
+_Avoid_: Starred, favourite, saved
+
+**Verified transcript**:
+A transcript that the owner confirmed against the audio, with the date and a method label (`listened`, `skimmed` or `no-speech`). The label states how sure the check was. Raw ASR text and each correction stay as separate history.
+_Avoid_: Final transcript, correct transcript, quote
 
 **Record**:
 The one portable description of one unique Original, identified by its SHA-256. It holds all provenance, transcripts and corrections for that Original.
@@ -55,3 +63,13 @@ _Avoid_: Export, library, playlist
 **State root**:
 The separate folder for logs, indexes and config. It holds nothing irreplaceable.
 _Avoid_: Cache, data dir
+
+### Backup
+
+**Snapshot**:
+One encrypted restic copy of the Archive root at one point in time, without `.staging/` and `.lock` (ADR 0003).
+_Avoid_: Sync, mirror, upload
+
+**Recovery kit**:
+What a new PC needs to restore: the restic password, the remote name, the restore steps and the pCloud account. Kept in Bitwarden, never in pCloud.
+_Avoid_: Keys, credentials

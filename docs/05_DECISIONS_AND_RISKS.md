@@ -5,7 +5,7 @@
 - **Start coding now, stop abstract reviews:** narrow M0, then milestone by milestone. Decisions should change based on measured behavior.
 - **Primary source:** Kodak VRC550 via USB, short Finnish recordings, sometimes direct child speech and longer reflective recordings.
 - **Processing:** own Windows 11 desktop, RTX 3060 12GB, local first. Work-owned MacBook is not a default host.
-- **Preservation:** immutable original bytes, portable JSON sidecars, encrypted restic → pCloud offsite, demonstrated restore. Never use pCloud sync folder as the canonical archive.
+- **Preservation:** original bytes never changed; removed only under ADR 0002 (after a Verified transcript and a remote snapshot; not built yet). Portable JSON sidecars, encrypted restic → pCloud offsite (ADR 0003), demonstrated restore. Never use pCloud sync folder as the canonical archive.
 - **User workflow:** no manual tagging at capture; Day/Search first; candidate task Inbox once supported. A source must remain accessible even when all AI features fail.
 - **Viewer:** Obsidian is a *benchmark*, not a platform dependency. SilverBullet's wiki-like experience was rejected. A small local web UI is allowed if it lowers triage friction.
 - **Later goals:** reflective voice letters, user-directed future-life questions, AI-proposed relationships, editable canvas; no AI evaluation of character or success from a thin selective audio sample.
@@ -20,6 +20,7 @@
 | D-04 | D | UpCloud optional encrypted relay only for S24/remote ingress; not used for Kodak, live archive, or primary backup | Optional later transfer experiment |
 | D-05 | D | S24 may be a secondary recorder feeding same PC pipeline; do not build an Android ASR app yet | Android folder access and shortcut tests later |
 | D-06 | D | Existing Google Calendar may receive *user-confirmed* drafts; no blind writes | M4 calendar handoff test |
+| D-07 | D | No EGM plugin for M1 (was U-09). Use a manual fresh-session review at the end of M1. | M1 end review |
 | U-01 | U | Actual Kodak file format, filenames, metadata timestamps, charging/USB access | Inspect a user-selected *nonprivate* short test recording locally |
 | U-02 | U | GPU/CPU transcription backend accuracy and speed on colloquial Finnish | M2 measurements |
 | U-03 | U | Obsidian vs local browser daily UX | M3 synthetic vault pilot |
@@ -28,7 +29,6 @@
 | U-06 | U | pCloud/rclone/restic connectivity and reliable remote restore | M1 test |
 | U-07 | U | S24 background upload, trusted-side client encryption, phone reminder ACK | Deferred phone spike |
 | U-08 | U | Windows S3 wake timers work consistently; Wi-Fi WoWLAN unsupported via driver | Deferred power-management spike |
-| U-09 | U | Use the Google Elephant-Goldfish Model (EGM) plugin (`github.com/google/elephant-goldfish-model`) for cold-context design review before M1, M2 or M4. Not used in M0. Needs a code audit first: network calls, telemetry, subagent support. `AGENTS.md` requires a written reason that simpler options are not enough. | Decide before M1 starts. Audit the plugin code. Compare with a manual fresh-session review. |
 
 ## Working-method lessons
 
@@ -36,7 +36,7 @@ The working rules in `AGENTS.md` come from `ai-context/lessons/bagbadger.md` (co
 
 ## Top risks (order to address)
 
-1. **Loss or corruption of irreplaceable audio.** Never move/delete originals; restore before relying on workflow.
+1. **Loss or corruption of irreplaceable audio.** Never move originals; delete only under ADR 0002 (not built yet); restore before relying on workflow.
 2. **Privacy leak.** No real family data in prompts, issue tickets, cloud agent context, logs, vendor ASR services or publicly reachable sites.
 3. **Clock/recall error.** File mtime can be wrong; separate recorded/import/event dates, never claim a child quote is verified from ASR alone.
 4. **Import habit and time-sensitive tasks.** Offline USB capture and sleeping PC make same-day reminders unreliable unless a separate delivery/notification end-to-end test succeeds.
