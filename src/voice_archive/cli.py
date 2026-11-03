@@ -1,4 +1,4 @@
-"""Command line interface: init, import, list, verify, migrate, clock-check, timeline."""
+"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import archive as arch
 from .records import RecordError
-from . import backup_log, importer, migrate, timeline, verify as verifier
+from . import backup, backup_log, importer, migrate, timeline, verify as verifier
 
 
 def _archive_arg(parser: argparse.ArgumentParser) -> None:
@@ -143,6 +143,29 @@ def cmd_timeline(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_backup(args: argparse.Namespace) -> int:
+    """Any result except a logged snapshot prints NOT REMOTELY PROTECTED and exits non-zero."""
+    try:
+        print(f"backing up to {args.repo} ...", flush=True)
+        snapshot = backup.run_backup(_require_root(args), args.repo, Path(args.password_file))
+    except backup.LogNotWritten as exc:
+        print(f"warning: {exc}")
+        print("`list` and `import` will not show this backup. Fix the State root and run backup again.")
+        return 1
+    except (arch.ArchiveError, backup.BackupFailed) as exc:
+        print(f"error: {exc}")
+        print(backup.NOT_PROTECTED)
+        return 1
+    except KeyboardInterrupt:
+        print("interrupted")
+        print(backup.NOT_PROTECTED)
+        return 130
+    print(f"backup ok: snapshot {snapshot}")
+    print(backup_log.status_line(arch.open_archive(_require_root(args))))
+    print("A backup is not proof of recovery. Run restore-test.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voice-archive", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -188,6 +211,15 @@ def build_parser() -> argparse.ArgumentParser:
     _timeline_arg(tl, optional=False)
     tl.add_argument("--rebuild", action="store_true", help="recopy every file (refused if foreign files exist)")
     tl.set_defaults(func=cmd_timeline)
+
+    bk = sub.add_parser("backup", help="restic snapshot of the Archive root to the off-site repository (ADR 0003)")
+    _archive_arg(bk)
+    bk.add_argument("--repo", default=os.environ.get("RESTIC_REPOSITORY") or backup.DEFAULT_REPO,
+                    help=f"restic repository (or set RESTIC_REPOSITORY; default {backup.DEFAULT_REPO})")
+    bk.add_argument("--password-file", default=str(backup.default_password_file()),
+                    help="restic password file, mode 600 (or set RESTIC_PASSWORD_FILE; "
+                         "default ~/.config/voice-archive/restic-password)")
+    bk.set_defaults(func=cmd_backup)
     return parser
 
 

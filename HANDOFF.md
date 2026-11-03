@@ -6,8 +6,8 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 ## Slices
 - s1a docs: ADR 0002 (audio removal rule), ADR 0003 (slim restic), GLOSSARY, D-07, plan: done
 - s1b State root + backup log; "Last good backup" line in list/import: done (backup_log.py, VOICE_ARCHIVE_STATE)
-- s1c runner seam + `backup` (lock, sync-folder check, excludes, fake runner tests): next
-- s1d `restore-test` (restic check, full restore to mode-700 temp, hash check, cleanup in finally)
+- s1c runner seam + `backup` (backup.py; fake runner tests; local restic demo ok): done
+- s1d `restore-test` (restic check, full restore to mode-700 temp, hash check, cleanup in finally): next
 - s1e RECOVERY.md (DRAFT written, docs/RECOVERY.md; finish after s1c/s1d), README, real-restic tests, mutation check (needs restic installed)
 
 ## Decisions (owner-confirmed, copy literally)
@@ -21,12 +21,14 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
   - Recovery kit in owner's Bitwarden (+ optional paper); never in pCloud.
   - processing.preservation stays unused; remove at next schema change.
   - Owner runs rclone config, restic init, first backup, restore-test (or approves each).
+  - s1c: password file not mode 600 (group/other bits) = hard stop. Owner said "go" to this plan; reversible.
 
 ## Open gaps
 - Installed 2026-11-03: restic 0.16.4, rclone v1.60.1 (pcloud backend present). No rclone remote yet.
 - restic 0.16.4 backup exit codes (man page): 0 ok, 1 fatal (no snapshot), 3 incomplete snapshot.
 - Tested restic 0.16.4 locally (synthetic data): snapshot paths are absolute, but ls/restore show the tree relative to the Archive root (common prefix stripped). Excludes must be absolute (`--exclude $ROOT/.staging --exclude $ROOT/.lock`); `--exclude /.lock` with source `.` did NOT exclude. Unreadable file: exit 3, snapshot still made.
 - Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
-- 82 tests pass. Mutation check: 67 mutants, 0 unexpected survivors (M0.6).
+- 102 tests pass. Mutation check: 84 mutants, 0 unexpected survivors (s1c).
+- `backup` captures restic output: no live progress during a long first upload to pCloud.
 - Windows lock (msvcrt) and Windows paths untested.
 - Expected mutation survivor: removing fsync in store.py.

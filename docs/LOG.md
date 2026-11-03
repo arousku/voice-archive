@@ -7,3 +7,4 @@
 - 2026-11-03: M1 grilling. Owner chose slim restic over age + pCloud Drive (ADR 0003) and a rule that audio is removed only after a Verified transcript (ADR 0002; built after M2). U-09 closed as D-07. M1 slice s1a (docs) committed.
 - 2026-11-03: M1 slice s1b committed: State root (VOICE_ARCHIVE_STATE, default ~/.local/state/voice-archive), backup.jsonl reader/writer, status line in list and import. 82 tests.
 - 2026-11-03: restic 0.16.4 local check (synthetic data): absolute excludes work, anchored relative excludes do not; restore is relative to the Archive root; unreadable file gives exit 3.
+- 2026-11-03: M1 slice s1c committed: `backup` command (backup.py) with runner seam. Log only on restic exit 0 + summary snapshot_id; all else NOT REMOTELY PROTECTED. Password only via RESTIC_PASSWORD_FILE, mode 600 enforced. restic 0.16.4 writes --json errors to stderr; exit 3 still prints a summary with a snapshot_id. 102 tests, 84 mutants.

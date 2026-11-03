@@ -86,6 +86,23 @@ MUTANTS = [
     ("archive-no-lock", "archive.py", "fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)", "pass", False),
     ("cli-verify-always-ok", "cli.py", "return 1 if report.problems else 0", "return 0", False),
     ("cli-import-errors-ok", "cli.py", 'return 1 if counts.get("error") else 0', "return 0", False),
+    ("backup-exit-3-ok", "backup.py", "    if result.returncode != 0:", "    if result.returncode not in (0, 3):", False),
+    ("backup-ignore-exit", "backup.py", "    if result.returncode != 0:", "    if False:", False),
+    ("backup-accept-empty-id", "backup.py", "return snapshot if isinstance(snapshot, str) and snapshot else None", "return snapshot", False),
+    ("backup-keep-password-env", "backup.py", 'DROPPED_ENV = ("RESTIC_PASSWORD", "RESTIC_PASSWORD_COMMAND", "RESTIC_REPOSITORY", "RESTIC_REPOSITORY_FILE")', 'DROPPED_ENV = ("RESTIC_REPOSITORY", "RESTIC_REPOSITORY_FILE")', False),
+    ("backup-keep-repo-env", "backup.py", 'DROPPED_ENV = ("RESTIC_PASSWORD", "RESTIC_PASSWORD_COMMAND", "RESTIC_REPOSITORY", "RESTIC_REPOSITORY_FILE")', 'DROPPED_ENV = ("RESTIC_PASSWORD", "RESTIC_PASSWORD_COMMAND")', False),
+    ("backup-no-mode-check", "backup.py", "    if info.st_mode & 0o077:", "    if False:", False),
+    ("backup-group-may-read", "backup.py", "    if info.st_mode & 0o077:", "    if info.st_mode & 0o007:", False),
+    ("backup-no-regular-file-check", "backup.py", "    if not stat.S_ISREG(info.st_mode):", "    if False:", False),
+    ("backup-no-lock", "backup.py", "    with arch.writer_lock(archive):\n        started", "    if True:\n        started", False),
+    ("backup-relative-exclude", "backup.py", '"--exclude", str(root / arch.STAGING)', '"--exclude", "/" + arch.STAGING', False),
+    ("backup-no-lock-exclude", "backup.py", ', "--exclude", str(root / arch.LOCK)', "", False),
+    ("backup-time-after-restic", "backup.py", "        started = (now or (lambda: datetime.now(timezone.utc)))()\n        result = runner(backup_argv(archive.root, repo), env)", "        result = runner(backup_argv(archive.root, repo), env)\n        started = (now or (lambda: datetime.now(timezone.utc)))()", False),
+    ("backup-trust-any-version", "backup.py", "ok = result.returncode == 0 and len(words) >= 2 and words[0] == tool", "ok = len(words) >= 2", False),
+    ("backup-runner-traceback", "backup.py", "    except OSError as exc:\n        return RunResult(127", "    except ValueError as exc:\n        return RunResult(127", False),
+    ("cli-backup-log-failure-ok", "cli.py", "Fix the State root and run backup again.\")\n        return 1", "Fix the State root and run backup again.\")\n        return 0", False),
+    ("cli-backup-interrupt-silent", "cli.py", '        print("interrupted")\n        print(backup.NOT_PROTECTED)', '        print("interrupted")', False),
+    ("cli-backup-failure-ok", "cli.py", "        return 1\n    except KeyboardInterrupt:", "        return 0\n    except KeyboardInterrupt:", False),
 ]
 
 

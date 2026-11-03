@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from voice_archive import archive as arch
-from voice_archive import cli
+from voice_archive import backup, cli
 
 REPO = Path(__file__).resolve().parent.parent
 EET = timezone(timedelta(hours=2))
@@ -30,12 +30,19 @@ def _no_network(*args, **kwargs):
     raise AssertionError("network access attempted in a test")
 
 
+def _no_real_runner():
+    raise AssertionError("a test tried to run real restic or rclone")
+
+
 class ArchiveTestCase(unittest.TestCase):
     def setUp(self):
         for name in ("connect", "connect_ex", "bind", "sendto"):
             patcher = mock.patch.object(socket.socket, name, _no_network)
             patcher.start()
             self.addCleanup(patcher.stop)
+        runner = mock.patch.object(backup, "default_runner", _no_real_runner)
+        runner.start()
+        self.addCleanup(runner.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()
