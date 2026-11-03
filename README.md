@@ -84,11 +84,22 @@ The Timeline is at `~/voice-archive-timeline` (or `--timeline PATH`, `VOICE_ARCH
 Recorded time is the start time in the Kodak file name (`DDMMYYYYHHMMSS`). The file mtime is only End time. Times stay `unverified` until a `clock-check`; see `docs/adr/0001-device-clock-offset-not-zone-rules.md`.
 Supported extensions: `.wav .mp3 .m4a`. Other files are reported and skipped. `.wma` stays out until a real Kodak sample shows it is needed.
 
+### Backup and restore-test (M1)
+
+Setup, the Recovery kit and recovery steps are in `docs/RECOVERY.md`. Needs `restic` and `rclone` (from apt) and a restic password file with mode 600.
+
+```bash
+voice-archive backup          # restic Snapshot of the Archive root to rclone:pcloud:voice-archive-restic
+voice-archive restore-test    # restic check, full restore to a temporary folder, hash check, folder deleted
+```
+
+Options for both: `--repo` (or `RESTIC_REPOSITORY`) and `--password-file` (default `~/.config/voice-archive/restic-password`). `backup` takes the archive lock and stops if an import runs. Any failure prints `NOT REMOTELY PROTECTED` (`backup`) or `RESTORE TEST FAILED` (`restore-test`) and exits non-zero. `list` and `import` print "Last good backup: …; N Records imported since". The log is in the State root (`VOICE_ARCHIVE_STATE`, default `~/.local/state/voice-archive`). A successful `backup` alone does not prove recovery: run `restore-test` after the first backup and now and then after that.
+
 ### Tests
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -t .
-python3 scripts/mutation_check.py     # breaks the code on purpose; every mutant must fail a test
+python3 scripts/mutation_check.py     # once per milestone: breaks the code on purpose; every mutant must fail a test
 ```
 
 Tests use only synthetic data, run offline, and keep the archive in a temporary folder.
@@ -102,3 +113,4 @@ Tests use only synthetic data, run offline, and keep the archive in a temporary 
 - The Finnish time-change rule is written in code (EU rule). The hour around a change is ambiguous.
 - Kodak names before 2020-01-01 count as a reset clock.
 - `fsync` calls cannot be checked by tests.
+- `backup` and `restore-test` show no progress while restic runs. Ctrl-C can leave a stale restic lock: see `docs/RECOVERY.md`.

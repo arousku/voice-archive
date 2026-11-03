@@ -1,6 +1,6 @@
 # Recovery
 
-**Status: DRAFT (M1 s1e-prep).** Sections marked PENDING need `backup` and `restore-test` (slices s1c, s1d). The gate is not met until one file is restored from the real remote and its hash matches.
+**Status: DRAFT (M1 s1e).** `backup` and `restore-test` exist and are tested on a local repository only. The gate is not met until one file is restored from the real remote and its hash matches.
 
 Goal: restore the Archive from pCloud on a new PC, using only this file and the Recovery kit. No developer memory needed.
 
@@ -47,7 +47,7 @@ restic -r rclone:pcloud:voice-archive-restic init
 Check: `restic -r rclone:pcloud:voice-archive-restic snapshots` lists zero snapshots and asks for no password.
 Open point: the exact rclone prompts for the EU region. Check them against rclone's pcloud docs when you run `rclone config`.
 
-## Back up (PENDING: s1c)
+## Back up
 
 ```bash
 voice-archive backup --archive "$VOICE_ARCHIVE_ROOT"
