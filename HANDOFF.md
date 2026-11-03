@@ -29,6 +29,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - Tested restic 0.16.4 locally (synthetic data): snapshot paths are absolute, but ls/restore show the tree relative to the Archive root (common prefix stripped). Excludes must be absolute (`--exclude $ROOT/.staging --exclude $ROOT/.lock`); `--exclude /.lock` with source `.` did NOT exclude. Unreadable file: exit 3, snapshot still made.
 - Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
 - 102 tests pass. Mutation check: 84 mutants, 0 unexpected survivors (s1c).
-- `backup` captures restic output: no live progress during a long first upload to pCloud.
+- `backup` captures restic output: no live progress during a long first backup to pCloud.
+- Ctrl-C during backup can leave a stale restic lock in the repository; RECOVERY.md draft covers `restic unlock`.
 - Windows lock (msvcrt) and Windows paths untested.
 - Expected mutation survivor: removing fsync in store.py.
