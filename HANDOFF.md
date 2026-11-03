@@ -24,7 +24,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
   - migrate is explicit; v1 Records are readable but import refuses to extend them.
 
 ## Open gaps
-- Real archive: migrated (32 Records, schema 2) and Timeline built 2026-11-03. No Clock check yet.
+- Real archive: migrated (32 Records, schema 2) and Timeline built 2026-11-03. Clock check kodak-vrc550 +02:00 on 2026-11-03: 32 Records clock-checked, times unchanged.
 - Gate left: owner confirms verify passes and the Timeline plays in order. Then M1 (needs approval).
 - 75 tests pass. Mutation check: 67 mutants, 0 unexpected survivors.
 - Windows lock (msvcrt) and Windows paths untested.
