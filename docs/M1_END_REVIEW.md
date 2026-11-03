@@ -47,6 +47,7 @@ Fix proposal: use the newest `imported_at` of all sources, and add a note when `
 ### F8 — low, carried from M0 (D-01): the sync-folder check is by name only
 `SYNC_FOLDER_HINTS` matches path parts that contain "onedrive" or "pcloud". pCloud Drive on a Windows drive letter appears in WSL as `/mnt/<letter>/…` and passes. Other sync tools also pass. The M1 plan says "any auto-sync folder".
 Owner question: which drive letter does pCloud Drive use? Then refuse that `/mnt/<letter>`.
+Decision 2026-11-04: accepted, no code. Low relevance (Archive and password file live in the WSL home). The check stays name-based; keep the Archive root and password file out of `/mnt/<letter>` sync drives by hand.
 
 ## Checked, no finding
 - A good backup is logged only after restic exit 0 with a summary snapshot id. Exit 3, missing tool, missing id and Ctrl-C give NOT REMOTELY PROTECTED and exit != 0.

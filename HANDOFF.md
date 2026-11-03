@@ -12,7 +12,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - s1i-F4 done (RECOVERY.md: `--path "$A"`, older Snapshot id, stale init note; tested on synthetic repo).
 - s1i-F3 done (check_password_file refuses archive root, sync folder, git repo; 2 mutants).
 - s1j done: F5 (newest source time + "Records changed since" note from changes.jsonl/devices mtime), F6 (naive time = not protected), F7 (time and Clock checks taken inside the lock).
-- **Next: F8 needs owner (pCloud Drive letter). Then M1 close: full mutation rerun, owner reruns backup + restore-test.** Do not start M2.
+- **Next: F8 accepted without code (2026-11-04). M1 close: full mutation rerun, owner reruns backup + restore-test.** Do not start M2.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
