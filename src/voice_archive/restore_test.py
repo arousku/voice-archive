@@ -138,7 +138,7 @@ def run_restore_test(root: Path, repo: str, password_file: Path,
     """
     runner = runner or backup.default_runner()
     live = arch.open_archive(root)
-    env = backup.restic_env(backup.check_password_file(password_file))
+    env = backup.restic_env(backup.check_password_file(password_file, live.root))
     report = RestoreReport()
 
     result = runner(["restic", "-r", repo, "check"], env)

@@ -33,6 +33,7 @@ If you lose the PC and the phone together, you need the Bitwarden 2FA recovery c
 
 restic gets the password only through `RESTIC_PASSWORD_FILE`. Never put it on a command line or in shell history.
 `backup` and `restore-test` stop if the password file has group or other permission bits. Run `chmod 600` on it.
+They also stop if the password file is inside the Archive root, a sync folder (OneDrive, pCloud) or a git repository. A symlink does not hide this. Keep the file in `~/.config/voice-archive/`.
 
 ## Shell setup for the restic commands
 

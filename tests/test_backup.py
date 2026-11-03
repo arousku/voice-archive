@@ -186,6 +186,30 @@ class BackupTests(ArchiveTestCase):
                                                 "--password-file", str(path))
                 self.assert_not_protected(code, out, runner.calls)
 
+    def test_password_file_in_forbidden_place_stops_before_restic(self):
+        (self.tmp / "OneDrive").mkdir()
+        (self.tmp / "gitrepo" / ".git").mkdir(parents=True)
+        places = {"archive root": self.root / "pw", "sync folder": self.tmp / "OneDrive" / "pw",
+                  "git repository": self.tmp / "gitrepo" / "pw"}
+        for name, place in places.items():
+            with self.subTest(place=name):
+                place.write_text("synthetic-test-password")
+                place.chmod(0o600)
+                runner = FakeRunner(backup.RunResult(0, SUMMARY + "\n", ""))
+                with mock.patch.object(backup, "default_runner", lambda: runner):
+                    code, out, _ = self.run_cli("backup", "--archive", str(self.root), "--repo", "/srv/test-repo",
+                                                "--password-file", str(place))
+                self.assert_not_protected(code, out, runner.calls)
+
+    def test_symlink_into_archive_root_is_refused(self):
+        target = self.root / "pw"
+        target.write_text("synthetic-test-password")
+        target.chmod(0o600)
+        link = self.tmp / "config" / "link"
+        link.symlink_to(target)
+        with self.assertRaises(backup.BackupFailed):
+            backup.check_password_file(link, self.root)
+
     def test_password_file_mode_400_is_accepted(self):
         self.pw.chmod(0o400)
         runner = FakeRunner(backup.RunResult(0, SUMMARY + "\n", ""))

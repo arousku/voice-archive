@@ -71,8 +71,12 @@ class LogNotWritten(Exception):
         self.snapshot_id = snapshot_id
 
 
-def check_password_file(path: Path) -> Path:
-    """The file must exist and only its owner may read it (mode 600 or stricter)."""
+def check_password_file(path: Path, root: Path | None = None) -> Path:
+    """The file must exist and only its owner may read it (mode 600 or stricter).
+
+    ADR 0003: the key is never in a sync folder, a git repository or the Archive root.
+    The real location counts, so a symlink does not hide it.
+    """
     path = path.expanduser().absolute()
     try:
         info = path.stat()
@@ -83,6 +87,12 @@ def check_password_file(path: Path) -> Path:
     if info.st_mode & 0o077:
         raise BackupFailed(f"restic password file {path} has mode {stat.S_IMODE(info.st_mode):o}; "
                            f"run: chmod 600 {path}")
+    try:
+        real = arch.check_location(path, "restic password file")
+    except arch.ArchiveError as exc:
+        raise BackupFailed(str(exc)) from None
+    if root is not None and real.is_relative_to(root.expanduser().resolve()):
+        raise BackupFailed(f"restic password file is inside the Archive root: {real}")
     return path
 
 
@@ -140,7 +150,7 @@ def run_backup(root: Path, repo: str, password_file: Path, runner: Runner | None
     """
     runner = runner or default_runner()
     archive = arch.open_archive(root)
-    env = restic_env(check_password_file(password_file))
+    env = restic_env(check_password_file(password_file, archive.root))
     with arch.writer_lock(archive):
         started = (now or (lambda: datetime.now(timezone.utc)))()
         result = runner(backup_argv(archive.root, repo), env)

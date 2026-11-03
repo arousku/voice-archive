@@ -109,6 +109,8 @@ MUTANTS = [
     ("rt-any-snapshot-id", "restore_test.py", "    if not isinstance(snapshot_id, str) or not SNAPSHOT_ID.match(snapshot_id):", "    if not isinstance(snapshot_id, str):", False),
     ("rt-any-path", "restore_test.py", "    if paths != [root]:", "    if not isinstance(paths, list) or len(paths) != 1:", False),
     ("rt-no-path-filter", "restore_test.py", '"--json", "--path", str(live.root), "latest"]', '"--json", "latest"]', False),
+    ("pw-no-location-check", "backup.py", '        real = arch.check_location(path, "restic password file")', '        real = path.resolve()', False),
+    ("pw-no-root-check", "backup.py", "    if root is not None and real.is_relative_to(", "    if False and real.is_relative_to(", False),
     ("log-any-root", "backup_log.py", 'and entry.get("root") == str(root) and entry.get("repo") == repo)', 'and entry.get("repo") == repo)', False),
     ("log-any-repo", "backup_log.py", 'and entry.get("root") == str(root) and entry.get("repo") == repo)', 'and entry.get("root") == str(root))', False),
     ("rt-skip-name-hash", "restore_test.py", "        if sha != match.group(1):", "        if False:", False),
