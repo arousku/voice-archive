@@ -4,9 +4,9 @@ Milestone: M0.6 Timeline + recorder time (owner-approved 2026-11-03). M1 next, n
 Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 
 ## Slices
-- s6a record schema 2, Kodak name parser, compute_time, migrate: in progress
-- s6b clock-check + recompute + change log: todo
-- s6c Timeline (import/migrate/clock-check update it; --rebuild): todo
+- s6a record schema 2, Kodak name parser, compute_time, migrate: done
+- s6b clock-check + recompute + change log: done
+- s6c Timeline (import/migrate/clock-check update it; --rebuild): in progress
 
 ## Decisions (owner-confirmed, copy literally)
 - One Record per SHA-256. Each import adds an Import occurrence to sources[].

@@ -104,6 +104,30 @@ def load_checks(archive: Archive) -> dict[str, list[dict]]:
     return result
 
 
+def new_check(device: str, offset: str, checked_on: date, valid_from: date | None, today: date) -> tuple[dict, list[str]]:
+    """Build one Clock check and return it with warnings. Raises ArchiveError on bad input."""
+    check_device_name(device)
+    parse_offset(offset)
+    warnings = []
+    if checked_on > today:
+        raise ArchiveError(f"--checked-on is in the future: {checked_on}")
+    last_change, next_change = change_window(checked_on)
+    if valid_from is None:
+        valid_from = last_change
+    elif valid_from > checked_on:
+        raise ArchiveError("--valid-from must be on or before --checked-on")
+    elif valid_from < last_change:
+        warnings.append(f"the trust window crosses the time change on {last_change}; "
+                        "only do this if the clock offset did not change then")
+    check = {
+        "checked_on": checked_on.isoformat(),
+        "offset": offset,
+        "valid_from": valid_from.isoformat(),
+        "valid_until": next_change.isoformat(),
+    }
+    return check, warnings
+
+
 def choose_offset(wall: datetime, checks: list[dict]) -> tuple[timedelta, str, str]:
     """Return (offset, basis, status) for a wall-clock start time of one device."""
     day = wall.date()

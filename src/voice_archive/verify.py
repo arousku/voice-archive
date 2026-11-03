@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import migrate
 from . import records as rec
 from . import store
 from .archive import Archive
@@ -59,6 +60,7 @@ def verify(archive: Archive) -> VerifyReport:
     for stored in sorted(archive.originals.glob("*/*")):
         if stored.is_file() and stored.resolve() not in referenced:
             report.problems.append(f"orphan original (no record): {stored.relative_to(archive.root).as_posix()}")
+    report.notes.extend(migrate.time_notes(archive))
     if old_schema:
         report.notes.append(f"{old_schema} record(s) use schema 1: run `voice-archive migrate`")
     for leftover in sorted(archive.staging.glob("*")):

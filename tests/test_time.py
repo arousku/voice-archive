@@ -7,6 +7,7 @@ the zoneinfo database (Europe/Helsinki), not against the code under test.
 import json
 from datetime import UTC, datetime
 
+from voice_archive import archive as arch
 from voice_archive import clock, importer, migrate, records, verify
 
 from .base import EET, SHA_ABC, ArchiveTestCase
@@ -204,3 +205,111 @@ class MigrationTests(ArchiveTestCase):
         self.assertEqual(code, 0)
         self.assertIn("dry run: 1 record(s) moved to schema 2", out)
         self.assertIn("-> 2026-11-05T09:15:00+02:00", out)
+
+
+SPRING = datetime(2027, 5, 1, 12, 0, 0, tzinfo=EET)  # import time after the 2027 fixtures
+
+
+class ClockCheckTests(ArchiveTestCase):
+    def setUp(self):
+        super().setUp()
+        self.make("20102026120000.MP3", b"before")  # before the window (summer time)
+        self.make("05112026091500.MP3", b"inside")  # inside the window
+        self.make("10042027120000.MP3", b"after")  # after the 2027-03-28 change
+        importer.import_folder(self.archive, self.src, device="kodak-vrc550", now=SPRING)
+        other = self.tmp / "other"
+        self.make("06112026100000.MP3", b"other", folder=other)
+        importer.import_folder(self.archive, other, device="spare", now=SPRING)
+
+    def times(self) -> dict:
+        out = {}
+        for path in records.record_files(self.archive):
+            record = records.load_record(path)
+            out[record["sources"][0]["source_filename"]] = record["time"]
+        return out
+
+    def check(self, offset="+02:00", checked_on=(2026, 11, 2), **kwargs):
+        return migrate.add_clock_check(self.archive, "kodak-vrc550", offset, datetime(*checked_on).date(),
+                                       today=datetime(2027, 5, 1).date(), **kwargs)
+
+    def test_without_check_helsinki_rule_is_assumed(self):
+        times = self.times()
+        self.assertEqual(times["10042027120000.MP3"]["recorded_at_candidate"], "2027-04-10T12:00:00+03:00")
+        self.assertEqual(times["20102026120000.MP3"]["recorded_at_candidate"], "2026-10-20T12:00:00+03:00")
+
+    def test_check_window_and_carried_offset(self):
+        check, warnings, changed = self.check()
+        self.assertEqual(check, {"checked_on": "2026-11-02", "offset": "+02:00",
+                                 "valid_from": "2026-10-25", "valid_until": "2027-03-28"})
+        self.assertEqual(warnings, [])
+        times = self.times()
+        inside = times["05112026091500.MP3"]
+        self.assertEqual(inside["recorded_at_candidate"], "2026-11-05T09:15:00+02:00")
+        self.assertEqual(inside["recorded_at_status"], "clock-checked")
+        self.assertEqual(inside["recorded_at_basis"], "filename-start-checked-offset")
+        after = times["10042027120000.MP3"]
+        self.assertEqual(after["recorded_at_candidate"], "2027-04-10T12:00:00+02:00")  # not +03:00
+        self.assertEqual(after["recorded_at_status"], "unverified")
+        self.assertEqual(after["recorded_at_basis"], "filename-start-carried-offset")
+        before = times["20102026120000.MP3"]
+        self.assertEqual(before["recorded_at_candidate"], "2026-10-20T12:00:00+03:00")
+        self.assertEqual(before["recorded_at_basis"], "filename-start-assumed-offset")
+        self.assertEqual(times["06112026100000.MP3"]["recorded_at_status"], "unverified")  # other device
+        self.assertEqual(len(changed), 2)  # inside (status) and after (offset)
+        device = json.loads((self.root / "devices" / "kodak-vrc550.json").read_text(encoding="utf-8"))
+        self.assertEqual(device["device"], "kodak-vrc550")
+        self.assertEqual(len(device["clock_checks"]), 1)
+        notes = migrate.time_notes(self.archive)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("1 recording(s) from kodak-vrc550", notes[0])
+
+    def test_check_offset_changes_candidate_and_is_logged(self):
+        self.check(offset="+03:00")
+        self.assertEqual(self.times()["05112026091500.MP3"]["recorded_at_candidate"], "2026-11-05T09:15:00+03:00")
+        log = [json.loads(line) for line in
+               (self.root / "history" / "changes.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(log[0]["command"], "clock-check")
+        rewritten = [e for e in log if e.get("record")]
+        self.assertTrue(rewritten)
+        self.assertTrue(all(e["old_time"] != e["new_time"] for e in rewritten))
+
+    def test_repeat_check_changes_no_records(self):
+        self.check()
+        _, _, changed = self.check()
+        self.assertEqual(changed, [])
+
+    def test_valid_from_widens_window_with_warning(self):
+        _, warnings, _ = self.check(valid_from=datetime(2026, 10, 1).date())
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("2026-10-25", warnings[0])
+        before = self.times()["20102026120000.MP3"]
+        self.assertEqual(before["recorded_at_status"], "clock-checked")
+        self.assertEqual(before["recorded_at_candidate"], "2026-10-20T12:00:00+02:00")
+
+    def test_bad_input_is_refused_and_writes_nothing(self):
+        snap = self.snapshot(self.root)
+        bad = [
+            dict(offset="2:00"),
+            dict(offset="+15:00"),
+            dict(valid_from=datetime(2026, 11, 3).date()),
+            dict(checked_on=(2027, 6, 1)),  # after "today"
+        ]
+        for kwargs in bad:
+            with self.assertRaises(arch.ArchiveError, msg=kwargs):
+                self.check(**kwargs)
+        for device in ("../x", "", "a/b", ".hidden"):
+            with self.assertRaises(arch.ArchiveError, msg=device):
+                migrate.add_clock_check(self.archive, device, "+02:00", datetime(2026, 11, 2).date(),
+                                        today=datetime(2027, 5, 1).date())
+        self.assertEqual(self.snapshot(self.root), snap)
+
+    def test_clock_check_cli(self):
+        code, out, _ = self.run_cli("clock-check", "--archive", str(self.root), "--device", "kodak-vrc550",
+                                    "--offset", "+02:00", "--checked-on", "2026-11-02")
+        self.assertEqual(code, 0)
+        self.assertIn("trusted from 2026-10-25 until 2027-03-28", out)
+        self.assertIn("2 record(s) updated", out)
+        code, _, err = self.run_cli("clock-check", "--archive", str(self.root), "--device", "kodak-vrc550",
+                                    "--offset", "x", "--checked-on", "2026-11-02")
+        self.assertEqual(code, 2)
+        self.assertIn("offset", err)

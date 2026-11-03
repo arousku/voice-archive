@@ -1,4 +1,4 @@
-"""Command line interface: init, import, list, verify, migrate."""
+"""Command line interface: init, import, list, verify, migrate, clock-check."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+from datetime import date
 from pathlib import Path
 
 from . import archive as arch
@@ -43,6 +44,9 @@ def cmd_import(args: argparse.Namespace) -> int:
         print(f"{item.status:17} {item.path}" + (f"  ({item.detail})" if item.detail else ""))
     summary = ", ".join(f"{n} {status}" for status, n in sorted(counts.items())) or "nothing found"
     print(("dry run: " if args.dry_run else "") + summary)
+    if not args.dry_run:
+        for line in migrate.time_notes(archive):
+            print(f"note: {line}")
     return 1 if counts.get("error") else 0
 
 
@@ -76,6 +80,28 @@ def cmd_migrate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _date(text: str) -> date:
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected YYYY-MM-DD, got {text!r}") from None
+
+
+def cmd_clock_check(args: argparse.Namespace) -> int:
+    archive = arch.open_archive(_require_root(args))
+    check, warnings, changed = migrate.add_clock_check(
+        archive, args.device, args.offset, args.checked_on, args.valid_from)
+    for line in warnings:
+        print(f"warning: {line}")
+    print(f"{args.device}: clock offset {check['offset']} trusted from {check['valid_from']} "
+          f"until {check['valid_until']} (next time change)")
+    for rec_id, old, new in changed:
+        print(f"{rec_id}  {old.get('recorded_at_candidate') or '-'} -> {new['recorded_at_candidate'] or '-'}"
+              f"  ({new['recorded_at_status']})")
+    print(f"{len(changed)} record(s) updated")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voice-archive", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -104,6 +130,14 @@ def build_parser() -> argparse.ArgumentParser:
     _archive_arg(mig)
     mig.add_argument("--dry-run", action="store_true", help="show the changes, write nothing")
     mig.set_defaults(func=cmd_migrate)
+
+    clk = sub.add_parser("clock-check", help="record that a device clock was right on a date (ADR 0001)")
+    _archive_arg(clk)
+    clk.add_argument("--device", required=True, help="device name used at import, e.g. kodak-vrc550")
+    clk.add_argument("--offset", required=True, help="UTC offset the device clock runs on, e.g. +02:00")
+    clk.add_argument("--checked-on", required=True, type=_date, help="date you compared the clock (YYYY-MM-DD)")
+    clk.add_argument("--valid-from", type=_date, help="start of trust (default: last time change before the check)")
+    clk.set_defaults(func=cmd_clock_check)
     return parser
 
 
