@@ -25,7 +25,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 ## Open gaps
 - Installed 2026-11-03: restic 0.16.4, rclone v1.60.1 (pcloud backend present). No rclone remote yet.
 - restic 0.16.4 backup exit codes (man page): 0 ok, 1 fatal (no snapshot), 3 incomplete snapshot.
-- Verify in local test: absolute vs relative paths in snapshot.
+- Tested restic 0.16.4 locally (synthetic data): snapshot paths are absolute, but ls/restore show the tree relative to the Archive root (common prefix stripped). Excludes must be absolute (`--exclude $ROOT/.staging --exclude $ROOT/.lock`); `--exclude /.lock` with source `.` did NOT exclude. Unreadable file: exit 3, snapshot still made.
 - Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
 - 82 tests pass. Mutation check: 67 mutants, 0 unexpected survivors (M0.6).
 - Windows lock (msvcrt) and Windows paths untested.
