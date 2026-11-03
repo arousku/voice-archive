@@ -7,7 +7,8 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - s1a-s1f done: ADRs, backup log, `backup`, `restore-test`, README, real-restic tests, mutation run, RECOVERY.md pass.
 - Gate: owner ran rclone config, restic init, backup, restore-test and a one-file restore on real pCloud; confirmed working 2026-11-03.
 - s1g done: import works on a restored Archive (clean_staging makes .staging/; cmd_import catches OSError).
-- **Next: D-07 M1 end review** (fresh session, larger model). Do not start M2.
+- D-07 M1 end review done: docs/M1_END_REVIEW.md. F1 + F2 are false OKs (status/restore-test not bound to the Archive root).
+- **Next: owner checks the real log (see review message), then fix slices for F1-F8.** Do not start M2.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
