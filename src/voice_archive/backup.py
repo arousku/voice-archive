@@ -121,7 +121,7 @@ def tool_versions(runner: Runner, env: dict[str, str]) -> dict[str, str]:
     return versions
 
 
-def _stderr_tail(stderr: str) -> str:
+def stderr_tail(stderr: str) -> str:
     lines = [line for line in stderr.splitlines() if line.strip()][-STDERR_TAIL:]
     return ("\n" + "\n".join(lines)) if lines else ""
 
@@ -142,10 +142,10 @@ def run_backup(root: Path, repo: str, password_file: Path, runner: Runner | None
     if result.returncode != 0:
         meaning = {1: "no snapshot", 3: "snapshot incomplete, some files not read", 127: "restic not found"}
         detail = meaning.get(result.returncode, "failed")
-        raise BackupFailed(f"restic exit {result.returncode} ({detail}){_stderr_tail(result.stderr)}")
+        raise BackupFailed(f"restic exit {result.returncode} ({detail}){stderr_tail(result.stderr)}")
     snapshot = summary_snapshot_id(result.stdout)
     if snapshot is None:
-        raise BackupFailed(f"restic exit 0 but no snapshot id in its --json summary{_stderr_tail(result.stderr)}")
+        raise BackupFailed(f"restic exit 0 but no snapshot id in its --json summary{stderr_tail(result.stderr)}")
     versions = tool_versions(runner, env)
     try:
         backup_log.record_good_backup(snapshot, started, versions)

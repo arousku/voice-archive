@@ -23,15 +23,15 @@ class IdCollisionError(ArchiveError):
     """Two different audio contents share a record id. Stops the whole import."""
 
 
-def check_location(root: Path) -> Path:
-    """Refuse an archive root inside a git repository or a sync folder (D-01)."""
+def check_location(root: Path, label: str = "archive root") -> Path:
+    """Refuse a folder inside a git repository or a sync folder (D-01)."""
     root = root.expanduser().resolve()
     for part in root.parts:
         if any(hint in part.lower() for hint in SYNC_FOLDER_HINTS):
-            raise ArchiveError(f"archive root is inside a sync folder ({part!r}): {root}")
+            raise ArchiveError(f"{label} is inside a sync folder ({part!r}): {root}")
     for folder in (root, *root.parents):
         if (folder / ".git").exists():
-            raise ArchiveError(f"archive root is inside a git repository ({folder}): {root}")
+            raise ArchiveError(f"{label} is inside a git repository ({folder}): {root}")
     return root
 
 

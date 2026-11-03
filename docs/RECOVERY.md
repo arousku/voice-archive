@@ -55,27 +55,30 @@ voice-archive backup --archive "$VOICE_ARCHIVE_ROOT"
 
 On any failure the command prints **NOT REMOTELY PROTECTED** and exits non-zero. Nothing is deleted. Fix the cause and run it again.
 
-## Check the backup (PENDING: s1d)
+## Check the backup
 
 ```bash
 voice-archive restore-test --archive "$VOICE_ARCHIVE_ROOT"
 ```
 
-It runs `restic check`, restores the latest snapshot into a temporary folder (mode 700, outside sync folders), compares each Original's SHA-256 with its file name, and deletes the folder. Run it after the first backup and now and then after that.
+It runs `restic check`, restores the latest snapshot into a temporary folder (mode 700, outside sync folders), compares each Original's SHA-256 with its file name, runs `verify` on the restored copy, reports Records added or changed since the snapshot, and deletes the folder. Exit 0 means all of that passed. **RESTORE TEST FAILED** means the backup is not proven. Run it after the first backup and now and then after that.
+
+The restored copy needs as much free space as the Archive root. It goes in the system temporary folder (`/tmp`); set `TMPDIR` to use another folder outside sync folders. If the command says the folder was not deleted, delete it by hand: it holds private audio.
 
 ## Restore one file (works today with restic alone)
 
 ```bash
 export RESTIC_PASSWORD_FILE=~/.config/voice-archive/restic-password
 R=rclone:pcloud:voice-archive-restic
-restic -r $R snapshots
+restic -r $R snapshots                      # the Paths column shows the Archive root path, e.g. /home/arttu/voice-archive
+A=<Archive root path from the Paths column>
 restic -r $R ls latest | grep <first characters of the hash>
 mkdir -m 700 ~/restore-one
-restic -r $R restore latest --target ~/restore-one --include '/originals/sha256/ab/<full hash>.mp3'
+restic -r $R restore "latest:$A" --target ~/restore-one --include '/originals/sha256/ab/<full hash>.mp3'
 sha256sum ~/restore-one/originals/sha256/ab/<full hash>.mp3     # the hash must equal the file name
 ```
 
-Paths in a snapshot start at the Archive root (`/originals/...`, `/records/...`), as tested with restic 0.16.4.
+A snapshot keeps the full absolute path of the Archive root. `restore latest` without `:$A` puts the files under `~/restore-one/home/...`. The `latest:$A` form restores the Archive root's contents directly into the target, and `--include` paths then start at the Archive root. Tested with restic 0.16.4.
 Only `restore` into a new folder. Never restore into the live Archive root.
 
 ## Restore everything on a new PC
@@ -87,7 +90,8 @@ Only `restore` into a new folder. Never restore into the live Archive root.
 
    ```bash
    mkdir -m 700 ~/archive-restored
-   restic -r rclone:pcloud:voice-archive-restic restore latest --target ~/archive-restored
+   restic -r rclone:pcloud:voice-archive-restic snapshots       # read the Archive root path (A) in the Paths column
+   restic -r rclone:pcloud:voice-archive-restic restore "latest:$A" --target ~/archive-restored
    ```
 
 5. Install this project, then run `voice-archive verify --archive ~/archive-restored`. It must report 0 problems.

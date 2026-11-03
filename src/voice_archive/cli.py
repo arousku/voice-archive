@@ -1,4 +1,4 @@
-"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup."""
+"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import archive as arch
 from .records import RecordError
-from . import backup, backup_log, importer, migrate, timeline, verify as verifier
+from . import backup, backup_log, importer, migrate, restore_test, timeline, verify as verifier
 
 
 def _archive_arg(parser: argparse.ArgumentParser) -> None:
@@ -36,6 +36,14 @@ def _timeline_arg(parser: argparse.ArgumentParser, optional: bool = True) -> Non
     )
     if optional:
         parser.add_argument("--no-timeline", action="store_true", help="do not update the Timeline")
+
+
+def _repo_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--repo", default=os.environ.get("RESTIC_REPOSITORY") or backup.DEFAULT_REPO,
+                        help=f"restic repository (or set RESTIC_REPOSITORY; default {backup.DEFAULT_REPO})")
+    parser.add_argument("--password-file", default=str(backup.default_password_file()),
+                        help="restic password file, mode 600 (or set RESTIC_PASSWORD_FILE; "
+                             "default ~/.config/voice-archive/restic-password)")
 
 
 def _print_timeline(result: timeline.TimelineResult) -> None:
@@ -166,6 +174,38 @@ def cmd_backup(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_restore_test(args: argparse.Namespace) -> int:
+    """Exit 0 only when the Snapshot restored, every hash matched and the folder was deleted."""
+    try:
+        print(f"restore-test from {args.repo} ...", flush=True)
+        report = restore_test.run_restore_test(_require_root(args), args.repo, Path(args.password_file))
+    except (arch.ArchiveError, backup.BackupFailed, restore_test.RestoreTestFailed) as exc:
+        print(f"error: {exc}")
+        print(restore_test.FAILED)
+        return 1
+    except KeyboardInterrupt:
+        print("interrupted")
+        print(restore_test.FAILED)
+        return 130
+    print(f"Snapshot {report.snapshot_id[:8]} of {report.snapshot_path} at {report.snapshot_time}")
+    print(f"restored to {report.restore_dir} (mode 700): {report.originals} Originals match their hash, "
+          f"{report.records} Records, verify found 0 problems")
+    if report.snapshot_path != str(arch.check_location(_require_root(args))):
+        print(f"note: the Snapshot is of {report.snapshot_path}, not of this Archive root")
+    print(f"Since the Snapshot: {len(report.added)} Records added, {len(report.changed)} changed, "
+          f"{len(report.missing)} missing from the Archive root")
+    for label, ids in (("changed", report.changed), ("missing", report.missing)):
+        for rec_id in ids:
+            print(f"  {label}: {rec_id}")
+    if report.missing:
+        print("warning: Records in the Snapshot are missing from the Archive root. Run verify.")
+    if report.cleanup_error:
+        print(restore_test.FAILED)
+        return 1
+    print("restore-test ok. The restore folder is deleted.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voice-archive", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -214,12 +254,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     bk = sub.add_parser("backup", help="restic snapshot of the Archive root to the off-site repository (ADR 0003)")
     _archive_arg(bk)
-    bk.add_argument("--repo", default=os.environ.get("RESTIC_REPOSITORY") or backup.DEFAULT_REPO,
-                    help=f"restic repository (or set RESTIC_REPOSITORY; default {backup.DEFAULT_REPO})")
-    bk.add_argument("--password-file", default=str(backup.default_password_file()),
-                    help="restic password file, mode 600 (or set RESTIC_PASSWORD_FILE; "
-                         "default ~/.config/voice-archive/restic-password)")
+    _repo_args(bk)
     bk.set_defaults(func=cmd_backup)
+
+    rt = sub.add_parser("restore-test", help="restic check, restore the latest Snapshot to a temporary folder, "
+                                             "check every hash, delete the folder")
+    _archive_arg(rt)
+    _repo_args(rt)
+    rt.set_defaults(func=cmd_restore_test)
     return parser
 
 
