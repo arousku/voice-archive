@@ -33,6 +33,6 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - 125 tests pass. M1 mutation run: 107 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
 - restore-test logs nothing; no record of the last good restore-test. `restic check` does not read all data; the full restore does.
 - `backup` shows no live progress. Ctrl-C can leave a stale restic lock (RECOVERY.md covers `restic unlock`).
-- Kit: owner stored RECOVERY.md in Bitwarden 2026-11-03 (older version); owner updates it to the 3144be2 version at the PC. Other kit items in Bitwarden not yet confirmed.
+- Kit: owner stored RECOVERY.md in Bitwarden 2026-11-03 (older version); owner updates it to the 3144be2 version at the PC. restic password stored in Bitwarden (owner, 2026-11-03). pCloud and GitHub logins with 2FA codes: owner checks.
 - Kit: GitHub login listed (private repo). Bitwarden 2FA recovery code outside Bitwarden is advice in RECOVERY.md, not a decision: owner to confirm.
 - Windows lock (msvcrt) and Windows paths untested.
