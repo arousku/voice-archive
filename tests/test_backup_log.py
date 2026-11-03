@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -58,6 +59,36 @@ class BackupLogTests(ArchiveTestCase):
         with self.assertRaises(ValueError):
             self.record("abc", NOW, repo="")
         self.assertFalse(backup_log.log_path().exists())
+
+    def test_new_occurrence_of_known_file_counts_as_imported_since(self):
+        # M1 review F5: only sources[0] was looked at.
+        self.import_one("a.wav", b"abc", now=NOW)
+        self.record("deadbeef", NOW + timedelta(hours=1))
+        self.import_one("b.wav", b"abc", now=NOW + timedelta(days=1))
+        self.assertTrue(backup_log.status_line(self.archive, REPO).endswith("; 1 Records imported since"))
+
+    def test_change_log_or_clock_check_newer_than_backup_adds_note(self):
+        self.import_one()
+        self.record("deadbeef", NOW)
+        self.assertNotIn("run backup", backup_log.status_line(self.archive, REPO))
+        later = (NOW + timedelta(days=1)).timestamp()
+        for path in (self.archive.root / "history" / "changes.jsonl", self.archive.root / "devices" / "x.json"):
+            with self.subTest(path=path.name):
+                path.parent.mkdir(exist_ok=True)
+                path.write_text("{}")
+                os.utime(path, (later, later))
+                self.assertIn("Records changed since", backup_log.status_line(self.archive, REPO))
+                path.unlink()
+
+    def test_record_time_without_utc_offset_counts_as_not_protected(self):
+        # M1 review F6: this raised TypeError.
+        self.import_one()
+        self.record("deadbeef", NOW + timedelta(hours=1))
+        path = next(iter(backup_log.records.record_files(self.archive)))
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["sources"][0]["imported_at"] = "2026-03-05T12:00:00"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.assertTrue(backup_log.status_line(self.archive, REPO).endswith("; 1 Records imported since"))
 
     def test_log_line_format(self):
         self.record("abc123", NOW)

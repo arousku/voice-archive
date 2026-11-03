@@ -103,11 +103,12 @@ def import_folder(archive: Archive, folder: Path, device: str = "unknown", dry_r
                   recursive: bool = False, now: datetime | None = None) -> list[ItemResult]:
     if not folder.is_dir():
         raise ArchiveError(f"import folder not found: {folder}")
-    imported_at = now or datetime.now().astimezone()
     results: list[ItemResult] = []
-    checks = clock.load_checks(archive)
 
     def run() -> None:
+        # Time and Clock checks are taken inside the lock, so a backup cannot fall between them and the writes.
+        imported_at = now or datetime.now().astimezone()
+        checks = clock.load_checks(archive)
         for path, relative in scan(folder, recursive):
             reason = _classify(path)
             if reason:

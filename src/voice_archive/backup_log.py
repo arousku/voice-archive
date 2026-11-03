@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import records
@@ -84,10 +84,27 @@ def status_line(archive: Archive, repo: str) -> str:
     imported = []
     for path in records.record_files(archive):
         try:
-            imported.append(datetime.fromisoformat(records.load_record(path)["sources"][0]["imported_at"]))
-        except (records.RecordError, KeyError, IndexError, ValueError):
-            imported.append(None)  # unreadable Record: count it as not protected
+            times = [datetime.fromisoformat(source["imported_at"]) for source in records.load_record(path)["sources"]]
+            newest = max(times)  # a new occurrence of a known file changes the Record too
+            imported.append(newest if newest.utcoffset() is not None else None)
+        except (records.RecordError, KeyError, TypeError, ValueError):
+            imported.append(None)  # unreadable Record or time without UTC offset: count it as not protected
     if at is None:
         return f"Last good backup: {NO_BACKUP}; {len(imported)} Records not remotely protected"
     since = sum(1 for when in imported if when is None or when > at)
-    return f"Last good backup: {at.isoformat()}; {since} Records imported since"
+    line = f"Last good backup: {at.isoformat()}; {since} Records imported since"
+    if changed_since(archive, at):
+        line += "; Records changed since (migrate or clock-check): run backup"
+    return line
+
+
+def changed_since(archive: Archive, at: datetime) -> bool:
+    """True if the change log or a device file (Clock checks) is newer than the last good backup."""
+    files = [archive.root / "history" / "changes.jsonl", *sorted((archive.root / "devices").glob("*.json"))]
+    for path in files:
+        try:
+            if datetime.fromtimestamp(path.stat().st_mtime, timezone.utc) > at:
+                return True
+        except OSError:
+            continue
+    return False
