@@ -70,9 +70,13 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 def cmd_import(args: argparse.Namespace) -> int:
     archive = arch.open_archive(_require_root(args))
-    results = importer.import_folder(
-        archive, Path(args.folder), device=args.device, dry_run=args.dry_run, recursive=args.recursive
-    )
+    try:
+        results = importer.import_folder(
+            archive, Path(args.folder), device=args.device, dry_run=args.dry_run, recursive=args.recursive
+        )
+    except OSError as exc:
+        print(f"error: {exc}")
+        return 1
     counts: dict[str, int] = {}
     for item in results:
         counts[item.status] = counts.get(item.status, 0) + 1

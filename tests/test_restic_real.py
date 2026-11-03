@@ -54,3 +54,15 @@ class RealResticTests(ArchiveTestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("2 Originals match their hash", out)
         self.assertIn("0 Records added, 0 changed, 0 missing", out)
+
+    def test_import_works_on_a_restored_archive(self):
+        self.assertEqual(self.cli("backup")[0], 0)
+        restored = self.tmp / "restored"
+        env = dict(os.environ, RESTIC_PASSWORD_FILE=str(self.pw))
+        subprocess.run(["restic", "-r", str(self.repo), "restore", f"latest:{self.root}", "--target", str(restored)],
+                       check=True, capture_output=True, env=env)
+        self.assertFalse((restored / ".staging").exists())
+        self.make("b.wav", b"hello", mtime=1_700_000_000)
+        code, out, err = self.run_cli("import", str(self.src), "--archive", str(restored))
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue((restored / ".staging").is_dir())

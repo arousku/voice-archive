@@ -6,14 +6,8 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 ## Slices
 - s1a-s1f done: ADRs, backup log, `backup`, `restore-test`, README, real-restic tests, mutation run, RECOVERY.md pass.
 - Gate: owner ran rclone config, restic init, backup, restore-test and a one-file restore on real pCloud; confirmed working 2026-11-03.
-- **Next: s1g** (Sonnet 5.5, medium effort; new session). Then D-07 M1 end review (fresh session, larger model). Do not start M2.
-
-## s1g: import works on a restored Archive
-- Bug: the Snapshot excludes .staging/. `import` then fails: store.clean_staging (importer.py:127, under writer_lock) calls iterdir on a missing folder. cmd_import does not catch OSError, so the owner sees a traceback. Nothing is written.
-- Fix 1: clean_staging makes .staging/ (mkdir exist_ok) before iterdir. .staging/ is derived and never trusted. Do not add it to open_archive: verify and list must write nothing.
-- Fix 2: cmd_import catches OSError: print "error: ...", exit 1. Same pattern as the s1d-fix in cmd_backup.
-- Tests: (a) unit: delete .staging/, then import: exit 0, Original stored, .staging/ exists. (b) test_restic_real.py: backup, restore `latest:$A` into a new folder, import into it with no init: exit 0. (c) cmd_import with an OSError: exit 1, no traceback.
-- RECOVERY.md step 6 keeps `init` (harmless). Run unit tests only; no new mutant (not a safety rule).
+- s1g done: import works on a restored Archive (clean_staging makes .staging/; cmd_import catches OSError).
+- **Next: D-07 M1 end review** (fresh session, larger model). Do not start M2.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
@@ -30,7 +24,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 ## Open gaps
 - restic 0.16.4, rclone v1.60.1. Snapshot paths are absolute; restore with `<id>:<root path>`. Excludes must be absolute. Exit 3 = incomplete. Details: docs/LOG.md.
 - Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
-- 125 tests pass. M1 mutation run: 107 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
+- 128 tests pass. M1 mutation run: 107 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
 - restore-test logs nothing; no record of the last good restore-test. `restic check` does not read all data; the full restore does.
 - `backup` shows no live progress. Ctrl-C can leave a stale restic lock (RECOVERY.md covers `restic unlock`).
 - Kit: owner stored RECOVERY.md in Bitwarden 2026-11-03 (older version); owner updates it to the 3144be2 version at the PC. restic password stored in Bitwarden (owner, 2026-11-03). pCloud and GitHub logins with 2FA codes: owner checks.

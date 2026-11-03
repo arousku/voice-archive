@@ -149,6 +149,22 @@ class ImportTests(ArchiveTestCase):
         self.do_import()
         self.assertEqual(self.files(self.archive.staging), [])
 
+    def test_import_works_when_staging_folder_is_missing(self):
+        shutil.rmtree(self.archive.staging)
+        self.make("a.wav", b"abc")
+        code, out, err = self.run_cli("import", str(self.src), "--archive", str(self.root))
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(len(self.originals()), 1)
+        self.assertTrue(self.archive.staging.is_dir())
+
+    def test_import_os_error_prints_error_and_exits_1(self):
+        self.make("a.wav", b"abc")
+        with mock.patch.object(importer, "import_folder", side_effect=OSError("disk gone")):
+            code, out, err = self.run_cli("import", str(self.src), "--archive", str(self.root))
+        self.assertEqual(code, 1)
+        self.assertIn("error: disk gone", out)
+        self.assertNotIn("Traceback", out + err)
+
     def test_hash_collision_on_id_stops_import(self):
         self.make("a.wav", b"abc")
         self.do_import()

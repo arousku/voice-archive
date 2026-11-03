@@ -40,6 +40,8 @@ def find_original(archive: Archive, sha256: str) -> Path | None:
 def clean_staging(archive: Archive) -> int:
     """Remove leftover staging files from an interrupted run. They are never trusted."""
     removed = 0
+    # A restored Archive has no .staging/ (the Snapshot excludes it). It is derived, so make it here.
+    archive.staging.mkdir(exist_ok=True)
     for leftover in archive.staging.iterdir():
         if leftover.is_file():
             leftover.unlink()
