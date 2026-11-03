@@ -102,16 +102,26 @@ Do the shell setup above first.
 ```bash
 restic -r $R snapshots                      # the Paths column shows the Archive root path, e.g. /home/arttu/voice-archive
 A=<Archive root path from the Paths column>
-restic -r $R ls latest | grep <16 characters after rec->
+restic -r $R ls --path "$A" latest | grep <16 characters after rec->
 # one line ends in originals/sha256/<2 characters>/<full hash>.<extension>
 F=originals/sha256/<2 characters>/<full hash>.<extension>     # that line without "$A/" at the start
 mkdir -m 700 ~/restore-one
-restic -r $R restore "latest:$A" --target ~/restore-one --include "/$F"
+restic -r $R restore --path "$A" "latest:$A" --target ~/restore-one --include "/$F"
 sha256sum ~/restore-one/$F                  # the hash must equal the file name
 ```
 
 A Snapshot keeps the full absolute path of the Archive root. `restore latest` without `:$A` puts the files under `~/restore-one/home/...`. The `latest:$A` form restores the Archive root's contents directly into the target, and `--include` paths then start at the Archive root.
 Only `restore` into a new folder. Never restore into the live Archive root.
+
+The `--path "$A"` option makes `latest` mean the newest Snapshot of this Archive root path. Use it when the repository holds several paths, for example after a move to a new PC.
+`latest` can be a bad Snapshot. restic exit 3 (incomplete backup) still saves a Snapshot, and `backup` reports it as a failure. Do this if the file is missing or `sha256sum` differs:
+
+```bash
+restic -r $R snapshots --path "$A"          # pick an older Snapshot id
+restic -r $R restore "<id>:$A" --target ~/restore-one --include "/$F"
+```
+
+Repeat with the next older id until the hash equals the file name.
 
 ## Restore everything on a new PC
 
@@ -132,7 +142,7 @@ Only `restore` into a new folder. Never restore into the live Archive root.
    restic -r $R snapshots                   # read the Archive root path in the Paths column
    A=<Archive root path from the Paths column>
    mkdir -m 700 ~/archive-restored
-   restic -r $R restore "latest:$A" --target ~/archive-restored
+   restic -r $R restore --path "$A" "latest:$A" --target ~/archive-restored
    ```
 
 5. Install this project (GitHub login necessary):
@@ -145,12 +155,13 @@ Only `restore` into a new folder. Never restore into the live Archive root.
 6. Prepare and check the restored folder:
 
    ```bash
-   voice-archive init --archive ~/archive-restored      # "already initialized"; it adds the .staging/ folder
+   voice-archive init --archive ~/archive-restored      # "already initialized"; harmless
    voice-archive verify --archive ~/archive-restored    # must report 0 problems
    voice-archive timeline --archive ~/archive-restored  # rebuilds the Timeline
    ```
 
-   The Snapshot does not hold `.staging/`, and `import` fails without it. `init` adds it and changes nothing else in an existing Archive.
+   If `verify` reports problems, the Snapshot may be incomplete (restic exit 3). Restore an older Snapshot into a new empty folder: `restic -r $R snapshots --path "$A"`, then `restore "<id>:$A"`. Run `verify` again.
+   The Snapshot does not hold `.staging/`. `import` makes it when needed, so `init` is optional.
 
 7. Use the restored folder as the new Archive root: `export VOICE_ARCHIVE_ROOT=~/archive-restored` (also put it in `~/.bashrc`). The old PC's State root (backup log) is gone: the status shows "No backup known" until the next `backup`. This is correct. The new path also has no Snapshot yet, so run `backup` before `restore-test`.
 

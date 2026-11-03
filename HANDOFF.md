@@ -9,7 +9,8 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - s1g done: import works on a restored Archive (clean_staging makes .staging/; cmd_import catches OSError).
 - D-07 M1 end review done: docs/M1_END_REVIEW.md (F1-F8).
 - s1h done: F1 + F2 fixed (log names root + repo; restore-test uses `--path <root> latest`). Owner: run `backup`, then `restore-test`, on the real remote with s1h code (gate restore-test ran with the F2 bug; old log line no longer counts).
-- **Next: s1i (F3 password file location, F4 RECOVERY latest/exit 3), then s1j (F5-F7). F8: owner names pCloud Drive letter.** Do not start M2.
+- s1i-F4 done (RECOVERY.md: `--path "$A"`, older Snapshot id, stale init note; tested on synthetic repo).
+- **Next: s1i-F3 (password file location; code, larger model), then s1j (F5-F7). F8: owner names pCloud Drive letter.** Do not start M2.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
