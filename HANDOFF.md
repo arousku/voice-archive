@@ -21,7 +21,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
   - Recovery kit in owner's Bitwarden (+ optional paper); never in pCloud.
   - processing.preservation stays unused; remove at next schema change.
   - Owner runs rclone config, restic init, first backup, restore-test (or approves each).
-  - s1c: password file not mode 600 (group/other bits) = hard stop. Owner said "go" to this plan; reversible.
+  - s1c: password file not mode 600 (group/other bits) = hard stop. Owner confirmed 2026-11-03: keep the hard stop.
 
 ## Open gaps
 - Installed 2026-11-03: restic 0.16.4, rclone v1.60.1 (pcloud backend present). No rclone remote yet.
