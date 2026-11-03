@@ -8,7 +8,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - s1b State root + backup log; "Last good backup" line in list/import: done (backup_log.py, VOICE_ARCHIVE_STATE)
 - s1c runner seam + `backup` (lock, sync-folder check, excludes, fake runner tests): next
 - s1d `restore-test` (restic check, full restore to mode-700 temp, hash check, cleanup in finally)
-- s1e RECOVERY.md, README, real-restic tests, mutation check (needs restic installed)
+- s1e RECOVERY.md (DRAFT written, docs/RECOVERY.md; finish after s1c/s1d), README, real-restic tests, mutation check (needs restic installed)
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
