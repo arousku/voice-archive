@@ -12,6 +12,7 @@ from .base import NOW, ArchiveTestCase
 
 
 @unittest.skipUnless(shutil.which("restic"), "restic not installed")
+@unittest.skipIf(os.environ.get("VOICE_ARCHIVE_SKIP_REAL_RESTIC"), "skipped by VOICE_ARCHIVE_SKIP_REAL_RESTIC")
 class RealResticTests(ArchiveTestCase):
     def setUp(self):
         super().setUp()

@@ -131,7 +131,8 @@ MUTANTS = [
 
 def run_tests(tree: Path) -> bool:
     """Return True when the test suite passes in `tree`."""
-    env = dict(os.environ, PYTHONPATH=str(tree / "src"), PYTHONDONTWRITEBYTECODE="1")
+    env = dict(os.environ, PYTHONPATH=str(tree / "src"), PYTHONDONTWRITEBYTECODE="1",
+               VOICE_ARCHIVE_SKIP_REAL_RESTIC="1")  # slow; the fake-runner tests catch the same mutants
     proc = subprocess.run(
         [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."],
         cwd=tree, env=env, capture_output=True, text=True, timeout=300,

@@ -8,7 +8,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - s1b State root + backup log; "Last good backup" line in list/import: done (backup_log.py, VOICE_ARCHIVE_STATE)
 - s1c runner seam + `backup` (backup.py; fake runner tests; local restic demo ok): done
 - s1d `restore-test` (restore_test.py; fake runner tests; local restic demo ok): done
-- s1e README done; next: final RECOVERY.md read-through (larger model), one mutation run (real-restic tests done: tests/test_restic_real.py, skip without restic), then owner gate. RECOVERY.md (DRAFT written; restore steps fixed in s1d, docs/RECOVERY.md; finish after s1c/s1d), README, real-restic tests, mutation check (needs restic installed)
+- s1e README done; next: final RECOVERY.md read-through (larger model), one mutation run (real-restic tests done: tests/test_restic_real.py, skip without restic), then owner gate. Mutation run: done. RECOVERY.md (DRAFT written; restore steps fixed in s1d, docs/RECOVERY.md; finish after s1c/s1d), README, real-restic tests, mutation check (needs restic installed)
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
@@ -28,7 +28,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - restic 0.16.4 backup exit codes (man page): 0 ok, 1 fatal (no snapshot), 3 incomplete snapshot.
 - restic 0.16.4 (synthetic data): snapshot paths are absolute; `restore latest` recreates the full path under --target. `restore <id>:<root path>` restores the root's contents directly (used by restore-test, RECOVERY.md). Excludes must be absolute (`--exclude $ROOT/.staging --exclude $ROOT/.lock`); `--exclude /.lock` with source `.` did NOT exclude. Unreadable file: exit 3, snapshot still made.
 - Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
-- 125 tests pass. Mutation check: 105 mutants, 0 unexpected survivors (s1d).
+- 125 tests pass. Mutation check at M1 end: 107 mutants, 0 unexpected survivors (real-restic tests skipped in that run).
 - restore-test logs nothing; the owner keeps no record of the last good restore-test. `restic check` does not read all data; the full restore does.
 - `backup` captures restic output: no live progress during a long first backup to pCloud.
 - Ctrl-C during backup can leave a stale restic lock in the repository; RECOVERY.md draft covers `restic unlock`.
