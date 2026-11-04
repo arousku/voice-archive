@@ -17,6 +17,7 @@ TRANSCRIPTION_STATES = ("pending", "done", "failed")
 TRANSCRIPTION_ERROR_FIELDS = ("at", "message", "model")
 TRANSCRIPTION_FIELDS = ("id", "created_at", "engine", "engine_version", "model", "model_sha256", "device",
                         "compute_type", "settings", "audio_sha256", "elapsed_seconds", "text", "segments")
+CORRECTION_FIELDS = ("id", "created_at", "based_on", "text", "note")
 SEGMENT_FIELDS = ("start", "end", "text", "avg_logprob", "no_speech_prob")
 
 ID_RE = re.compile(r"^rec-[0-9a-f]{16}$")
@@ -184,6 +185,15 @@ def _validate_v3(rec: dict) -> None:
         if not isinstance(entry["text"], str) or not isinstance(entry["segments"], list) or any(
                 not isinstance(s, dict) or any(f not in s for f in SEGMENT_FIELDS) for s in entry["segments"]):
             raise RecordError("a Transcription has a bad text or segments field")
+    ids = {e.get("id") for e in rec["transcriptions"]}
+    for entry in rec["corrections"]:
+        if any(f not in entry for f in CORRECTION_FIELDS):
+            raise RecordError("a Correction is missing required fields")
+        if not isinstance(entry["text"], str) or not isinstance(entry["note"], str):
+            raise RecordError("a Correction has a bad text or note field")
+        if entry["based_on"] not in ids:
+            raise RecordError("a Correction is based on a version that does not come before it")
+        ids.add(entry["id"])
     if rec["transcriptions"] and processing.get("transcription") == "pending":
         raise RecordError("a Record with a Transcription cannot be pending")
 

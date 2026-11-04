@@ -1,4 +1,4 @@
-"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe."""
+"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import archive as arch
 from .records import RECORD_SCHEMA, RecordError
-from . import asr, backup, backup_log, importer, migrate, restore_test, timeline, transcribe, verify as verifier
+from . import asr, backup, backup_log, correct, importer, migrate, restore_test, timeline, transcribe, verify as verifier
 
 
 def _archive_arg(parser: argparse.ArgumentParser) -> None:
@@ -252,6 +252,34 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
     return 1 if counts.get("error") or counts.get("failed") else 0
 
 
+def cmd_correct(args: argparse.Namespace) -> int:
+    """Adds a Correction. Prints ids only, never text."""
+    archive = arch.open_archive(_require_root(args))
+    based_on, shown = correct.prepare(archive, args.id)
+    if args.from_file:
+        try:
+            new_text = Path(args.from_file).read_text(encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            raise arch.ArchiveError(f"cannot read {args.from_file}: {exc}") from None
+    else:
+        new_text = correct.edit_in_editor(shown)
+    outcome = correct.add_correction(archive, args.id, based_on, shown, new_text, args.note or "")
+    if outcome.status == "added":
+        print(f"{args.id}  Correction {outcome.correction_id} added (based on {based_on})")
+        print(backup_log.status_line(archive, backup.configured_repo()))
+        return 0
+    print(f"{args.id}  {outcome.detail}")
+    return 0
+
+
+def cmd_show(args: argparse.Namespace) -> int:
+    """The only command that prints transcript text. Changes nothing."""
+    archive = arch.open_archive(_require_root(args))
+    for line in correct.show_text(archive, args.id, args.all):
+        print(line)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voice-archive", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -318,6 +346,18 @@ def build_parser() -> argparse.ArgumentParser:
     trn.add_argument("--limit", type=int, help="with --pending: at most N Records")
     trn.add_argument("--model", help="model name (default from asr.toml, s2f)")
     trn.set_defaults(func=cmd_transcribe)
+    cor = sub.add_parser("correct", help="add a Correction (your full text); raw ASR text is kept")
+    _archive_arg(cor)
+    cor.add_argument("id", help="Record id")
+    cor.add_argument("--from-file", help="read the new text from this file instead of $EDITOR")
+    cor.add_argument("--note", help="short note stored with the Correction")
+    cor.set_defaults(func=cmd_correct)
+
+    shw = sub.add_parser("show", help="print the current text and the list of versions (prints text)")
+    _archive_arg(shw)
+    shw.add_argument("id", help="Record id")
+    shw.add_argument("--all", action="store_true", help="print the text of every version")
+    shw.set_defaults(func=cmd_show)
     return parser
 
 

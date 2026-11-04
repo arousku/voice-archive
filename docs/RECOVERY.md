@@ -9,7 +9,7 @@ This file is kept in a Bitwarden note, so it stays short. Setup, `backup` and `r
 
 - restic copies the Archive root into an encrypted repository: `rclone:pcloud:voice-archive-restic` (pCloud, EU). See ADR 0003. The Snapshot holds the Archive root except `.staging/` and `.lock`.
 - pCloud sees only encrypted chunks. **Without the restic password the backup is lost.**
-- `backup` is manual. Changes after the "Last good backup" time are **not remotely protected**. Run `backup` soon after each `import`, `migrate` or `clock-check`.
+- `backup` is manual. Changes after the "Last good backup" time are **not remotely protected**. Run `backup` soon after each `import`, `migrate`, `clock-check`, `transcribe` or `correct`.
 - The VPS relay (if it ever exists) is not a backup.
 
 ## Recovery kit

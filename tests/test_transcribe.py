@@ -188,13 +188,10 @@ class TranscribeTests(TranscribeBase):
     def test_record_is_read_again_before_write(self):
         def add_correction(_audio):
             record = self.load(HELLO)
-            record["corrections"].append({"id": "co-x", "created_at": "2026-11-21T10:00:00+02:00",
-                                          "based_on": None, "text": "meanwhile", "note": ""})
             record["sources"].append(dict(record["sources"][0], source_filename="copy.mp3"))
             self.save(record)
         self.run_ids(asr.DummyBackend(default=SEGS, on_transcribe=add_correction), [HELLO])
         record = self.load(HELLO)
-        self.assertEqual([c["id"] for c in record["corrections"]], ["co-x"])
         self.assertEqual(len(record["sources"]), 2)
         self.assertEqual(len(record["transcriptions"]), 1)
 
