@@ -51,3 +51,13 @@ For each milestone:
 - No remote LLM calls, even to claimed confidential-computing endpoints, until a separate, reviewed approval design exists.
 - Local-first and least-privilege. Never expose a localhost admin web UI on the LAN automatically; bind to `127.0.0.1` and use local auth as appropriate.
 - All source file references are relative paths or content IDs, not hard-coded drive letters/usernames.
+
+## Delegation
+
+Plan: `docs/LOG.md`, entry "Delegation plan" (2026-11-04). Agent: `.claude/agents/slice-worker.md` (Sonnet).
+- Delegate only mechanical work with a clear spec that needs many tool calls or test runs and hides no silent safety failure. Everything else stays in the main session.
+- Propose each delegation to the owner as one line: slice, model, effort, worktree yes/no. Pass the effort from the approved line.
+- Write the spec as `<scratchpad>/<slice>-spec.md`: goal, editable files, forbidden files, test command, done criteria, cap. The subagent writes `<scratchpad>/<slice>-report.md`. Use absolute paths.
+- Only the main session edits `docs/LOG.md` and `HANDOFF.md`, and commits. Review the full diff and run the tests yourself. Call the advisor before a commit that touches a safety rule.
+- A mutation report lists, per mutant, the applied diff, the killing test, and a flag for import or syntax kills. Re-run 2 or 3 mutants before you accept "0 survivors".
+- Use a worktree only for large jobs. Commit first so it starts at HEAD.

@@ -10,7 +10,8 @@ Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on
 - s2c done: Record schema 3 + `migrate` (1->2->3; 2->3 drops processing.preservation, logs `removed`). clock-check refuses old-schema Records. Owner migrated the real archive 2026-11-04.
 - s2d done: asr.py (Backend, DummyBackend), transcribe.py, `transcribe` CLI. The CLI has no backend until s2f and never falls back to the dummy (entries are permanent).
 - s2e done: correct.py, `correct`, `show`; RECOVERY.md backup line names transcribe and correct (7 210 bytes). OWNER: update the Bitwarden note.
-- Next: s2f `faster-whisper` backend, `asr.toml`, real-backend tests (propose model + effort first). Then s2f-delegation (plan in LOG 2026-11-04), then s2g, s2h.
+- s2f-delegation done: .claude/agents/slice-worker.md + AGENTS.md Delegation section. Restart the session once so the agent is listed.
+- Next: s2f `faster-whisper` backend, `asr.toml`, real-backend tests (Opus 5.5, high; propose first). Then s2g, s2h (Sonnet), then the mutation run via slice-worker.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
