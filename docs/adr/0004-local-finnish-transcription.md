@@ -30,3 +30,13 @@ M2 adds local ASR with `faster-whisper` only. No cloud call, no model download b
 - Transcripts are permanent and belong to the Record (ADR 0002), so Sidecars grow by hundreds of KB per hour of audio.
 - The M2 gate is the owner's private benchmark on real Kodak clips. No transcript text goes into coding-agent logs.
 - Eight safety mutants must fail a test: re-run replaces a Transcription; a Transcription replaces a Correction; a failure sets `done`; `transcribe` prints text; a hash mismatch is ignored; an unchanged editor file adds a Correction; a write outside the lock or without a re-read; `local_files_only` dropped.
+
+## Amendment 2026-11-04 (s2j): language
+
+The owner found that with `language = "fi"` forced, `large-v3` writes Czech speech as Finnish-looking text. The decision "Language is fixed `fi`" now reads:
+- The default stays `fi`.
+- `language` may be another code (`cs`) or `auto`. With `auto`, Whisper detects the language from the first 30 seconds of the clip.
+- `multilingual = true` makes the engine detect the language of every segment, for mixed-language clips.
+- Both settings come from `asr.toml` or the flags `--language` and `--multilingual` on `transcribe` and `benchmark`. New Transcription entries record both in `settings`. Older entries have no `multilingual` key; that means off.
+- No schema change. `benchmark` shows the language the engine reports for each run.
+- Not decided: whether the engine's detected language is stored in the entry. Wrong detection on short or noisy clips is possible.

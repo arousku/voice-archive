@@ -141,7 +141,7 @@ class BackendLoadTests(BackendBase):
     def test_describes_engine_and_settings(self):
         b = self.backend(fake_model(), device="cpu", beam_size=3, vad_filter=False)
         self.assertEqual((b.engine, b.engine_version, b.model), ("faster-whisper", "9.9.9", "large-v3-turbo"))
-        self.assertEqual(b.settings, {"language": "fi", "beam_size": 3, "vad_filter": False})
+        self.assertEqual(b.settings, {"language": "fi", "multilingual": False, "beam_size": 3, "vad_filter": False})
 
 
 class BackendTranscribeTests(BackendBase):
@@ -159,7 +159,7 @@ class BackendTranscribeTests(BackendBase):
                          [(0.0, 1.0, f" Hei {MARKER}", -0.3, 0.02), (1.0, 2.0, " x", None, None)])
         _, audio, kwargs = model.runs[-1]
         self.assertEqual(audio, str(self.tmp / "a.mp3"))
-        self.assertEqual(kwargs, {"language": "fi", "beam_size": 2, "vad_filter": True})
+        self.assertEqual(kwargs, {"language": "fi", "multilingual": False, "beam_size": 2, "vad_filter": True})
 
     def test_error_during_iteration_sets_failed(self):
         model = fake_model(segments=[Seg(0.0, 1.0, "a", -0.1, 0.1)] * 3, fail_after=1)
@@ -244,6 +244,46 @@ class ConfigTests(ArchiveTestCase):
             fw.load_config({"model": "a/b"})
 
 
+class LanguageTests(BackendBase):
+    """ADR 0004 amendment (s2j): the language may be auto-detected, and detection may run per segment."""
+
+    def run_with(self, **config):
+        model = fake_model(segments=[Seg(0.0, 1.0, "x", -0.1, 0.1)],
+                           info=types.SimpleNamespace(language="cs", language_probability=0.91, duration=3.0))
+        backend = self.backend(model, device="cpu", **config)
+        backend.transcribe(self.tmp / "a.mp3")
+        return backend, model.runs[-1][2]
+
+    def test_fixed_language_is_passed_through(self):
+        _, kwargs = self.run_with(language="cs")
+        self.assertEqual((kwargs["language"], kwargs["multilingual"]), ("cs", False))
+
+    def test_auto_passes_none_and_the_entry_settings_say_auto(self):
+        backend, kwargs = self.run_with(language="auto")
+        self.assertIsNone(kwargs["language"])
+        self.assertEqual(backend.settings["language"], "auto")
+        self.assertEqual(backend.last_language, ("cs", 0.91))  # what the engine reports
+
+    def test_multilingual_is_passed_and_recorded(self):
+        backend, kwargs = self.run_with(language="auto", multilingual=True)
+        self.assertIs(kwargs["multilingual"], True)
+        self.assertIs(backend.settings["multilingual"], True)
+
+    def test_file_and_flag_values(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "asr.toml").write_text('language = "auto"\nmultilingual = true\n', encoding="utf-8")
+        c = fw.load_config()
+        self.assertEqual((c.language, c.multilingual), ("auto", True))
+        c = fw.load_config({"language": "cs", "multilingual": None})
+        self.assertEqual((c.language, c.multilingual), ("cs", True))
+
+    def test_multilingual_must_be_a_boolean(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "asr.toml").write_text('multilingual = "yes"\n', encoding="utf-8")
+        with self.assertRaises(ArchiveError):
+            fw.load_config()
+
+
 class CliTests(BackendBase):
     def setUp(self):
         super().setUp()
@@ -251,6 +291,17 @@ class CliTests(BackendBase):
         importer.import_folder(self.archive, self.src, now=LATE)
         self.state.mkdir(parents=True, exist_ok=True)
         (self.state / "asr.toml").write_text(f'model_dir = "{self.models}"\n', encoding="utf-8")
+
+    def test_cli_language_flags_reach_the_engine(self):
+        model = fake_model(segments=[Seg(0.0, 1.0, "x", -0.1, 0.1)])
+        with mock.patch.object(fw, "_import_whisper_model", return_value=(model, "1.2.1")):
+            code, out, err = self.run_cli("transcribe", "--archive", str(self.root), "--pending",
+                                          "--device", "cpu", "--language", "auto", "--multilingual")
+        self.assertEqual(code, 0, err)
+        real = [r for r in model.runs if isinstance(r[1], str)]
+        self.assertEqual((real[0][2]["language"], real[0][2]["multilingual"]), (None, True))
+        record = json.loads(records.find_record_path(self.archive, HELLO).read_text(encoding="utf-8"))
+        self.assertEqual(record["transcriptions"][0]["settings"]["language"], "auto")
 
     def test_cli_uses_config_and_device_flag(self):
         model = fake_model(segments=[Seg(0.0, 1.0, f"Hei {MARKER}", -0.1, 0.1)])

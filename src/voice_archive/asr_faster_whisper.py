@@ -38,7 +38,8 @@ class AsrConfig:
     model_dir: Path | None = None  # None: <State root>/models
     device: str = "auto"
     compute_type: str = "auto"  # auto: float16 on CUDA, int8 on CPU
-    language: str = "fi"
+    language: str = "fi"  # "auto": Whisper detects it from the first 30 s of the clip
+    multilingual: bool = False  # True: detect the language of every segment (mixed-language clips)
     beam_size: int = 5
     vad_filter: bool = True
 
@@ -48,7 +49,7 @@ class AsrConfig:
 
 
 _TYPES = {"model": str, "model_dir": str, "device": str, "compute_type": str, "language": str,
-          "beam_size": int, "vad_filter": bool}
+          "multilingual": bool, "beam_size": int, "vad_filter": bool}
 
 
 def _checked(values: dict, source: str) -> dict:
@@ -151,8 +152,8 @@ class FasterWhisperBackend:
             whisper_model, engine_version = _import_whisper_model()
         self.engine_version = engine_version or "unknown"
         self.model = config.model
-        self.settings = {"language": config.language, "beam_size": config.beam_size,
-                         "vad_filter": config.vad_filter}
+        self.settings = {"language": config.language, "multilingual": config.multilingual,
+                         "beam_size": config.beam_size, "vad_filter": config.vad_filter}
         self._config = config
         try:
             self.model_sha256, _ = store.hash_file(weights)
@@ -182,9 +183,12 @@ class FasterWhisperBackend:
     def _warm_up(self, model) -> None:
         import numpy  # comes with faster-whisper
 
-        segments, _ = model.transcribe(numpy.zeros(16000, dtype=numpy.float32), language=self._config.language,
+        segments, _ = model.transcribe(numpy.zeros(16000, dtype=numpy.float32), language=self._language(),
                                        beam_size=1, vad_filter=False)
         list(segments)
+
+    def _language(self) -> str | None:
+        return None if self._config.language == "auto" else self._config.language
 
     def transcribe(self, audio: Path, *, vad_filter: bool | None = None) -> list[asr.Segment]:
         """Builds the full list here: decode and CUDA errors appear while the generator runs.
@@ -194,11 +198,14 @@ class FasterWhisperBackend:
         (audio seconds, seconds after VAD) of the last call, None when unknown.
         """
         self.last_durations: tuple[float | None, float | None] = (None, None)
+        self.last_language: tuple[str | None, float | None] = (None, None)  # (code, probability) the engine reports
         vad = self._config.vad_filter if vad_filter is None else vad_filter
-        segments, info = self._model.transcribe(str(audio), language=self._config.language,
+        segments, info = self._model.transcribe(str(audio), language=self._language(),
+                                                multilingual=self._config.multilingual,
                                                 beam_size=self._config.beam_size, vad_filter=vad)
         out = [asr.Segment(float(s.start), float(s.end), s.text, _number(s.avg_logprob),
                            _number(s.no_speech_prob)) for s in segments]
+        self.last_language = (getattr(info, "language", None), _number(getattr(info, "language_probability", None)))
         self.last_durations = (_number(getattr(info, "duration", None)),
                                _number(getattr(info, "duration_after_vad", None)))
         return out

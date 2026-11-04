@@ -85,13 +85,22 @@ class RealAsrTests(ArchiveTestCase):
         self.assertEqual((entry["engine"], entry["model"]), ("faster-whisper", MODEL))
         self.assertEqual(entry["engine_version"], importlib.metadata.version("faster-whisper"))
         self.assertIn((entry["device"], entry["compute_type"]), (("cuda", "float16"), ("cpu", "int8")))
-        self.assertEqual(entry["settings"], {"language": "fi", "beam_size": 5, "vad_filter": True})
+        self.assertEqual(entry["settings"], {"language": "fi", "multilingual": False, "beam_size": 5, "vad_filter": True})
         self.assertTrue(entry["text"].strip())
         self.assertTrue(entry["segments"])
         for seg in entry["segments"]:
             self.assertLessEqual(seg["start"], seg["end"])
             self.assertIsInstance(seg["avg_logprob"], float)
         self.assert_no_text_in("\n".join(lines), entry["text"])
+
+    def test_auto_language_and_multilingual_are_accepted_by_the_real_engine(self):
+        config = fw.AsrConfig(model=MODEL, model_dir=MODEL_DIR, language="auto", multilingual=True)
+        backend = fw.FasterWhisperBackend(config, notice=self.warnings.append)
+        segments = backend.transcribe(self.src / "fi.wav")
+        self.assertTrue(segments)
+        code, probability = backend.last_language
+        self.assertIsInstance(code, str)
+        self.assertIsInstance(probability, float)
 
     def test_silence_gives_empty_done_entry(self):
         out, _ = self.run_ids(self.backend, [self.ids["silence"]])

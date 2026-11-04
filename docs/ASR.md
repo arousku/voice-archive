@@ -34,12 +34,13 @@ model = "large-v3-turbo"   # folder name under model_dir, not a path
 # model_dir = "/abs/path"  # default: <State root>/models
 device = "auto"            # auto | cuda | cpu
 compute_type = "auto"      # auto: float16 on CUDA, int8 on CPU
-language = "fi"
+language = "fi"            # or "cs", or "auto" (Whisper detects it from the first 30 s)
+multilingual = false       # true: detect the language of every segment
 beam_size = 5
 vad_filter = true
 ```
 
-`--model` and `--device` on the command override the file.
+`--model`, `--device`, `--language` and `--multilingual` on the command override the file.
 With `device = "auto"` the code tries CUDA first. If CUDA fails, it prints one warning line and uses the CPU with int8. The CPU runs about 2 times real time, so one hour of audio takes about 2 hours.
 
 ## Transcribe
@@ -68,6 +69,17 @@ voice-archive correct --archive "$VOICE_ARCHIVE_ROOT" <id> [--note "text"]
 
 `correct` opens `$EDITOR` on a temporary mode-600 file with the current text. Save your full text. An empty or unchanged file adds nothing.
 Raw ASR text stays. The current text is the newest Correction, else the newest Transcription.
+
+## Language
+
+A forced `fi` makes the model write Czech speech as Finnish-looking text. For clips with Czech or mixed speech, try:
+
+```bash
+voice-archive benchmark --archive "$VOICE_ARCHIVE_ROOT" <id> --models large-v3 --vad off --language auto
+voice-archive benchmark --archive "$VOICE_ARCHIVE_ROOT" <id> --models large-v3 --vad off --language auto --multilingual
+```
+
+Each run is a separate report. The report shows the language setting and the language the engine reports for each run. Compare the text by ear. Detection can be wrong on short or noisy clips.
 
 ## Find the audio of a Record
 

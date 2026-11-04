@@ -15,6 +15,12 @@ from .records import RECORD_SCHEMA, RecordError
 from . import asr, backup, backup_log, benchmark, correct, importer, migrate, restore_test, timeline, transcribe, verify as verifier
 
 
+def _language_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--language", help="fi, cs, ... or auto (detect); default from asr.toml (fi)")
+    parser.add_argument("--multilingual", action="store_const", const=True, default=None,
+                        help="detect the language of every segment (mixed-language clips)")
+
+
 def _archive_arg(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--archive",
@@ -215,7 +221,8 @@ def _make_backend(args: argparse.Namespace) -> asr.Backend:
     """faster-whisper only. Never fall back to the dummy: its entries would be permanent."""
     from . import asr_faster_whisper as fw
 
-    config = fw.load_config({"model": args.model, "device": args.device})
+    config = fw.load_config({"model": args.model, "device": args.device, "language": args.language,
+                             "multilingual": args.multilingual})
     print(f"loading {config.model} (device {config.device})", flush=True)
     return fw.FasterWhisperBackend(config, notice=lambda line: print(line, flush=True))
 
@@ -307,7 +314,8 @@ def cmd_path(args: argparse.Namespace) -> int:
 def cmd_benchmark(args: argparse.Namespace) -> int:
     """Writes a private report with text; prints counts, timings and the report path only."""
     archive = arch.open_archive(_require_root(args))
-    configs = benchmark.configs_for(benchmark.parse_list(args.models, "models"), args.device)
+    configs = benchmark.configs_for(benchmark.parse_list(args.models, "models"), args.device,
+                                    args.language, args.multilingual)
     vads = benchmark.parse_vads(args.vad)
     try:
         path = benchmark.run_benchmark(archive, args.ids, configs, vads,
@@ -389,6 +397,7 @@ def build_parser() -> argparse.ArgumentParser:
     trn.add_argument("--limit", type=int, help="with --pending: at most N Records")
     trn.add_argument("--model", help="model folder name under model_dir (default from asr.toml)")
     trn.add_argument("--device", choices=("auto", "cuda", "cpu"), help="default from asr.toml (auto)")
+    _language_args(trn)
     trn.set_defaults(func=cmd_transcribe)
     cor = sub.add_parser("correct", help="add a Correction (your full text); raw ASR text is kept")
     _archive_arg(cor)
@@ -416,6 +425,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="comma-separated model folder names (default large-v3,large-v3-turbo)")
     bm.add_argument("--vad", default="on,off", help="on, off or on,off (default on,off)")
     bm.add_argument("--device", choices=("auto", "cuda", "cpu"), help="default from asr.toml (auto)")
+    _language_args(bm)
     bm.set_defaults(func=cmd_benchmark)
     return parser
 

@@ -43,6 +43,8 @@ class Run:
     elapsed: float | None = None
     audio_seconds: float | None = None
     after_vad_seconds: float | None = None
+    language: str = ""  # code the engine reports (with language=auto it is the detected one)
+    language_probability: float | None = None
     segments: list[asr.Segment] = field(default_factory=list)
     error: str = ""
 
@@ -111,6 +113,14 @@ def _fmt(value: float | None, digits: int = 1) -> str:
     return "-" if value is None else f"{value:.{digits}f}"
 
 
+def _detected(run: Run) -> str:
+    """" - engine language: cs (0.93)" for a run; empty when the engine reported none."""
+    if not run.language:
+        return ""
+    prob = f" ({run.language_probability:.2f})" if run.language_probability is not None else ""
+    return f", engine language {run.language}{prob}"
+
+
 def _vad(on: bool) -> str:
     return "on" if on else "off"
 
@@ -166,6 +176,7 @@ def run_benchmark(archive: Archive, ids: list[str], configs: list[fw.AsrConfig],
                         audio, after = backend.last_durations
                         run.audio_seconds = audio if audio is not None else clip.duration
                         run.after_vad_seconds = after
+                        run.language, run.language_probability = (backend.last_language[0] or ""), backend.last_language[1]
                     except Exception as exc:  # KeyboardInterrupt is not caught here
                         run.error = f"{type(exc).__name__}: {exc}"[:300]
                     runs.append(run)
@@ -190,7 +201,8 @@ def render(clips: list[Clip], configs: list[fw.AsrConfig], vads: list[bool], loa
         out += ["**INTERRUPTED: this report is partial.**", ""]
     out += [f"- Records: {len(clips)}; models: {', '.join(c.model for c in configs)}; "
             f"VAD: {', '.join(_vad(v) for v in vads)}",
-            f"- language {base.language}, beam {base.beam_size}, device setting {base.device}",
+            f"- language {base.language}, multilingual {'on' if base.multilingual else 'off'}, "
+            f"beam {base.beam_size}, device setting {base.device}",
             "- RTF = ASR seconds / audio seconds (lower is faster). Load time is not in RTF.",
             "- Times are wall-clock on this PC; the first run of a model can be slower, and the first VAD-on run also loads the VAD model.", "",
             "## Models", "", "| model | device | compute | load s | engine | model.bin sha256 | error |",
@@ -230,7 +242,7 @@ def render(clips: list[Clip], configs: list[fw.AsrConfig], vads: list[bool], loa
         for r in mine:
             if r.error:
                 continue
-            out += ["", f"### {r.model}, VAD {_vad(r.vad)}", ""]
+            out += ["", f"### {r.model}, VAD {_vad(r.vad)}{_detected(r)}", ""]
             if not r.segments:
                 out.append("(no speech found)")
             for s in r.segments:
@@ -292,6 +304,8 @@ def parse_vads(text: str) -> list[bool]:
     return [v == "on" for v in values]
 
 
-def configs_for(models: list[str], device: str | None) -> list[fw.AsrConfig]:
+def configs_for(models: list[str], device: str | None, language: str | None = None,
+                multilingual: bool | None = None) -> list[fw.AsrConfig]:
     """asr.toml and flags give the shared settings; only the model differs."""
-    return [fw.load_config({"model": m, "device": device}) for m in models]
+    return [fw.load_config({"model": m, "device": device, "language": language, "multilingual": multilingual})
+            for m in models]

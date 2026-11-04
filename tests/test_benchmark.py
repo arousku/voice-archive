@@ -61,6 +61,14 @@ class RunTests(BenchmarkBase):
         self.assertTrue(self.lines)
         self.assertNotIn(MARKER, "\n".join(self.lines))
 
+    def test_report_shows_language_setting_and_engine_language(self):
+        info = types.SimpleNamespace(duration=10.0, duration_after_vad=6.5, language="cs", language_probability=0.9)
+        configs = benchmark.configs_for(["large-v3"], "cpu", language="auto", multilingual=True)
+        path = self.run_bm(fake_model(segments=[Seg(0.0, 1.0, "x", None, None)], info=info), configs=configs)
+        text = path.read_text(encoding="utf-8")
+        self.assertIn("language auto, multilingual on", text)
+        self.assertIn("### large-v3, VAD on, engine language cs (0.90)", text)
+
     def test_report_has_text_timings_and_post_vad_duration(self):
         path = self.run_bm(fake_model(segments=[Seg(61.5, 63.0, f" Hei {MARKER} ", -0.2, 0.1)], info=INFO))
         text = path.read_text(encoding="utf-8")
