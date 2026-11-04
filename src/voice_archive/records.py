@@ -15,6 +15,9 @@ RECORD_SCHEMA = 3
 READABLE_SCHEMAS = (1, 2, 3)  # 1 and 2 are read only; `migrate` moves them to 3
 TRANSCRIPTION_STATES = ("pending", "done", "failed")
 TRANSCRIPTION_ERROR_FIELDS = ("at", "message", "model")
+TRANSCRIPTION_FIELDS = ("id", "created_at", "engine", "engine_version", "model", "model_sha256", "device",
+                        "compute_type", "settings", "audio_sha256", "elapsed_seconds", "text", "segments")
+SEGMENT_FIELDS = ("start", "end", "text", "avg_logprob", "no_speech_prob")
 
 ID_RE = re.compile(r"^rec-[0-9a-f]{16}$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -173,6 +176,16 @@ def _validate_v3(rec: dict) -> None:
         entries = rec.get(name)
         if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
             raise RecordError(f"{name} must be a list of objects")
+    for entry in rec["transcriptions"]:
+        if any(f not in entry for f in TRANSCRIPTION_FIELDS):
+            raise RecordError("a Transcription is missing required fields")
+        if entry["audio_sha256"] != rec["audio"]["sha256"]:
+            raise RecordError("a Transcription names a different audio hash")
+        if not isinstance(entry["text"], str) or not isinstance(entry["segments"], list) or any(
+                not isinstance(s, dict) or any(f not in s for f in SEGMENT_FIELDS) for s in entry["segments"]):
+            raise RecordError("a Transcription has a bad text or segments field")
+    if rec["transcriptions"] and processing.get("transcription") == "pending":
+        raise RecordError("a Record with a Transcription cannot be pending")
 
 
 def load_record(path: Path) -> dict:

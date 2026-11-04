@@ -59,7 +59,10 @@ def _plan(archive: Archive) -> list[tuple]:
 def require_current_schema(archive: Archive, command: str) -> None:
     """Refuse a write that would skip old-schema Records and still report success."""
     for path in rec.record_files(archive):
-        record = rec.load_record(path)
+        try:
+            record = rec.load_record(path)
+        except rec.RecordError:
+            continue  # verify reports it; the command handles it per Record
         if record["schema_version"] != rec.RECORD_SCHEMA:
             raise ArchiveError(f"{record['id']} uses record schema {record['schema_version']}: "
                                f"run `voice-archive migrate` before {command}")
