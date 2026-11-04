@@ -46,7 +46,7 @@ MUTANTS = [
     ("clock-first-sunday", "clock.py", "last = date(year, month, 31)", "last = date(year, month, 7)", False),
     ("clock-accept-wav-names", "clock.py", r'\.mp3$"', r'\.(mp3|wav)$"', False),
     ("migrate-skip-log", "migrate.py", "        append_change(archive, {\"at\": _now(), \"command\": \"migrate\"", "        (lambda *a: None)(archive, {\"at\": _now(), \"command\": \"migrate\"", False),
-    ("migrate-dry-run-writes", "migrate.py", "        if dry_run:\n            continue\n        append_change", "        append_change", False),
+    ("migrate-dry-run-writes", "migrate.py", "    if dry_run:\n        return [plan[:4] for plan in _plan(archive)]", "    if False:\n        return [plan[:4] for plan in _plan(archive)]", False),
     ("import-extends-v1", "importer.py", 'if record["schema_version"] != rec.RECORD_SCHEMA:', "if False:", False),
     ("verify-no-v1-note", "verify.py", "    if old_schema:\n", "    if False:\n", False),
     ("clock-ignore-checks", "clock.py", "    if inside:\n", "    if False:\n", False),
@@ -137,6 +137,16 @@ MUTANTS = [
     ("fw-local-files-only-dropped", "asr_faster_whisper.py", "                                      local_files_only=True)", "                                      local_files_only=False)", False),
     ("fw-bare-model-name", "asr_faster_whisper.py", "model = whisper_model(str(model_path), device=device", "model = whisper_model(config.model, device=device", False),
     ("fw-no-hf-offline", "asr_faster_whisper.py", '    os.environ["HF_HUB_OFFLINE"] = "1"', "    pass", False),
+    # ADR 0004 safety mutants (s2h). Transcription list is append-only; Corrections are never replaced.
+    ("tr-again-replaces", "transcribe.py", 'current["transcriptions"].append(entry)', 'current["transcriptions"] = [entry]', False),
+    ("tr-replaces-correction", "transcribe.py", 'current["transcriptions"].append(entry)', 'current["transcriptions"].append(entry); current["corrections"] = []', False),
+    ("tr-failure-sets-done", "transcribe.py", 'current["processing"]["transcription"] = "failed"', 'current["processing"]["transcription"] = "done"', False),
+    ("tr-prints-text", "transcribe.py", "    entry = _entry(backend, segments, sha, elapsed)\n", '    entry = _entry(backend, segments, sha, elapsed)\n    notice(" ".join(s.text for s in segments))\n', False),
+    ("tr-hash-mismatch-ignored", "transcribe.py", 'if sha != audio["sha256"] or size != audio["size_bytes"]:', "if False:", False),
+    ("tr-no-reread", "transcribe.py", "        current = rec.load_record(path)  # read again", "        current = record  # read again", False),
+    ("tr-write-without-lock", "transcribe.py", "        lock = _lock_with_wait(archive, lock_wait, sleep, notice)\n    except ArchiveError as exc:\n        return Outcome(rec_id, \"error\", f\"{exc}; result dropped, Record left as it was\")", "        lock = type(\"L\", (), {\"__exit__\": lambda *a: None})()\n    except ArchiveError as exc:\n        return Outcome(rec_id, \"error\", f\"{exc}; result dropped, Record left as it was\")", False),
+    ("co-unchanged-adds", "correct.py", "    if text == _clean(shown_text):", "    if False:", False),
+    ("co-write-without-lock", "correct.py", "    with writer_lock(archive):\n        path, record = _load(archive, rec_id)\n        known", "    if True:\n        path, record = _load(archive, rec_id)\n        known", False),
 ]
 
 
