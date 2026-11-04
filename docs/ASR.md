@@ -1,0 +1,97 @@
+# ASR: local Finnish transcription
+
+Owner tasks for `transcribe`, `correct`, `show` and `benchmark` (ADR 0004). All work runs on the PC. No command calls the network, and the code never downloads a model.
+Every result is a machine caption, not a quote. A coding agent never runs these commands on the real archive.
+
+## Install
+
+```bash
+pip install -e '.[asr]'
+```
+
+The extra pins `faster-whisper`, `av` and the NVIDIA cuBLAS and cuDNN wheels. The core install stays dependency-free.
+The code preloads the CUDA wheels itself. WSL2 gives only `libcuda`.
+
+## Download a model (owner runs these)
+
+Models live in `<State root>/models/<name>/`. The State root is `~/.local/state/voice-archive`. The folder is about 1.5 to 3 GB per model. It is not in the backup.
+The download is the only step that uses the network.
+
+```bash
+pip install huggingface_hub    # if `hf` is missing
+hf download mobiuslabsgmbh/faster-whisper-large-v3-turbo --local-dir ~/.local/state/voice-archive/models/large-v3-turbo
+hf download Systran/faster-whisper-large-v3 --local-dir ~/.local/state/voice-archive/models/large-v3
+```
+
+`large-v3-turbo` is the default. `large-v3` is needed only for `benchmark`. If a model is missing, the command stops with "no model at … (model.bin missing)" and the `hf download` line.
+
+## Settings: `asr.toml`
+
+Optional file `<State root>/asr.toml`. Missing keys use the defaults below. An unknown key or a wrong type is an error.
+
+```toml
+model = "large-v3-turbo"   # folder name under model_dir, not a path
+# model_dir = "/abs/path"  # default: <State root>/models
+device = "auto"            # auto | cuda | cpu
+compute_type = "auto"      # auto: float16 on CUDA, int8 on CPU
+language = "fi"
+beam_size = 5
+vad_filter = true
+```
+
+`--model` and `--device` on the command override the file.
+With `device = "auto"` the code tries CUDA first. If CUDA fails, it prints one warning line and uses the CPU with int8. The CPU runs about 2 times real time, so one hour of audio takes about 2 hours.
+
+## Transcribe
+
+```bash
+voice-archive transcribe --archive "$VOICE_ARCHIVE_ROOT" --pending            # new Records only
+voice-archive transcribe --archive "$VOICE_ARCHIVE_ROOT" --pending --retry-failed --limit 10
+voice-archive transcribe --archive "$VOICE_ARCHIVE_ROOT" --again <id>... --model large-v3
+```
+
+- `--pending` never touches a `done` Record.
+- `--again` adds a new Transcription. It never removes an older one or a Correction.
+- The command checks the SHA-256 of the Original first. A mismatch skips the Record with an error.
+- It holds the archive lock only while it writes one Record. `import` and `backup` can run between Records.
+- It prints counts and timings, never transcript text.
+- If a run stops, the Record stays `pending`. Run the command again.
+- Afterwards it tells you to run `backup`. Without a good backup it prints **NOT REMOTELY PROTECTED**.
+
+## Read and correct
+
+```bash
+voice-archive show --archive "$VOICE_ARCHIVE_ROOT" <id>          # current text and a list of versions
+voice-archive show --archive "$VOICE_ARCHIVE_ROOT" <id> --all    # every version
+voice-archive correct --archive "$VOICE_ARCHIVE_ROOT" <id> [--note "text"]
+```
+
+`correct` opens `$EDITOR` on a temporary mode-600 file with the current text. Save your full text. An empty or unchanged file adds nothing.
+Raw ASR text stays. The current text is the newest Correction, else the newest Transcription.
+
+## Benchmark (the M2 gate)
+
+The benchmark compares models and VAD on clips you choose. It shows which setting gives the best Finnish text. Use 3 to 5 real clips with different speakers and noise.
+
+```bash
+voice-archive benchmark --archive "$VOICE_ARCHIVE_ROOT" <id> <id> <id>
+voice-archive benchmark --archive "$VOICE_ARCHIVE_ROOT" <id> --models large-v3-turbo --vad on --device cpu
+```
+
+Defaults: `--models large-v3,large-v3-turbo` and `--vad on,off`. Each model loads once. Every clip runs with each VAD setting.
+
+- Report: `<State root>/benchmarks/benchmark-YYYYMMDD-HHMMSS.md`, mode 600 in a mode-700 folder.
+- The report holds transcript text. Read it on the PC. Do not paste it into a coding assistant, an issue or a log.
+- Stdout shows counts and timings only.
+- The benchmark changes no Record. It takes no lock and writes no `changes.jsonl` entry.
+- Ctrl-C writes a partial report marked INTERRUPTED.
+- Compare the text with the audio by ear. Note word errors, names and numbers. Then choose the default model and VAD in `asr.toml`.
+- If both models make many Finnish errors, a Finnish fine-tune is the next step (ADR 0004). Ask first.
+
+MP3 input through `faster-whisper` is first tested at this gate. The automated tests use WAV only.
+
+## Troubleshooting
+
+- "no model at … (model.bin missing)": download the model (see above). The code never downloads.
+- CUDA warning: the run uses the CPU. Check `nvidia-smi` in WSL2 and the Windows NVIDIA driver.
+- Records stay `pending` after an error: run `transcribe --pending` again, or add `--retry-failed` for `failed` ones.
