@@ -3,15 +3,11 @@
 Milestone: M2 Local Finnish transcription (owner-approved 2026-11-04). M1 closed (ADR 0003).
 Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on owner approval.
 
-## Owner to-do
-- Migrate the real archive to schema 3 (32 schema 2 Records; import, timeline and clock-check refuse until done):
-  `backup`, `migrate --dry-run` (expect 32 x "schema 2  time unchanged"), `migrate`, `verify`, `backup`.
-
 ## Slices
 - M1 closed 2026-11-04 (s1a-s1j, F1-F7 fixed, F8 accepted). History: docs/LOG.md, docs/M1_END_REVIEW.md.
 - M2 started 2026-11-04. s2a done (ADR 0004, docs/02, GLOSSARY).
 - s2b done: `[asr]` extra (faster-whisper 1.2.1, av 18.1.0, cuBLAS/cuDNN wheels with ctypes preload). Spike on espeak clip: CUDA fp16 and CPU int8 both exact; CPU about 2x real time. Model large-v3-turbo in State root.
-- s2c done: Record schema 3 + `migrate` (1->2->3; 2->3 drops processing.preservation, logs `removed`). clock-check refuses old-schema Records.
+- s2c done: Record schema 3 + `migrate` (1->2->3; 2->3 drops processing.preservation, logs `removed`). clock-check refuses old-schema Records. Owner migrated the real archive 2026-11-04.
 - Next: s2d (Opus 5.5, medium): ASR interface, dummy backend, `transcribe --pending/--again`, lock per write, failure state, hash check.
 
 ## Decisions (owner-confirmed, copy literally)
