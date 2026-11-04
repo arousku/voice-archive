@@ -12,7 +12,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - s1i-F4 done (RECOVERY.md: `--path "$A"`, older Snapshot id, stale init note; tested on synthetic repo).
 - s1i-F3 done (check_password_file refuses archive root, sync folder, git repo; 2 mutants).
 - s1j done: F5 (newest source time + "Records changed since" note from changes.jsonl/devices mtime), F6 (naive time = not protected), F7 (time and Clock checks taken inside the lock).
-- **Next: F8 accepted without code (2026-11-04). M1 close: full mutation rerun, owner reruns backup + restore-test.** Do not start M2.
+- **Next: F8 accepted without code (2026-11-04). M1 close: mutation rerun done; owner reruns backup + restore-test on the real remote (s1h-s1j code).** Do not start M2.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
@@ -29,7 +29,7 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 ## Open gaps
 - restic 0.16.4, rclone v1.60.1. Snapshot paths are absolute; restore with `<id>:<root path>`. Excludes must be absolute. Exit 3 = incomplete. Details: docs/LOG.md.
 - Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
-- 140 tests pass. M1 mutation run: 107 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped). s1h: 110 mutants, 4 new ones run and killed; full rerun at M1 close.
+- 140 tests pass. M1 close mutation run (after s1j): 115 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
 - restore-test logs nothing; no record of the last good restore-test. `restic check` does not read all data; the full restore does.
 - `backup` shows no live progress. Ctrl-C can leave a stale restic lock (RECOVERY.md covers `restic unlock`).
 - Kit: owner stored RECOVERY.md in Bitwarden 2026-11-03 (older version); owner updates it to the 3144be2 version at the PC. restic password stored in Bitwarden (owner, 2026-11-03). pCloud and GitHub logins with 2FA codes: owner checks.
