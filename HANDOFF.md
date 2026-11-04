@@ -38,4 +38,3 @@ Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on
 - Windows lock (msvcrt) and Windows paths untested.
 - ADR 0004 gap, agent's choice in s2d: `--again` failing on a `done` Record writes nothing (state stays done, no transcription_error). Owner to confirm.
 - s2e choices (agent): `correct` does not wait for the lock (fails if held); empty text adds nothing, so a Record cannot be corrected to "no text". Owner to confirm.
-- Lock wait during transcribe: up to 30 min per Record, then the result is dropped and the Record stays pending.
