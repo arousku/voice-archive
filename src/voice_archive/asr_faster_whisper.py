@@ -1,0 +1,189 @@
+"""faster-whisper backend and `asr.toml` (ADR 0004, M2 slice s2f).
+
+The `[asr]` extra is imported only when a backend loads, so the core install
+stays dependency-free. Code never downloads a model: it passes a local folder
+and `local_files_only=True`, and sets HF_HUB_OFFLINE=1 before the import.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import glob
+import importlib.util
+import math
+import os
+import tomllib
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Callable
+
+from . import asr, backup_log, store
+from .archive import ArchiveError
+
+CONFIG_NAME = "asr.toml"
+DEVICES = ("auto", "cuda", "cpu")
+DEFAULT_COMPUTE = {"cuda": "float16", "cpu": "int8"}
+DOWNLOAD_HINT = "hf download mobiuslabsgmbh/faster-whisper-large-v3-turbo --local-dir {path}"
+
+
+@dataclass(frozen=True)
+class AsrConfig:
+    model: str = "large-v3-turbo"
+    model_dir: Path | None = None  # None: <State root>/models
+    device: str = "auto"
+    compute_type: str = "auto"  # auto: float16 on CUDA, int8 on CPU
+    language: str = "fi"
+    beam_size: int = 5
+    vad_filter: bool = True
+
+    def model_path(self) -> Path:
+        base = self.model_dir if self.model_dir is not None else backup_log.state_root() / "models"
+        return base / self.model
+
+
+_TYPES = {"model": str, "model_dir": str, "device": str, "compute_type": str, "language": str,
+          "beam_size": int, "vad_filter": bool}
+
+
+def _checked(values: dict, source: str) -> dict:
+    """Unknown keys and wrong types are errors: a typo must not fall back to a default silently."""
+    out = {}
+    for key, value in values.items():
+        if value is None:
+            continue
+        if key not in _TYPES:
+            raise ArchiveError(f"{source}: unknown key {key!r} (known: {', '.join(_TYPES)})")
+        kind = _TYPES[key]
+        if not isinstance(value, kind) or (kind is int and isinstance(value, bool)):
+            raise ArchiveError(f"{source}: {key} must be {kind.__name__}")
+        out[key] = value
+    if "model" in out and (not out["model"] or "/" in out["model"] or out["model"] in (".", "..")):
+        raise ArchiveError(f"{source}: model must be a folder name under model_dir, not a path")
+    if "model_dir" in out:
+        path = Path(out["model_dir"]).expanduser()
+        if not path.is_absolute():
+            raise ArchiveError(f"{source}: model_dir must be an absolute path")
+        out["model_dir"] = path
+    if "device" in out and out["device"] not in DEVICES:
+        raise ArchiveError(f"{source}: device must be one of {', '.join(DEVICES)}")
+    if "beam_size" in out and out["beam_size"] < 1:
+        raise ArchiveError(f"{source}: beam_size must be 1 or more")
+    for key in ("compute_type", "language"):
+        if key in out and not out[key]:
+            raise ArchiveError(f"{source}: {key} must not be empty")
+    return out
+
+
+def load_config(overrides: dict | None = None, path: Path | None = None) -> AsrConfig:
+    """Defaults, then `<State root>/asr.toml` (if it exists), then command flags."""
+    path = path if path is not None else backup_log.state_root() / CONFIG_NAME
+    config = AsrConfig()
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        raw = None
+    except OSError as exc:
+        raise ArchiveError(f"cannot read {path}: {exc}") from None
+    if raw is not None:
+        try:
+            data = tomllib.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+            raise ArchiveError(f"{path}: not valid TOML: {exc}") from None
+        config = replace(config, **_checked(data, str(path)))
+    return replace(config, **_checked(overrides or {}, "command line"))
+
+
+def preload_cuda_wheels() -> None:
+    """pip puts cuBLAS and cuDNN in site-packages, not on the loader path (WSL gives only libcuda)."""
+    for pkg, patterns in (("nvidia.cublas", ["libcublasLt.so.12", "libcublas.so.12"]),
+                          ("nvidia.cudnn", ["libcudnn*.so.9"])):
+        try:
+            spec = importlib.util.find_spec(pkg)
+        except ModuleNotFoundError:
+            spec = None
+        if spec is None or not spec.submodule_search_locations:
+            continue
+        lib = os.path.join(list(spec.submodule_search_locations)[0], "lib")
+        for pattern in patterns:
+            for path in sorted(glob.glob(os.path.join(lib, pattern))):
+                try:
+                    ctypes.CDLL(path, mode=ctypes.RTLD_GLOBAL)
+                except OSError:
+                    pass  # the CUDA warm-up then fails and auto falls back to CPU
+
+
+def _number(value) -> float | None:
+    """Unknown stays None. NaN or inf would make the Sidecar invalid JSON."""
+    if value is None:
+        return None
+    value = float(value)
+    return value if math.isfinite(value) else None
+
+
+def _import_whisper_model():
+    os.environ["HF_HUB_OFFLINE"] = "1"  # second guard; the local folder path is the first
+    try:
+        import faster_whisper
+    except ImportError as exc:
+        raise ArchiveError(f"faster-whisper is not installed ({exc}); run: pip install -e '.[asr]'") from None
+    return faster_whisper.WhisperModel, faster_whisper.__version__
+
+
+class FasterWhisperBackend:
+    """Loads one model once; `transcribe` runs it on one file. It never touches Records."""
+
+    engine = "faster-whisper"
+
+    def __init__(self, config: AsrConfig, notice: Callable[[str], None] = print,
+                 whisper_model=None, engine_version: str | None = None):
+        model_path = config.model_path()
+        weights = model_path / "model.bin"
+        if not weights.is_file():
+            raise ArchiveError(f"no model at {model_path} (model.bin missing). The code never downloads a "
+                               f"model. Download it by hand: {DOWNLOAD_HINT.format(path=model_path)}")
+        if whisper_model is None:
+            whisper_model, engine_version = _import_whisper_model()
+        self.engine_version = engine_version or "unknown"
+        self.model = config.model
+        self.settings = {"language": config.language, "beam_size": config.beam_size,
+                         "vad_filter": config.vad_filter}
+        self._config = config
+        try:
+            self.model_sha256, _ = store.hash_file(weights)
+        except OSError as exc:
+            raise ArchiveError(f"cannot read {weights}: {exc}") from None
+
+        devices = ("cuda", "cpu") if config.device == "auto" else (config.device,)
+        if "cuda" in devices:
+            preload_cuda_wheels()
+        for device in devices:
+            compute_type = DEFAULT_COMPUTE[device] if config.compute_type == "auto" else config.compute_type
+            try:
+                model = whisper_model(str(model_path), device=device, compute_type=compute_type,
+                                      local_files_only=True)
+                if device == "cuda":
+                    self._warm_up(model)  # on WSL a missing cuBLAS/cuDNN shows only at the first inference
+            except Exception as exc:  # ctranslate2 raises RuntimeError/ValueError; any failure counts
+                reason = f"{type(exc).__name__}: {exc}"[:300]
+                if device == devices[-1]:
+                    raise ArchiveError(f"cannot load the model on {device}/{compute_type}: {reason}") from None
+                cpu_type = DEFAULT_COMPUTE["cpu"] if config.compute_type == "auto" else config.compute_type
+                notice(f"warning: CUDA not usable ({reason}); using CPU {cpu_type}, which is much slower")
+                continue
+            self._model, self.device, self.compute_type = model, device, compute_type
+            return
+
+    def _warm_up(self, model) -> None:
+        import numpy  # comes with faster-whisper
+
+        segments, _ = model.transcribe(numpy.zeros(16000, dtype=numpy.float32), language=self._config.language,
+                                       beam_size=1, vad_filter=False)
+        list(segments)
+
+    def transcribe(self, audio: Path) -> list[asr.Segment]:
+        """Builds the full list here: decode and CUDA errors appear while the generator runs."""
+        segments, _info = self._model.transcribe(str(audio), language=self._config.language,
+                                                 beam_size=self._config.beam_size,
+                                                 vad_filter=self._config.vad_filter)
+        return [asr.Segment(float(s.start), float(s.end), s.text, _number(s.avg_logprob),
+                            _number(s.no_speech_prob)) for s in segments]

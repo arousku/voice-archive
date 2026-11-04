@@ -211,8 +211,12 @@ def cmd_restore_test(args: argparse.Namespace) -> int:
 
 
 def _make_backend(args: argparse.Namespace) -> asr.Backend:
-    """The real backend arrives in s2f. Never fall back to the dummy: its entries would be permanent."""
-    raise arch.ArchiveError("no ASR backend installed yet (faster-whisper arrives in M2 slice s2f)")
+    """faster-whisper only. Never fall back to the dummy: its entries would be permanent."""
+    from . import asr_faster_whisper as fw
+
+    config = fw.load_config({"model": args.model, "device": args.device})
+    print(f"loading {config.model} (device {config.device})", flush=True)
+    return fw.FasterWhisperBackend(config, notice=lambda line: print(line, flush=True))
 
 
 def cmd_transcribe(args: argparse.Namespace) -> int:
@@ -226,13 +230,18 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
     if args.again and (args.retry_failed or args.limit is not None):
         raise arch.ArchiveError("--retry-failed and --limit work only with --pending")
     archive = arch.open_archive(_require_root(args))
-    backend = _make_backend(args)
+    migrate.require_current_schema(archive, "transcribe")  # before the slow model load
     if backup_log.last_good_backup(archive.root, backup.configured_repo()) is None:
         print(backup.NOT_PROTECTED)
     if args.pending:
         ids = transcribe.select_pending(archive, args.retry_failed, args.limit)
     else:
         ids = transcribe.select_all(archive) if args.all else args.ids
+    if not ids:
+        print("0 Record(s) to transcribe")
+        print(backup_log.status_line(archive, backup.configured_repo()))
+        return 0
+    backend = _make_backend(args)
     print(f"{len(ids)} Record(s) to transcribe with {backend.model} on {backend.device}/{backend.compute_type}",
           flush=True)
     try:
@@ -344,7 +353,8 @@ def build_parser() -> argparse.ArgumentParser:
     trn.add_argument("--all", action="store_true", help="with --again: every Record")
     trn.add_argument("--retry-failed", action="store_true", help="with --pending: also failed Records")
     trn.add_argument("--limit", type=int, help="with --pending: at most N Records")
-    trn.add_argument("--model", help="model name (default from asr.toml, s2f)")
+    trn.add_argument("--model", help="model folder name under model_dir (default from asr.toml)")
+    trn.add_argument("--device", choices=("auto", "cuda", "cpu"), help="default from asr.toml (auto)")
     trn.set_defaults(func=cmd_transcribe)
     cor = sub.add_parser("correct", help="add a Correction (your full text); raw ASR text is kept")
     _archive_arg(cor)

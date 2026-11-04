@@ -134,13 +134,17 @@ MUTANTS = [
     ("cli-rt-oserror-escapes", "cli.py", "restore_test.RestoreTestFailed, OSError) as exc:", "restore_test.RestoreTestFailed) as exc:", False),
     ("cli-rt-failure-ok", "cli.py", "        print(restore_test.FAILED)\n        return 1\n    except KeyboardInterrupt", "        print(restore_test.FAILED)\n        return 0\n    except KeyboardInterrupt", False),
     ("cli-rt-no-missing-warning", "cli.py", "    if report.missing:\n", "    if False:\n", False),
+    ("fw-local-files-only-dropped", "asr_faster_whisper.py", "                                      local_files_only=True)", "                                      local_files_only=False)", False),
+    ("fw-bare-model-name", "asr_faster_whisper.py", "model = whisper_model(str(model_path), device=device", "model = whisper_model(config.model, device=device", False),
+    ("fw-no-hf-offline", "asr_faster_whisper.py", '    os.environ["HF_HUB_OFFLINE"] = "1"', "    pass", False),
 ]
 
 
 def run_tests(tree: Path) -> bool:
     """Return True when the test suite passes in `tree`."""
     env = dict(os.environ, PYTHONPATH=str(tree / "src"), PYTHONDONTWRITEBYTECODE="1",
-               VOICE_ARCHIVE_SKIP_REAL_RESTIC="1")  # slow; the fake-runner tests catch the same mutants
+               VOICE_ARCHIVE_SKIP_REAL_RESTIC="1",  # slow; the fake-runner tests catch the same mutants
+               VOICE_ARCHIVE_SKIP_REAL_ASR="1")  # slow; the fake-WhisperModel tests catch the fw-* mutants
     proc = subprocess.run(
         [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."],
         cwd=tree, env=env, capture_output=True, text=True, timeout=300,
@@ -158,7 +162,7 @@ def main() -> int:
     survivors = []
     with tempfile.TemporaryDirectory(prefix="mutation-") as tmp:
         base = Path(tmp) / "base"
-        for name in ("src", "tests", "examples"):
+        for name in ("src", "tests", "examples", "docs"):  # docs: test_docs_size reads RECOVERY.md
             shutil.copytree(ROOT / name, base / name, ignore=shutil.ignore_patterns("__pycache__"))
         if not run_tests(base):
             print("baseline tests fail: fix them before a mutation run")

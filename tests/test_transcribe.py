@@ -293,11 +293,20 @@ class TranscribeCliTests(TranscribeBase):
         with mock.patch("voice_archive.cli._make_backend", return_value=backend):
             return self.run_cli("transcribe", "--archive", str(self.root), *args)
 
-    def test_no_real_backend_yet_and_no_dummy_fallback(self):
+    def test_no_model_stops_and_no_dummy_fallback(self):
         code, out, err = self.run_cli("transcribe", "--archive", str(self.root), "--pending")
         self.assertEqual(code, 2)
-        self.assertIn("no ASR backend", err)
+        self.assertIn("model.bin missing", err)
+        self.assertIn("hf download", err)
         self.assertEqual(self.load(HELLO)["transcriptions"], [])
+        self.assertEqual(self.load(HELLO)["processing"]["transcription"], "pending")
+
+    def test_nothing_pending_loads_no_model(self):
+        self.cli(asr.DummyBackend(default=SEGS), "--pending")
+        with mock.patch("voice_archive.cli._make_backend", side_effect=AssertionError("model loaded")):
+            code, out, _ = self.run_cli("transcribe", "--archive", str(self.root), "--pending")
+        self.assertEqual(code, 0)
+        self.assertIn("0 Record(s) to transcribe", out)
 
     def test_pending_prints_counts_not_text(self):
         code, out, err = self.cli(asr.DummyBackend(default=SEGS), "--pending")

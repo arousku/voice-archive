@@ -1,0 +1,263 @@
+"""faster-whisper backend and asr.toml with a fake WhisperModel. No model, no GPU, no network."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import types
+from unittest import mock
+
+from voice_archive import asr_faster_whisper as fw
+from voice_archive import importer, records, transcribe
+from voice_archive.archive import ArchiveError
+
+from .base import SHA_HELLO, ArchiveTestCase
+from .test_transcribe import HELLO, LATE, MARKER
+
+
+class Seg:
+    def __init__(self, start, end, text, avg_logprob, no_speech_prob):
+        self.start, self.end, self.text = start, end, text
+        self.avg_logprob, self.no_speech_prob = avg_logprob, no_speech_prob
+
+
+def fake_model(fail_load=(), fail_warm_up=(), segments=(), fail_after=None):
+    """A WhisperModel stand-in. `calls` records (path, kwargs); `runs` records (device, audio, kwargs)."""
+
+    class FakeWhisperModel:
+        calls: list = []
+        runs: list = []
+
+        def __init__(self, path, **kwargs):
+            FakeWhisperModel.calls.append((path, kwargs))
+            self.device = kwargs["device"]
+            if self.device in fail_load:
+                raise RuntimeError(f"CUDA failed with error {self.device}")
+
+        def transcribe(self, audio, **kwargs):
+            FakeWhisperModel.runs.append((self.device, audio, kwargs))
+            warm_up = not isinstance(audio, str)
+            if warm_up and self.device in fail_warm_up:
+                raise RuntimeError("Library libcublas.so.12 is not found or cannot be loaded")
+
+            def gen():
+                for i, seg in enumerate([] if warm_up else segments):
+                    if fail_after is not None and i == fail_after:
+                        raise RuntimeError("decode error in the middle")
+                    yield seg
+            return gen(), None
+
+    return FakeWhisperModel
+
+
+class BackendBase(ArchiveTestCase):
+    def setUp(self):
+        super().setUp()
+        self.models = self.tmp / "models"
+        (self.models / "large-v3-turbo").mkdir(parents=True)
+        (self.models / "large-v3-turbo" / "model.bin").write_bytes(b"hello")
+        self.lines: list[str] = []
+
+    def backend(self, fake, **config):
+        config.setdefault("model_dir", self.models)
+        return fw.FasterWhisperBackend(fw.AsrConfig(**config), notice=self.lines.append,
+                                       whisper_model=fake, engine_version="9.9.9")
+
+
+class BackendLoadTests(BackendBase):
+    def test_passes_local_folder_and_local_files_only(self):
+        model = fake_model()
+        self.backend(model, device="cpu")
+        (path, kwargs), = model.calls
+        self.assertIs(kwargs["local_files_only"], True)
+        self.assertEqual(path, str(self.models / "large-v3-turbo"))
+        self.assertTrue(os.path.isdir(path))  # a folder path, never a hub name
+
+    def test_model_sha256_of_model_bin(self):
+        self.assertEqual(self.backend(fake_model(), device="cpu").model_sha256, SHA_HELLO)
+
+    def test_missing_model_stops_before_load(self):
+        model = fake_model()
+        with self.assertRaises(ArchiveError) as ctx:
+            self.backend(model, model="large-v3")
+        self.assertIn("hf download", str(ctx.exception))
+        self.assertIn(str(self.models / "large-v3"), str(ctx.exception))
+        self.assertEqual(model.calls, [])
+
+    def test_default_model_dir_is_state_root(self):
+        (self.state / "models" / "large-v3-turbo").mkdir(parents=True)
+        (self.state / "models" / "large-v3-turbo" / "model.bin").write_bytes(b"hello")
+        model = fake_model()
+        fw.FasterWhisperBackend(fw.AsrConfig(device="cpu"), whisper_model=model)
+        self.assertEqual(model.calls[0][0], str(self.state / "models" / "large-v3-turbo"))
+
+    def test_auto_uses_cuda_float16_after_warm_up(self):
+        model = fake_model()
+        b = self.backend(model)
+        self.assertEqual((b.device, b.compute_type), ("cuda", "float16"))
+        self.assertEqual(len(model.calls), 1)
+        self.assertEqual([r[0] for r in model.runs], ["cuda"])  # one warm-up run
+        self.assertNotIsInstance(model.runs[0][1], str)
+        self.assertEqual(self.lines, [])
+
+    def test_auto_falls_back_when_cuda_load_fails(self):
+        model = fake_model(fail_load=("cuda",))
+        b = self.backend(model)
+        self.assertEqual((b.device, b.compute_type), ("cpu", "int8"))
+        self.assertEqual(len(self.lines), 1)
+        self.assertIn("warning: CUDA not usable", self.lines[0])
+        self.assertIn("CPU int8", self.lines[0])
+
+    def test_fallback_warning_names_explicit_compute_type(self):
+        b = self.backend(fake_model(fail_load=("cuda",)), compute_type="float32")
+        self.assertEqual((b.device, b.compute_type), ("cpu", "float32"))
+        self.assertIn("CPU float32", self.lines[0])
+
+    def test_auto_falls_back_when_cuda_warm_up_fails(self):
+        model = fake_model(fail_warm_up=("cuda",))
+        b = self.backend(model)
+        self.assertEqual((b.device, b.compute_type), ("cpu", "int8"))
+        self.assertEqual([c[1]["device"] for c in model.calls], ["cuda", "cpu"])
+        self.assertIn("libcublas", self.lines[0])
+
+    def test_explicit_cuda_never_falls_back(self):
+        model = fake_model(fail_warm_up=("cuda",))
+        with self.assertRaises(ArchiveError) as ctx:
+            self.backend(model, device="cuda")
+        self.assertIn("cuda/float16", str(ctx.exception))
+        self.assertEqual([c[1]["device"] for c in model.calls], ["cuda"])
+
+    def test_cpu_failure_is_an_error(self):
+        with self.assertRaises(ArchiveError):
+            self.backend(fake_model(fail_load=("cuda", "cpu")))
+
+    def test_cpu_only_has_no_warm_up_and_keeps_compute_type(self):
+        model = fake_model()
+        b = self.backend(model, device="cpu", compute_type="float32")
+        self.assertEqual((b.device, b.compute_type), ("cpu", "float32"))
+        self.assertEqual(model.runs, [])
+
+    def test_describes_engine_and_settings(self):
+        b = self.backend(fake_model(), device="cpu", beam_size=3, vad_filter=False)
+        self.assertEqual((b.engine, b.engine_version, b.model), ("faster-whisper", "9.9.9", "large-v3-turbo"))
+        self.assertEqual(b.settings, {"language": "fi", "beam_size": 3, "vad_filter": False})
+
+
+class BackendTranscribeTests(BackendBase):
+    def setUp(self):
+        super().setUp()
+        self.make("a.mp3", b"hello")
+        importer.import_folder(self.archive, self.src, now=LATE)
+
+    def test_maps_segments_and_unknown_values(self):
+        segs = [Seg(0.0, 1.0, f" Hei {MARKER}", -0.3, 0.02), Seg(1.0, 2.0, " x", None, float("nan"))]
+        model = fake_model(segments=segs)
+        b = self.backend(model, device="cpu", beam_size=2)
+        out = b.transcribe(self.tmp / "a.mp3")
+        self.assertEqual([(s.start, s.end, s.text, s.avg_logprob, s.no_speech_prob) for s in out],
+                         [(0.0, 1.0, f" Hei {MARKER}", -0.3, 0.02), (1.0, 2.0, " x", None, None)])
+        _, audio, kwargs = model.runs[-1]
+        self.assertEqual(audio, str(self.tmp / "a.mp3"))
+        self.assertEqual(kwargs, {"language": "fi", "beam_size": 2, "vad_filter": True})
+
+    def test_error_during_iteration_sets_failed(self):
+        model = fake_model(segments=[Seg(0.0, 1.0, "a", -0.1, 0.1)] * 3, fail_after=1)
+        out = transcribe.transcribe_records(self.archive, self.backend(model, device="cpu"), [HELLO], again=False,
+                                            notice=self.lines.append, lock_wait=0)
+        self.assertEqual(out[0].status, "failed")
+        record = json.loads(records.find_record_path(self.archive, HELLO).read_text(encoding="utf-8"))
+        self.assertEqual(record["processing"]["transcription"], "failed")
+        self.assertEqual(record["transcriptions"], [])
+
+    def test_entry_has_real_device_and_no_local_path(self):
+        model = fake_model(fail_load=("cuda",), segments=[Seg(0.0, 1.0, "a", -0.1, 0.1)])
+        out = transcribe.transcribe_records(self.archive, self.backend(model), [HELLO], again=False,
+                                            notice=self.lines.append, lock_wait=0)
+        self.assertEqual(out[0].status, "done")
+        text = records.find_record_path(self.archive, HELLO).read_text(encoding="utf-8")
+        entry = json.loads(text)["transcriptions"][0]
+        self.assertEqual((entry["device"], entry["compute_type"]), ("cpu", "int8"))
+        self.assertEqual(entry["model_sha256"], SHA_HELLO)
+        self.assertNotIn(str(self.tmp), text)
+        self.assertNotIn(str(self.models), text)
+
+
+class ImportTests(ArchiveTestCase):
+    def test_import_sets_hf_offline(self):
+        seen = {}
+        module = types.ModuleType("faster_whisper")
+        module.__version__ = "1.2.1"
+
+        class WhisperModel:
+            pass
+        module.WhisperModel = WhisperModel
+        os.environ.pop("HF_HUB_OFFLINE", None)
+        with mock.patch.dict(sys.modules, {"faster_whisper": module}):
+            got = fw._import_whisper_model()
+            seen["env"] = os.environ.get("HF_HUB_OFFLINE")
+        self.assertEqual(got, (WhisperModel, "1.2.1"))
+        self.assertEqual(seen["env"], "1")
+
+    def test_missing_extra_is_a_clear_error(self):
+        with mock.patch.dict(sys.modules, {"faster_whisper": None}):
+            with self.assertRaises(ArchiveError) as ctx:
+                fw._import_whisper_model()
+        self.assertIn(".[asr]", str(ctx.exception))
+
+
+class ConfigTests(ArchiveTestCase):
+    def write(self, text: str):
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "asr.toml").write_text(text, encoding="utf-8")
+
+    def test_defaults_without_file(self):
+        c = fw.load_config()
+        self.assertEqual((c.model, c.device, c.compute_type, c.language, c.beam_size, c.vad_filter),
+                         ("large-v3-turbo", "auto", "auto", "fi", 5, True))
+        self.assertEqual(c.model_path(), self.state / "models" / "large-v3-turbo")
+
+    def test_file_values(self):
+        self.write(f'model = "large-v3"\nmodel_dir = "{self.tmp}/m"\ndevice = "cpu"\n'
+                   'compute_type = "int8"\nbeam_size = 1\nvad_filter = false\n')
+        c = fw.load_config()
+        self.assertEqual((c.model, c.device, c.compute_type, c.beam_size, c.vad_filter),
+                         ("large-v3", "cpu", "int8", 1, False))
+        self.assertEqual(c.model_path(), self.tmp / "m" / "large-v3")
+
+    def test_flags_override_file_and_none_keeps_file(self):
+        self.write('model = "large-v3"\ndevice = "cpu"\n')
+        c = fw.load_config({"model": "large-v3-turbo", "device": None})
+        self.assertEqual((c.model, c.device), ("large-v3-turbo", "cpu"))
+
+    def test_bad_values_are_errors(self):
+        for text in ('modle = "x"\n', 'beam_size = "5"\n', "beam_size = true\n", "vad_filter = 1\n",
+                     'device = "gpu"\n', 'model = "../x"\n', 'model_dir = "models"\n', "beam_size = 0\n",
+                     'compute_type = ""\n', "model = \n"):
+            with self.subTest(text=text):
+                self.write(text)
+                with self.assertRaises(ArchiveError):
+                    fw.load_config()
+
+    def test_bad_flag_is_an_error(self):
+        with self.assertRaises(ArchiveError):
+            fw.load_config({"model": "a/b"})
+
+
+class CliTests(BackendBase):
+    def setUp(self):
+        super().setUp()
+        self.make("a.mp3", b"hello")
+        importer.import_folder(self.archive, self.src, now=LATE)
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "asr.toml").write_text(f'model_dir = "{self.models}"\n', encoding="utf-8")
+
+    def test_cli_uses_config_and_device_flag(self):
+        model = fake_model(segments=[Seg(0.0, 1.0, f"Hei {MARKER}", -0.1, 0.1)])
+        with mock.patch.object(fw, "_import_whisper_model", return_value=(model, "1.2.1")):
+            code, out, err = self.run_cli("transcribe", "--archive", str(self.root), "--pending", "--device", "cpu")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(model.calls[0][1]["device"], "cpu")
+        self.assertIn("1 done", out)
+        self.assertIn("large-v3-turbo on cpu/int8", out)
+        self.assertNotIn(MARKER, out + err)
