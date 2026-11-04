@@ -291,3 +291,84 @@ Contract terms (DPA, enterprise order forms) were not read unless a URL says so.
 - Which plan gives a written zero-retention term (not only docs)? Needs vendor contact or DPA review.
 - Do the DPAs name subprocessors and allow audit? Not read for any vendor.
 - Azure speech containers: do they support fi and cs, and do they need a billing call to Azure?
+
+---
+
+# Part 3: Which hosted services are usable
+
+Date: 2026-11-04. Documentation only. No audio sent, no account made, no API called, no key used.
+Goal: a private person, self-serve account, zero storage, zero training on family voice.
+"Vendor statement, not verified" marks a promise from a vendor page. I do not call any service private or safe.
+Many pages were read through a summarising fetch tool. Re-read the quoted clause on the live page before any decision.
+
+## 1. Quality evidence for fi and cs
+
+| Vendor | Number found | Test set, date, URL |
+|---|---|---|
+| Google (Chirp 2/3) | no fi/cs number found | Open ASR Leaderboard paper has Google only in English tables (arXiv 2510.06961v4, counts "as of 27 March 2026", https://arxiv.org/html/2510.06961v4) |
+| Azure AI Speech | no fi/cs number found | none read |
+| Amazon Transcribe | no fi/cs number found | none read |
+| ElevenLabs Scribe v2 | band only: fi and cs in "Excellent (up to 5% WER)" | vendor page, no test set or date: https://elevenlabs.io/docs/overview/capabilities/speech-to-text . Launch post (2025-02-26) shows FLEURS and Common Voice only as bar charts, no fi/cs text: https://elevenlabs.io/blog/meet-scribe |
+| Deepgram Nova-3 | no fi/cs number found | none read |
+| AssemblyAI | fi 10.10% WER (Universal-2); cs no number | FLEURS, vendor doc, Jan 2026: https://www.assemblyai.com/docs/pre-recorded-audio/benchmarks.md (first-party, not independent) |
+| Speechmatics | no fi/cs number found | Ursa 2 post (2024-10-11) shows FLEURS per language only as chart images, text names only es 3.3 and pl 4.4: https://www.speechmatics.com/company/articles-and-news/ursa-2-elevating-speech-recognition-across-52-languages |
+| OpenAI | no fi/cs number found for hosted models | launch post returned HTTP 403; model page gives no per-language data and marks `gpt-4o-transcribe` deprecated: https://developers.openai.com/api/docs/models/gpt-4o-transcribe |
+
+- The independent Open ASR Leaderboard paper covers only de, fr, it, es, pt in its multilingual track. It has no fi or cs (same arXiv link).
+- A search for Artificial Analysis found its AA-WER v2 (AgentTalk, VoxPopuli, Earnings22). It is a blended score. No fi/cs split was found. Page: https://artificialanalysis.ai/speech-to-text/non-streaming (not opened by me; seen in search only).
+- A search snippet from an ElevenLabs marketing page claims FLEURS fi 3.1 and Common Voice fi 5.5. Another page on the same site gives a different Scribe v1 figure (2.4). Vendor claims that disagree. I did not use them.
+- Local baseline from Part 1 for comparison: Whisper large-v3 FLEURS fi 7.70, cs 11.33 (NVIDIA, arXiv 2509.14128). No hosted number above is on the same footing.
+- Conclusion: there is no like-for-like fi/cs evidence for any hosted vendor. Only the owner's own clip can fill this gap.
+
+## 2. Access for an individual (zero retention, no training)
+
+- Google: default no logging. Quote (Part 2 source): "By default, Cloud Speech-to-Text does not log customer audio data or transcripts." Needs a Google Cloud account with billing. No sales step found. Vendor statement, not verified. https://docs.cloud.google.com/speech-to-text/docs/data-logging
+- Azure: real-time and fast transcription "no data is stored at rest" (Part 2 source). Needs an Azure subscription. Training default not stated on that page. Vendor statement, not verified.
+- Amazon: opt-out is an AWS Organizations AI services policy, not a per-request flag. Whether a single personal account can use it, and whether Transcribe is covered: not verified. https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_ai-opt-out.html
+- ElevenLabs: needs Enterprise. Quote from the ZRM article: "Enterprise customers can use Zero Retention Mode"; also "select enterprise customers"; API use is `enable_logging=false`; access may be restricted at ElevenLabs' judgment. https://elevenlabs.io/docs/eleven-api/resources/zero-retention-mode . The older `/overview/administration/zero-retention-mode` URL still returns 403; Wayback is blocked in this tool. Default retention and training for self-serve accounts: not verified.
+- Deepgram: `mip_opt_out=true` per request. Quote: "Set `mip_opt_out=true` and the request is excluded from model improvement." The page states no plan limit. Request metadata and usage logs remain (Part 2). https://developers.deepgram.com/trust-security/your-data
+- AssemblyAI: ZDR is not described for async pre-recorded files. Without a contract, audio is deleted within 24-48 h and transcripts after 30 days (Part 2 source). Training opt-out exists. Not a zero-retention route for file upload.
+- Speechmatics: self-serve pay-as-you-go needs a card, no minimum spend. Quote: "No data logging for model training by default" for both plans. Batch files stay 7 days (Part 2). Free trial: $100 credits, no card. https://www.speechmatics.com/pricing
+- OpenAI: not self-serve. Quote: "Currently, these controls are subject to prior approval by OpenAI and acceptance of additional requirements." Contact sales. Data residency also needs sales approval. https://developers.openai.com/api/docs/guides/your-data
+
+## 3. Terms (DPA, subprocessors, region)
+
+- Google DPA https://cloud.google.com/terms/data-processing-addendum:
+  - 10.1: "Subject to Google's data location commitments under the Service Specific Terms ... Customer Data may be processed in any country where Google or its Subprocessors maintain facilities." The location commitments sit in the Service Specific Terms, which I did not read. EU-only processing: not verified.
+  - 11.2: names, locations and activities of subprocessors are in Appendix 4. 11.4: 30 days notice of a new subprocessor; object within 90 days by terminating.
+- ElevenLabs DPA https://elevenlabs.io/dpa: Section 1 says it covers self-serve ("Customer" means "you"). 6.1 general authorisation for subprocessors, list at compliance.elevenlabs.io (not read). 6.3: 30 days notice. 13.1: hosting location "may" be requested, at ElevenLabs' discretion. 13.1.1 to 13.1.3: processing can still occur elsewhere (subprocessors, support, moderation). Audio leaving the EU: possible per 13.1.
+- AWS: the SCCs are in the Service Terms and "will apply automatically" for transfers (https://aws.amazon.com/compliance/gdpr-center/). Customer chooses the Region. The sub-processor list is on a separate AWS page, not read. The AI opt-out page says content may be stored in another Region (Part 2). Audio leaves the EU: not verified.
+- Microsoft: DPA index page read, clause text not reached (truncated). Subprocessor, EU Data Boundary and Speech clauses: not verified. https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA
+- Deepgram: no DPA text. The compliance page says request compliance documents through an Account Executive and gives an AU DPA by contact form. EU endpoint `api.eu.deepgram.com` exists. Subprocessors: https://deepgram.com/subprocessors returned 404. https://developers.deepgram.com/docs/data-privacy-compliance
+- AssemblyAI: subprocessor page redirects to a Vanta trust portal that loaded no data for me. DPA: not read. Not verified.
+- Speechmatics: pricing page lists "Data processing location choice (EU, US, AUS)" for both plans. DPA: pricing page does not mention it; Trust Center not reachable (trust.speechmatics.com did not resolve). Not verified.
+- OpenAI: the data-controls page does not mention a DPA. EU residency (EEA + Switzerland) needs sales approval, ZDR or Modified Abuse Monitoring, and a Modified Retention amendment.
+
+## 4. Verdict table
+
+Prices from Part 2 plus pages read now. Google price is from a search snippet of Google's page ($0.016/min = $0.96/h standard V2; Dynamic Batch $0.003/min); the live page text did not load. Azure: page shows "$-" placeholders, price not verified.
+
+| Vendor | fi/cs quality evidence | Zero-retention for individual | EU processing | Price per hour | Usable now? |
+|---|---|---|---|---|---|
+| Google STT / Chirp | none | yes by default (vendor statement, not verified) | not verified (DPA 10.1 allows any country) | about $0.96 (snippet) | Possible. No quality number. Opt-in logging must stay off. EU-only not shown. |
+| Azure AI Speech | none | yes by default for real-time (vendor statement, not verified) | not verified | not verified | Possible. Price, training and region unread. |
+| Amazon Transcribe | none | not verified (org policy) | EU Regions exist; storage may be elsewhere | about $0.36 (batch $0.006/min) | No. No clear per-request route; policy tied to Organizations. |
+| ElevenLabs Scribe | band only (<=5%, vendor) | needs contract (Enterprise) | no: residency Enterprise only, processing may be elsewhere | $0.22 | No for zero-retention. Default self-serve terms unread. |
+| Deepgram Nova-3 | none | yes by setting (`mip_opt_out=true`) | yes endpoint exists; DPA not read | about $0.26 | Possible. Logs of metadata remain. DPA unread. |
+| AssemblyAI | fi 10.10 (vendor, FLEURS); cs none | no for async upload (24-48 h audio, 30 d text) | EU servers exist; subprocessors not read | $0.15 | No. Files kept by design. |
+| Speechmatics | none | not for batch (7 days); realtime not stored (vendor) | yes by choice (vendor statement) | $0.45 std, $0.24 Melia 1 | Possible with 7-day batch retention. DPA unread. |
+| OpenAI | none for hosted models | needs contract (sales approval) | needs contract | about $0.36 (`gpt-4o-transcribe` deprecated) | No. fi/cs not named; ZDR needs sales. |
+
+## 5. Shortlist for a one-off test (owner records his own clip)
+
+This is not a recommendation to upload family audio. Use a clip the owner reads himself, with no family voices and no private content, and only after the owner approves the AGENTS.md exception.
+1. Google STT Chirp 3, region `eu`: only vendor with a documented default of no logging and a self-serve path. Tests whether quality justifies the open DPA 10.1 question.
+2. Deepgram Nova-3 with `api.eu.deepgram.com` and `mip_opt_out=true`: only per-request opt-out with no stated plan limit. Cheap. Metadata still logged.
+3. Speechmatics (EU location, no training opt-in): states "no data logging for model training by default" and has a $100 trial. Batch files stay 7 days, so use only the test clip.
+Azure is the next candidate once its price and training terms are read. Compare any result against local Canary-1B-v2 and Whisper on the same clip with one fixed normalisation.
+
+## Open questions (Part 3)
+
+- Read the Google Service Specific Terms location clause, the Azure DPA, the AWS sub-processor page and the ElevenLabs subprocessor list.
+- Does a personal ElevenLabs, AssemblyAI or Speechmatics account get a signed DPA? Needs vendor contact.
+- Get fi/cs numbers from a named independent set. None was found for any hosted vendor.
