@@ -21,3 +21,4 @@
 - 2026-11-04: M1 slice s1j: review F5-F7. Status uses the newest `imported_at` of all sources and adds "Records changed since (migrate or clock-check): run backup" when changes.jsonl or a devices file is newer than the last good backup (mtime). A Record time without UTC offset counts as not protected (was TypeError). `import_folder` takes time and Clock checks inside the lock. 3 tests (fail without fix), 140 tests, 3 mutants added and killed. F8 waits for the owner.
 - 2026-11-04: Owner delegated F8; accepted without code (name-based sync check stays; low relevance).
 - 2026-11-04: M1 close mutation run after s1j: 115 mutants, 0 unexpected survivors (only store-skip-fsync). 140 tests. Open: owner reruns `backup` and `restore-test` on the real remote.
+- 2026-11-04: RECOVERY.md (10528 chars) exceeds the Bitwarden note limit of 10 000. Added docs/RECOVERY_KIT.md (3243 chars): new-PC restore, one-file restore, problems. RECOVERY.md kit item 5 now points to it.
