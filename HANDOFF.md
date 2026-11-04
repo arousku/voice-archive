@@ -12,7 +12,7 @@ Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on
 - s2e done: correct.py, `correct`, `show`; RECOVERY.md backup line names transcribe and correct (7 210 bytes). OWNER: update the Bitwarden note.
 - s2f done: asr_faster_whisper.py (asr.toml, local folder + local_files_only, HF_HUB_OFFLINE, CUDA warm-up then CPU int8 fallback), `transcribe --device`. 3 fw-* mutants killed. s2f-delegation: .claude/agents/slice-worker.md + AGENTS.md Delegation.
 - s2g done: benchmark.py, `benchmark <id>... [--models] [--vad] [--device]` (default large-v3,large-v3-turbo and on,off). Private report <State root>/benchmarks/*.md (600 in 700). OWNER before the gate: `hf download Systran/faster-whisper-large-v3 --local-dir ~/.local/state/voice-archive/models/large-v3`.
-- s2h done: docs/ASR.md (install, model download, asr.toml, transcribe, correct/show, benchmark gate, troubleshooting).
+- s2h done: docs/ASR.md.
 - s2i done: `path <id>...` prints the Original path (no text). M2 mutation run done 2026-11-04: 127 mutants, 0 unexpected survivors (store-skip-fsync only). Report: scratchpad, summary in docs/LOG.md.
 - Next: owner listens to benchmark clips (impression: large-v3 + VAD off better; then set asr.toml), then M2 end review (fresh session, larger model), then the M2 gate. Idea only: speaker diarization (not started).
 
