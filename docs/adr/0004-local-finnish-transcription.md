@@ -36,7 +36,15 @@ M2 adds local ASR with `faster-whisper` only. No cloud call, no model download b
 The owner found that with `language = "fi"` forced, `large-v3` writes Czech speech as Finnish-looking text. The decision "Language is fixed `fi`" now reads:
 - The default stays `fi`.
 - `language` may be another code (`cs`) or `auto`. With `auto`, Whisper detects the language from the first 30 seconds of the clip.
-- `multilingual = true` makes the engine detect the language of every segment, for mixed-language clips.
+- `multilingual = true` makes the engine detect the language again at the start of every decoding window (up to 30 seconds), for mixed-language clips. One window gets one language. (First wording said "every segment"; the faster-whisper 1.2.1 source shows it is per window.)
 - Both settings come from `asr.toml` or the flags `--language` and `--multilingual` on `transcribe` and `benchmark`. New Transcription entries record both in `settings`. Older entries have no `multilingual` key; that means off.
 - No schema change. `benchmark` shows the language the engine reports for each run.
 - Not decided: whether the engine's detected language is stored in the entry. Wrong detection on short or noisy clips is possible.
+
+### Amendment 2026-11-04 (s2k): limit and trace
+
+- `languages = ["fi", "cs"]` (or `--languages fi,cs`) limits detection to those codes. It acts only when the language is detected (`auto` or `multilingual`). With a fixed `language` it does nothing. Entries record it in `settings` when set.
+- The limit works through a small proxy in place of `WhisperModel.model` (the ctranslate2 object is read-only). The proxy passes every call on and changes only `detect_language`. A new faster-whisper version may break it; the real-engine test checks it.
+- `benchmark` takes lists: `--language fi,auto` and `--multilingual on,off` give one report for all combinations. Each run shows its language decisions per window (language used, three most likely, start of the window). The trace is in the benchmark report only, not in Records.
+- `transcribe --multilingual/--no-multilingual` can now switch the `asr.toml` value off.
+

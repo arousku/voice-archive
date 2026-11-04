@@ -102,6 +102,20 @@ class RealAsrTests(ArchiveTestCase):
         self.assertIsInstance(code, str)
         self.assertIsInstance(probability, float)
 
+    def test_detection_limited_to_fi_and_cs_picks_the_right_one_for_clips_of_known_language(self):
+        """Fixtures where the language is known (espeak voices fi and cs); the engine must agree."""
+        czech = self.tmp / "cs.wav"
+        subprocess.run(["espeak-ng", "-v", "cs", "-w", str(czech), "Dobrý den, jak se máte? Dnes je hezké počasí."],
+                       check=True, capture_output=True)
+        config = fw.AsrConfig(model=MODEL, model_dir=MODEL_DIR, language="auto", languages=("fi", "cs"))
+        backend = fw.FasterWhisperBackend(config, notice=self.warnings.append, trace=True)
+        for path, expected in ((self.src / "fi.wav", "fi"), (czech, "cs")):
+            with self.subTest(expected=expected):
+                backend.transcribe(path)
+                self.assertTrue(backend.last_trace)
+                self.assertEqual(backend.last_trace[0]["used"], expected, backend.last_trace)
+                self.assertEqual(backend.last_language[0], expected)
+
     def test_silence_gives_empty_done_entry(self):
         out, _ = self.run_ids(self.backend, [self.ids["silence"]])
         self.assertEqual(out[0].status, "done", out[0].detail)
@@ -141,10 +155,10 @@ class RealAsrTests(ArchiveTestCase):
         path = benchmark.run_benchmark(self.archive, [self.ids["fi"]], [config], [True, False], notice=lines.append)
         self.assertEqual(self.snapshot(self.root), before)
         report = path.read_text(encoding="utf-8")
-        self.assertIn(f"### {MODEL}, VAD on", report)
-        self.assertIn(f"### {MODEL}, VAD off", report)
+        self.assertIn(f"### {MODEL}, setup fi, VAD on", report)
+        self.assertIn(f"### {MODEL}, setup fi, VAD off", report)
         for vad in ("on", "off"):
-            row = next(line for line in report.splitlines() if line.startswith(f"| {MODEL} | {vad} | "))
+            row = next(line for line in report.splitlines() if line.startswith(f"| {MODEL} | fi | {vad} | "))
             self.assertRegex(row, r"\| 1 \| 0 \|")  # runs ok, errors
             self.assertNotIn("| - |", row)  # audio and after-VAD seconds come from the engine
         spoken = [line for line in report.splitlines() if line.startswith("- `")]

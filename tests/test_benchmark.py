@@ -12,7 +12,7 @@ from voice_archive import benchmark, importer, records
 from voice_archive.archive import ArchiveError
 
 from .base import ArchiveTestCase
-from .test_asr_faster_whisper import Seg, fake_model
+from .test_asr_faster_whisper import RANKING, Seg, fake_model, window_model
 from .test_transcribe import HELLO, LATE, MARKER, WORLD
 
 INFO = types.SimpleNamespace(duration=10.0, duration_after_vad=6.5)
@@ -63,17 +63,37 @@ class RunTests(BenchmarkBase):
 
     def test_report_shows_language_setting_and_engine_language(self):
         info = types.SimpleNamespace(duration=10.0, duration_after_vad=6.5, language="cs", language_probability=0.9)
-        configs = benchmark.configs_for(["large-v3"], "cpu", language="auto", multilingual=True)
-        path = self.run_bm(fake_model(segments=[Seg(0.0, 1.0, "x", None, None)], info=info), configs=configs)
+        configs = self.configs("large-v3")
+        setups = benchmark.parse_setups("fi,auto", "off,on", configs[0])
+        self.assertEqual([s.label for s in setups], ["fi", "fi+multi", "auto", "auto+multi"])
+        model = fake_model(segments=[Seg(0.0, 1.0, "x", None, None)], info=info)
+        path = self.run_bm(model, configs=configs, vads=(True,), setups=setups)
         text = path.read_text(encoding="utf-8")
-        self.assertIn("language auto, multilingual on", text)
-        self.assertIn("### large-v3, VAD on, engine language cs (0.90)", text)
+        self.assertIn("language setups: fi, fi+multi, auto, auto+multi", text)
+        self.assertIn("### large-v3, setup auto+multi, VAD on, engine language cs (0.90)", text)
+        real = [r[2] for r in model.runs if isinstance(r[1], str)]
+        self.assertEqual([(k["language"], k["multilingual"]) for k in real],
+                         [("fi", False)] * 2 + [("fi", True)] * 2 + [(None, False)] * 2 + [(None, True)] * 2)  # 2 clips each
+
+    def test_report_shows_each_language_decision_and_the_limit(self):
+        configs = benchmark.configs_for(["large-v3"], "cpu", languages=["fi", "cs"])
+        setups = benchmark.parse_setups("auto", "on", configs[0])
+        path = self.run_bm(window_model(RANKING, (0.0, 31.5)), configs=configs, vads=(False,), ids=(HELLO,),
+                           setups=setups)
+        text = path.read_text(encoding="utf-8")
+        self.assertIn("detection limited to fi, cs", text)
+        self.assertIn("- window from `0:00.0`: used cs; most likely sk 0.50, cs 0.30, fi 0.20", text)
+        self.assertIn("- window from `0:31.5`: used cs;", text)
+
+    def test_bad_multilingual_value_is_an_error(self):
+        with self.assertRaises(ArchiveError):
+            benchmark.parse_setups(None, "maybe", self.configs("large-v3")[0])
 
     def test_report_has_text_timings_and_post_vad_duration(self):
         path = self.run_bm(fake_model(segments=[Seg(61.5, 63.0, f" Hei {MARKER} ", -0.2, 0.1)], info=INFO))
         text = path.read_text(encoding="utf-8")
         self.assertIn(f"`1:01.5-1:03.0` Hei {MARKER}", text)
-        self.assertIn("### large-v3, VAD off", text)
+        self.assertIn("### large-v3, setup fi, VAD off", text)
         self.assertIn("| 10.0 | 6.5 |", text)  # audio s and after-VAD s from the engine
         self.assertIn("Private", text)
         self.assertIn("1.2.1", text)
@@ -129,7 +149,7 @@ class RunTests(BenchmarkBase):
     def test_cpu_fallback_shows_in_summary(self):
         path = self.run_bm(fake_model(fail_load=("cuda",), info=INFO), configs=self.configs(device="auto"))
         text = path.read_text(encoding="utf-8")
-        self.assertIn("| large-v3 | on | cpu |", text)
+        self.assertIn("| large-v3 | fi | on | cpu |", text)
         self.assertTrue(any("CUDA not usable" in line for line in self.lines))
 
     def test_run_error_is_reported_and_others_continue(self):

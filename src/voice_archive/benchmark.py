@@ -33,11 +33,23 @@ class Clip:
     duration: float | None  # from the Record (WAV only); the engine's value wins
 
 
+@dataclass(frozen=True)
+class Setup:
+    """One language setting to compare: a fixed code or auto, with or without a new detection per window."""
+    language: str
+    multilingual: bool
+
+    @property
+    def label(self) -> str:
+        return self.language + ("+multi" if self.multilingual else "")
+
+
 @dataclass
 class Run:
     record_id: str
     model: str
     vad: bool
+    setup: str = ""
     device: str = ""
     compute_type: str = ""
     elapsed: float | None = None
@@ -45,6 +57,7 @@ class Run:
     after_vad_seconds: float | None = None
     language: str = ""  # code the engine reports (with language=auto it is the detected one)
     language_probability: float | None = None
+    trace: list = field(default_factory=list)  # language decisions per window (see backend.last_trace)
     segments: list[asr.Segment] = field(default_factory=list)
     error: str = ""
 
@@ -121,6 +134,13 @@ def _detected(run: Run) -> str:
     return f", engine language {run.language}{prob}"
 
 
+def _window_line(window: dict) -> str:
+    """One language decision: where the window starts, the language used, the three most likely."""
+    start = "-" if window.get("start") is None else _clock(window["start"])
+    top = ", ".join(f"{code} {prob:.2f}" for code, prob in window["top"])
+    return f"- window from `{start}`: used {window['used']}; most likely {top}"
+
+
 def _vad(on: bool) -> str:
     return "on" if on else "off"
 
@@ -136,13 +156,15 @@ def _line(run: Run) -> str:
 
 def run_benchmark(archive: Archive, ids: list[str], configs: list[fw.AsrConfig], vads: list[bool],
                   notice: Callable[[str], None] = print, whisper_model=None,
-                  engine_version: str | None = None, report_dir: Path | None = None) -> Path:
+                  engine_version: str | None = None, report_dir: Path | None = None,
+                  setups: list[Setup] | None = None) -> Path:
     """Load each model once, run every clip with each VAD setting, write the report.
 
     Ctrl-C writes a partial report marked INTERRUPTED, then propagates.
     """
     clips = prepare_clips(archive, ids)
     check_models(configs)
+    setups = setups or [Setup(configs[0].language, configs[0].multilingual)]
     started_at = _now()
     loads: list[ModelLoad] = []
     runs: list[Run] = []
@@ -155,37 +177,40 @@ def run_benchmark(archive: Archive, ids: list[str], configs: list[fw.AsrConfig],
             t0 = time.monotonic()
             try:
                 backend = fw.FasterWhisperBackend(config, notice=notice, whisper_model=whisper_model,
-                                                  engine_version=engine_version)
+                                                  engine_version=engine_version, trace=True)
             except ArchiveError as exc:
                 load.error = str(exc)[:300]
                 notice(f"{config.model}  load error ({load.error})")
-                runs.extend(Run(c.record_id, config.model, v, error="model did not load")
-                            for v in vads for c in clips)
+                runs.extend(Run(c.record_id, config.model, v, s.label, error="model did not load")
+                            for s in setups for v in vads for c in clips)
                 continue
             load.load_seconds = time.monotonic() - t0
             load.device, load.compute_type = backend.device, backend.compute_type
             load.engine_version, load.model_sha256 = backend.engine_version, backend.model_sha256
             notice(f"{config.model} on {backend.device}/{backend.compute_type}, loaded in {load.load_seconds:.1f}s")
-            for vad in vads:
-                for clip in clips:
-                    run = Run(clip.record_id, config.model, vad, backend.device, backend.compute_type)
-                    t0 = time.monotonic()
-                    try:
-                        run.segments = backend.transcribe(clip.path, vad_filter=vad)
-                        run.elapsed = time.monotonic() - t0
-                        audio, after = backend.last_durations
-                        run.audio_seconds = audio if audio is not None else clip.duration
-                        run.after_vad_seconds = after
-                        run.language, run.language_probability = (backend.last_language[0] or ""), backend.last_language[1]
-                    except Exception as exc:  # KeyboardInterrupt is not caught here
-                        run.error = f"{type(exc).__name__}: {exc}"[:300]
-                    runs.append(run)
-                    notice(_line(run))
+            for setup in setups:
+                for vad in vads:
+                    for clip in clips:
+                        run = Run(clip.record_id, config.model, vad, setup.label, backend.device, backend.compute_type)
+                        t0 = time.monotonic()
+                        try:
+                            run.segments = backend.transcribe(clip.path, vad_filter=vad, language=setup.language,
+                                                              multilingual=setup.multilingual)
+                            run.elapsed = time.monotonic() - t0
+                            audio, after = backend.last_durations
+                            run.audio_seconds = audio if audio is not None else clip.duration
+                            run.after_vad_seconds = after
+                            run.language, run.language_probability = (backend.last_language[0] or ""), backend.last_language[1]
+                            run.trace = backend.last_trace
+                        except Exception as exc:  # KeyboardInterrupt is not caught here
+                            run.error = f"{type(exc).__name__}: {exc}"[:300]
+                        runs.append(run)
+                        notice(_line(run))
             del backend
             gc.collect()  # free GPU memory before the next model
     except KeyboardInterrupt:
         interrupted = True
-    text = render(clips, configs, vads, loads, runs, started_at, interrupted)
+    text = render(clips, configs, vads, loads, runs, started_at, interrupted, setups)
     path = write_report(text, report_dir)
     if interrupted:
         notice(f"interrupted: partial report written to {path}")
@@ -194,15 +219,17 @@ def run_benchmark(archive: Archive, ids: list[str], configs: list[fw.AsrConfig],
 
 
 def render(clips: list[Clip], configs: list[fw.AsrConfig], vads: list[bool], loads: list[ModelLoad],
-           runs: list[Run], started_at: str, interrupted: bool = False) -> str:
+           runs: list[Run], started_at: str, interrupted: bool = False, setups: list[Setup] | None = None) -> str:
     base = configs[0]
+    setups = setups or [Setup(base.language, base.multilingual)]
     out = [f"# ASR benchmark {started_at}", "", f"**{PRIVATE_NOTE}**", ""]
     if interrupted:
         out += ["**INTERRUPTED: this report is partial.**", ""]
     out += [f"- Records: {len(clips)}; models: {', '.join(c.model for c in configs)}; "
             f"VAD: {', '.join(_vad(v) for v in vads)}",
-            f"- language {base.language}, multilingual {'on' if base.multilingual else 'off'}, "
-            f"beam {base.beam_size}, device setting {base.device}",
+            f"- language setups: {', '.join(s.label for s in setups)} (+multi = new detection for every 30 s window)"
+            + (f"; detection limited to {', '.join(base.languages)}" if base.languages else ""),
+            f"- beam {base.beam_size}, device setting {base.device}",
             "- RTF = ASR seconds / audio seconds (lower is faster). Load time is not in RTF.",
             "- Times are wall-clock on this PC; the first run of a model can be slower, and the first VAD-on run also loads the VAD model.", "",
             "## Models", "", "| model | device | compute | load s | engine | model.bin sha256 | error |",
@@ -212,37 +239,37 @@ def render(clips: list[Clip], configs: list[fw.AsrConfig], vads: list[bool], loa
                    f"{_fmt(load.load_seconds)} | {load.engine_version or '-'} | "
                    f"{(load.model_sha256 or '-')[:12]} | {_cell(load.error)} |")
     out += ["", "## Summary", "",
-            "| model | VAD | device | runs ok | errors | audio s | after VAD s | ASR s | RTF |",
-            "|---|---|---|---|---|---|---|---|---|"]
-    for load in loads:
-        for vad in vads:
-            group = [r for r in runs if r.model == load.model and r.vad == vad]
-            ok = [r for r in group if not r.error]
-            audio = _sum(r.audio_seconds for r in ok)
-            after = _sum(r.after_vad_seconds for r in ok)
-            asr_s = _sum(r.elapsed for r in ok)
-            rtf = asr_s / audio if audio and asr_s is not None else None
-            out.append(f"| {load.model} | {_vad(vad)} | {load.device or '-'} | {len(ok)} | "
-                       f"{len(group) - len(ok)} | {_fmt(audio)} | {_fmt(after)} | {_fmt(asr_s)} | {_fmt(rtf, 2)} |")
+            "| model | setup | VAD | device | runs ok | errors | audio s | after VAD s | ASR s | RTF |",
+            "|---|---|---|---|---|---|---|---|---|---|"]
+    for load, setup, vad in ((l, s, v) for l in loads for s in setups for v in vads):
+        group = [r for r in runs if r.model == load.model and r.setup == setup.label and r.vad == vad]
+        ok = [r for r in group if not r.error]
+        audio = _sum(r.audio_seconds for r in ok)
+        after = _sum(r.after_vad_seconds for r in ok)
+        asr_s = _sum(r.elapsed for r in ok)
+        rtf = asr_s / audio if audio and asr_s is not None else None
+        out.append(f"| {load.model} | {setup.label} | {_vad(vad)} | {load.device or '-'} | {len(ok)} | "
+                   f"{len(group) - len(ok)} | {_fmt(audio)} | {_fmt(after)} | {_fmt(asr_s)} | {_fmt(rtf, 2)} |")
     for clip in clips:
         out += ["", f"## {clip.record_id}", "",
                 f"Source file {clip.source or '-'}; recorded {clip.recorded_at or 'unknown'}.", "",
-                "| model | VAD | device | ASR s | RTF | audio s | after VAD s | segments | mean avg_logprob |",
-                "|---|---|---|---|---|---|---|---|---|"]
+                "| model | setup | VAD | device | ASR s | RTF | audio s | after VAD s | segments | mean avg_logprob |",
+                "|---|---|---|---|---|---|---|---|---|---|"]
         mine = [r for r in runs if r.record_id == clip.record_id]
         for r in mine:
             if r.error:
-                out.append(f"| {r.model} | {_vad(r.vad)} | - | error: {_cell(r.error)} | | | | | |")
+                out.append(f"| {r.model} | {r.setup} | {_vad(r.vad)} | - | error: {_cell(r.error)} | | | | | |")
                 continue
             logprobs = [s.avg_logprob for s in r.segments if s.avg_logprob is not None]
             mean = sum(logprobs) / len(logprobs) if logprobs else None
-            out.append(f"| {r.model} | {_vad(r.vad)} | {r.device}/{r.compute_type} | {_fmt(r.elapsed)} | "
+            out.append(f"| {r.model} | {r.setup} | {_vad(r.vad)} | {r.device}/{r.compute_type} | {_fmt(r.elapsed)} | "
                        f"{_fmt(r.rtf(), 2)} | {_fmt(r.audio_seconds)} | {_fmt(r.after_vad_seconds)} | "
                        f"{len(r.segments)} | {_fmt(mean, 2)} |")
         for r in mine:
             if r.error:
                 continue
-            out += ["", f"### {r.model}, VAD {_vad(r.vad)}{_detected(r)}", ""]
+            out += ["", f"### {r.model}, setup {r.setup}, VAD {_vad(r.vad)}{_detected(r)}", ""]
+            out += [_window_line(w) for w in r.trace]
             if not r.segments:
                 out.append("(no speech found)")
             for s in r.segments:
@@ -304,8 +331,20 @@ def parse_vads(text: str) -> list[bool]:
     return [v == "on" for v in values]
 
 
-def configs_for(models: list[str], device: str | None, language: str | None = None,
-                multilingual: bool | None = None) -> list[fw.AsrConfig]:
-    """asr.toml and flags give the shared settings; only the model differs."""
-    return [fw.load_config({"model": m, "device": device, "language": language, "multilingual": multilingual})
-            for m in models]
+def configs_for(models: list[str], device: str | None, languages: list[str] | None = None) -> list[fw.AsrConfig]:
+    """asr.toml and flags give the shared settings; only the model differs. `languages` limits detection."""
+    return [fw.load_config({"model": m, "device": device, "languages": languages}) for m in models]
+
+
+def parse_setups(language: str | None, multilingual: str | None, base: fw.AsrConfig) -> list[Setup]:
+    """`--language fi,auto` x `--multilingual on,off`; a missing flag keeps the asr.toml value."""
+    codes = parse_list(language, "language") if language else [base.language]
+    if multilingual:
+        values = parse_list(multilingual, "multilingual")
+        bad = [v for v in values if v not in ("on", "off")]
+        if bad:
+            raise ArchiveError(f"--multilingual takes on and/or off, not {', '.join(bad)}")
+        flags = [v == "on" for v in values]
+    else:
+        flags = [base.multilingual]
+    return [Setup(code, flag) for code in codes for flag in flags]

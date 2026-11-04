@@ -39,7 +39,8 @@ class AsrConfig:
     device: str = "auto"
     compute_type: str = "auto"  # auto: float16 on CUDA, int8 on CPU
     language: str = "fi"  # "auto": Whisper detects it from the first 30 s of the clip
-    multilingual: bool = False  # True: detect the language of every segment (mixed-language clips)
+    multilingual: bool = False  # True: detect the language again for every 30 s window (mixed-language clips)
+    languages: tuple[str, ...] = ()  # detection may only choose among these (empty: any language)
     beam_size: int = 5
     vad_filter: bool = True
 
@@ -49,7 +50,7 @@ class AsrConfig:
 
 
 _TYPES = {"model": str, "model_dir": str, "device": str, "compute_type": str, "language": str,
-          "multilingual": bool, "beam_size": int, "vad_filter": bool}
+          "multilingual": bool, "languages": list, "beam_size": int, "vad_filter": bool}
 
 
 def _checked(values: dict, source: str) -> dict:
@@ -63,6 +64,10 @@ def _checked(values: dict, source: str) -> dict:
         kind = _TYPES[key]
         if not isinstance(value, kind) or (kind is int and isinstance(value, bool)):
             raise ArchiveError(f"{source}: {key} must be {kind.__name__}")
+        if key == "languages":
+            if not value or not all(isinstance(v, str) and v.isalpha() and v.islower() for v in value):
+                raise ArchiveError(f"{source}: languages must be a non-empty list of codes such as [\"fi\", \"cs\"]")
+            value = tuple(value)
         out[key] = value
     if "model" in out and (not out["model"] or "/" in out["model"] or out["model"] in (".", "..")):
         raise ArchiveError(f"{source}: model must be a folder name under model_dir, not a path")
@@ -136,13 +141,40 @@ def _import_whisper_model():
     return faster_whisper.WhisperModel, faster_whisper.__version__
 
 
+class _DetectionProxy:
+    """Stands in for `WhisperModel.model`, a read-only ctranslate2 object that cannot be patched.
+
+    Everything is passed on. `detect_language` is the one change: it keeps only the allowed languages
+    (when there are any) and logs each decision, so `benchmark` can show what the engine chose per window.
+    """
+
+    def __init__(self, inner, allowed: tuple[str, ...]):
+        self._inner = inner
+        self.allowed = allowed
+        self.log: list[dict] = []
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    def detect_language(self, *args, **kwargs):
+        results = self._inner.detect_language(*args, **kwargs)
+        row = results[0]
+        top = [(token[2:-2], float(prob)) for token, prob in row[:3]]
+        if self.allowed:
+            kept = [(token, prob) for token, prob in row if token[2:-2] in self.allowed]
+            if kept:
+                results = [kept] + list(results[1:])
+        self.log.append({"used": results[0][0][0][2:-2], "top": top, "start": None})
+        return results
+
+
 class FasterWhisperBackend:
     """Loads one model once; `transcribe` runs it on one file. It never touches Records."""
 
     engine = "faster-whisper"
 
     def __init__(self, config: AsrConfig, notice: Callable[[str], None] = print,
-                 whisper_model=None, engine_version: str | None = None):
+                 whisper_model=None, engine_version: str | None = None, trace: bool = False):
         model_path = config.model_path()
         weights = model_path / "model.bin"
         if not weights.is_file():
@@ -154,6 +186,10 @@ class FasterWhisperBackend:
         self.model = config.model
         self.settings = {"language": config.language, "multilingual": config.multilingual,
                          "beam_size": config.beam_size, "vad_filter": config.vad_filter}
+        if config.languages:
+            self.settings["languages"] = list(config.languages)
+        self._trace = trace
+        self._proxy: _DetectionProxy | None = None
         self._config = config
         try:
             self.model_sha256, _ = store.hash_file(weights)
@@ -177,6 +213,9 @@ class FasterWhisperBackend:
                 cpu_type = DEFAULT_COMPUTE["cpu"] if config.compute_type == "auto" else config.compute_type
                 notice(f"warning: CUDA not usable ({reason}); using CPU {cpu_type}, which is much slower")
                 continue
+            if (config.languages or trace) and hasattr(model, "model"):
+                self._proxy = _DetectionProxy(model.model, config.languages)
+                model.model = self._proxy
             self._model, self.device, self.compute_type = model, device, compute_type
             return
 
@@ -190,21 +229,36 @@ class FasterWhisperBackend:
     def _language(self) -> str | None:
         return None if self._config.language == "auto" else self._config.language
 
-    def transcribe(self, audio: Path, *, vad_filter: bool | None = None) -> list[asr.Segment]:
+    def transcribe(self, audio: Path, *, vad_filter: bool | None = None, language: str | None = None,
+                   multilingual: bool | None = None) -> list[asr.Segment]:
         """Builds the full list here: decode and CUDA errors appear while the generator runs.
 
-        `vad_filter` is for `benchmark` only. `transcribe` never passes it, so `settings`
-        (copied into permanent entries) always matches the run. `last_durations` holds
-        (audio seconds, seconds after VAD) of the last call, None when unknown.
+        `vad_filter`, `language` and `multilingual` are for `benchmark` only. `transcribe` never
+        passes them, so `settings` (copied into permanent entries) always matches the run.
+        `last_durations` holds (audio seconds, seconds after VAD) of the last call, None when unknown.
+        `last_trace` lists the language decisions of the last call (empty unless the proxy is installed):
+        {"used", "top": [(code, probability) x3], "start": first segment time of that window}.
         """
         self.last_durations: tuple[float | None, float | None] = (None, None)
         self.last_language: tuple[str | None, float | None] = (None, None)  # (code, probability) the engine reports
+        self.last_trace: list[dict] = []
         vad = self._config.vad_filter if vad_filter is None else vad_filter
-        segments, info = self._model.transcribe(str(audio), language=self._language(),
-                                                multilingual=self._config.multilingual,
+        lang = self._language() if language is None else (None if language == "auto" else language)
+        multi = self._config.multilingual if multilingual is None else multilingual
+        proxy = self._proxy
+        if proxy is not None:
+            proxy.log.clear()  # for language="auto" the detection runs inside this call, before the first segment
+        segments, info = self._model.transcribe(str(audio), language=lang, multilingual=multi,
                                                 beam_size=self._config.beam_size, vad_filter=vad)
-        out = [asr.Segment(float(s.start), float(s.end), s.text, _number(s.avg_logprob),
-                           _number(s.no_speech_prob)) for s in segments]
+        out, seen = [], 0
+        for s in segments:
+            if proxy is not None and len(proxy.log) > seen:
+                proxy.log[-1]["start"] = float(s.start)  # the newest decision belongs to this window
+                seen = len(proxy.log)
+            out.append(asr.Segment(float(s.start), float(s.end), s.text, _number(s.avg_logprob),
+                                   _number(s.no_speech_prob)))
+        if proxy is not None:
+            self.last_trace = [dict(entry) for entry in proxy.log]
         self.last_language = (getattr(info, "language", None), _number(getattr(info, "language_probability", None)))
         self.last_durations = (_number(getattr(info, "duration", None)),
                                _number(getattr(info, "duration_after_vad", None)))

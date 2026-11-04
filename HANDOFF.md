@@ -13,7 +13,7 @@ Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on
 - s2f done: asr_faster_whisper.py (asr.toml, local folder + local_files_only, HF_HUB_OFFLINE, CUDA warm-up then CPU int8 fallback), `transcribe --device`. 3 fw-* mutants killed. s2f-delegation: .claude/agents/slice-worker.md + AGENTS.md Delegation.
 - s2g done: benchmark.py, `benchmark <id>... [--models] [--vad] [--device]` (default large-v3,large-v3-turbo and on,off). Private report <State root>/benchmarks/*.md (600 in 700). OWNER before the gate: `hf download Systran/faster-whisper-large-v3 --local-dir ~/.local/state/voice-archive/models/large-v3`.
 - s2h done (docs/ASR.md). s2i done: `path <id>...` prints the Original path. M2 mutation run done: 127 mutants, only store-skip-fsync survives (docs/LOG.md).
-- s2j done: language auto/cs + multilingual (ADR 0004 amendment), flags on transcribe and benchmark. Next: owner runs benchmark with --language auto [--multilingual] on Czech clips, then sets asr.toml; M2 end review (fresh session, larger model); M2 gate. Finnish fine-tune and Parakeet were worse (docs/LOG.md). Ideas only: Canary for Czech, diarization.
+- s2j, s2k done (branch m2-5-mixed-language, not merged): language auto/multilingual/limit, benchmark language lists + per-window trace. Next: owner runs `benchmark --language fi,auto --multilingual off,on --languages fi,cs` on Czech/mixed clips (docs/ASR.md), sets asr.toml. M2 end review runs on main (fresh session, larger model); stale mutation pass after s2j/s2k. Finnish fine-tune and Parakeet were worse. Ideas: s2l chunking, Canary, diarization.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.

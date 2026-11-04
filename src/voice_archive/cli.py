@@ -15,10 +15,20 @@ from .records import RECORD_SCHEMA, RecordError
 from . import asr, backup, backup_log, benchmark, correct, importer, migrate, restore_test, timeline, transcribe, verify as verifier
 
 
-def _language_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--language", help="fi, cs, ... or auto (detect); default from asr.toml (fi)")
-    parser.add_argument("--multilingual", action="store_const", const=True, default=None,
-                        help="detect the language of every segment (mixed-language clips)")
+def _language_list(text: str | None) -> list[str] | None:
+    return [part.strip() for part in text.split(",") if part.strip()] if text else None
+
+
+def _language_args(parser: argparse.ArgumentParser, many: bool = False) -> None:
+    if many:  # benchmark: lists make one report hold the whole comparison
+        parser.add_argument("--language", help="comma list, e.g. fi,auto (auto = detect); default from asr.toml")
+        parser.add_argument("--multilingual", help="on, off or on,off: new detection for every 30 s window; "
+                                                   "default from asr.toml")
+    else:
+        parser.add_argument("--language", help="fi, cs, ... or auto (detect); default from asr.toml (fi)")
+        parser.add_argument("--multilingual", action=argparse.BooleanOptionalAction, default=None,
+                            help="new language detection for every 30 s window; default from asr.toml")
+    parser.add_argument("--languages", help="detection may only choose among these, e.g. fi,cs; default from asr.toml")
 
 
 def _archive_arg(parser: argparse.ArgumentParser) -> None:
@@ -222,7 +232,7 @@ def _make_backend(args: argparse.Namespace) -> asr.Backend:
     from . import asr_faster_whisper as fw
 
     config = fw.load_config({"model": args.model, "device": args.device, "language": args.language,
-                             "multilingual": args.multilingual})
+                             "multilingual": args.multilingual, "languages": _language_list(args.languages)})
     print(f"loading {config.model} (device {config.device})", flush=True)
     return fw.FasterWhisperBackend(config, notice=lambda line: print(line, flush=True))
 
@@ -315,11 +325,12 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
     """Writes a private report with text; prints counts, timings and the report path only."""
     archive = arch.open_archive(_require_root(args))
     configs = benchmark.configs_for(benchmark.parse_list(args.models, "models"), args.device,
-                                    args.language, args.multilingual)
+                                    _language_list(args.languages))
+    setups = benchmark.parse_setups(args.language, args.multilingual, configs[0])
     vads = benchmark.parse_vads(args.vad)
     try:
         path = benchmark.run_benchmark(archive, args.ids, configs, vads,
-                                       notice=lambda line: print(line, flush=True))
+                                       notice=lambda line: print(line, flush=True), setups=setups)
     except KeyboardInterrupt:
         return 130
     except OSError as exc:
@@ -425,7 +436,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="comma-separated model folder names (default large-v3,large-v3-turbo)")
     bm.add_argument("--vad", default="on,off", help="on, off or on,off (default on,off)")
     bm.add_argument("--device", choices=("auto", "cuda", "cpu"), help="default from asr.toml (auto)")
-    _language_args(bm)
+    _language_args(bm, many=True)
     bm.set_defaults(func=cmd_benchmark)
     return parser
 

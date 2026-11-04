@@ -284,6 +284,93 @@ class LanguageTests(BackendBase):
             fw.load_config()
 
 
+def window_model(rows, window_starts=(0.0,)):
+    """A WhisperModel stand-in with a `.model` like ctranslate2's. `rows`: the language ranking it returns."""
+
+    class Inner:
+        def detect_language(self, features):
+            return [list(rows)]
+
+        def generate(self):
+            return "passed through"
+
+    class FakeWhisperModel:
+        runs: list = []
+
+        def __init__(self, path, **kwargs):
+            self.model = Inner()
+
+        def transcribe(self, audio, **kwargs):
+            FakeWhisperModel.runs.append(kwargs)
+            warm_up = not isinstance(audio, str)
+
+            def gen():
+                for i, start in enumerate([] if warm_up else window_starts):
+                    if kwargs["multilingual"] or (i == 0 and kwargs["language"] is None):
+                        self.model.detect_language(None)  # what faster-whisper does at a window start
+                    yield Seg(start, start + 1.0, f"w{i}", -0.1, 0.1)
+            return gen(), None
+
+    return FakeWhisperModel
+
+
+RANKING = [("<|sk|>", 0.5), ("<|cs|>", 0.3), ("<|fi|>", 0.2)]
+
+
+class TraceTests(BackendBase):
+    """The detection proxy (s2k): it logs each language decision and can limit the choice."""
+
+    def run_trace(self, languages=(), window_starts=(0.0,), trace=True, **config):
+        model = window_model(RANKING, window_starts)
+        backend = fw.FasterWhisperBackend(
+            fw.AsrConfig(model_dir=self.models, device="cpu", languages=languages, **config),
+            notice=self.lines.append, whisper_model=model, engine_version="9.9.9", trace=trace)
+        backend.transcribe(self.tmp / "a.mp3")
+        return backend
+
+    def test_without_limit_the_top_language_is_used_and_the_trace_names_the_top_three(self):
+        b = self.run_trace(language="auto")
+        (w,) = b.last_trace
+        self.assertEqual(w["used"], "sk")
+        self.assertEqual([c for c, _ in w["top"]], ["sk", "cs", "fi"])
+        self.assertEqual(w["start"], 0.0)
+
+    def test_limit_chooses_among_the_allowed_languages_only(self):
+        b = self.run_trace(languages=("fi", "cs"), language="auto")
+        (w,) = b.last_trace
+        self.assertEqual(w["used"], "cs")  # sk is more likely overall, but not allowed
+        self.assertEqual(w["top"][0][0], "sk")  # the trace still shows what the engine saw
+        self.assertEqual(b.settings["languages"], ["fi", "cs"])
+
+    def test_multilingual_logs_one_decision_per_window_with_its_start(self):
+        b = self.run_trace(language="auto", multilingual=True, window_starts=(0.0, 31.5, 62.0))
+        self.assertEqual([w["start"] for w in b.last_trace], [0.0, 31.5, 62.0])
+
+    def test_fixed_language_makes_no_decision(self):
+        self.assertEqual(self.run_trace(language="fi").last_trace, [])
+
+    def test_no_proxy_without_limit_or_trace(self):
+        b = self.run_trace(trace=False, language="auto")
+        self.assertIsNone(b._proxy)
+        self.assertEqual(b.last_trace, [])
+        self.assertNotIn("languages", b.settings)
+
+    def test_trace_is_cleared_between_calls(self):
+        b = self.run_trace(language="auto")
+        b.transcribe(self.tmp / "b.mp3")
+        self.assertEqual(len(b.last_trace), 1)
+
+    def test_languages_setting_is_checked(self):
+        for text in ('languages = []\n', 'languages = "fi"\n', 'languages = ["FI"]\n', 'languages = [1]\n'):
+            with self.subTest(text=text):
+                self.state.mkdir(parents=True, exist_ok=True)
+                (self.state / "asr.toml").write_text(text, encoding="utf-8")
+                with self.assertRaises(ArchiveError):
+                    fw.load_config()
+        (self.state / "asr.toml").write_text('languages = ["fi", "cs"]\n', encoding="utf-8")
+        self.assertEqual(fw.load_config().languages, ("fi", "cs"))
+
+
 class CliTests(BackendBase):
     def setUp(self):
         super().setUp()
@@ -302,6 +389,21 @@ class CliTests(BackendBase):
         self.assertEqual((real[0][2]["language"], real[0][2]["multilingual"]), (None, True))
         record = json.loads(records.find_record_path(self.archive, HELLO).read_text(encoding="utf-8"))
         self.assertEqual(record["transcriptions"][0]["settings"]["language"], "auto")
+
+    def test_cli_flags_can_switch_multilingual_off_and_set_the_limit(self):
+        (self.state / "asr.toml").write_text(f'model_dir = "{self.models}"\nmultilingual = true\nlanguage = "auto"\n',
+                                             encoding="utf-8")
+        model = window_model(RANKING)
+        with mock.patch.object(fw, "_import_whisper_model", return_value=(model, "1.2.1")):
+            code, out, err = self.run_cli("transcribe", "--archive", str(self.root), "--pending", "--device", "cpu",
+                                          "--no-multilingual", "--languages", "fi,cs")
+        self.assertEqual(code, 0, err)
+        real = [k for k in model.runs if k["beam_size"] == 5]
+        self.assertIs(real[0]["multilingual"], False)
+        record = json.loads(records.find_record_path(self.archive, HELLO).read_text(encoding="utf-8"))
+        self.assertEqual(record["transcriptions"][0]["settings"],
+                         {"language": "auto", "multilingual": False, "languages": ["fi", "cs"],
+                          "beam_size": 5, "vad_filter": True})
 
     def test_cli_uses_config_and_device_flag(self):
         model = fake_model(segments=[Seg(0.0, 1.0, f"Hei {MARKER}", -0.1, 0.1)])
