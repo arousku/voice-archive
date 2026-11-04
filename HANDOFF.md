@@ -3,18 +3,19 @@
 Milestone: M2 Local Finnish transcription (owner-approved 2026-11-04). M1 closed (ADR 0003).
 Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on owner approval.
 
+## Owner to-do on return (in this order)
+1. Model for the s2b spike (about 1.6 GB):
+   `.venv/bin/hf download mobiuslabsgmbh/faster-whisper-large-v3-turbo --local-dir ~/.local/state/voice-archive/models/large-v3-turbo`
+2. Migrate the real archive to schema 3 (32 schema 2 Records; import, timeline and clock-check refuse until done):
+   `backup`, `migrate --dry-run` (expect 32 x "schema 2  time unchanged"), `migrate`, `verify`, `backup`.
+3. Say "continue work". The agent runs the spike (step 1 must be done), then starts s2d.
+
 ## Slices
-- s1a-s1f done: ADRs, backup log, `backup`, `restore-test`, README, real-restic tests, mutation run, RECOVERY.md pass.
-- Gate: owner ran rclone config, restic init, backup, restore-test and a one-file restore on real pCloud; confirmed working 2026-11-03.
-- s1g done: import works on a restored Archive (clean_staging makes .staging/; cmd_import catches OSError).
-- D-07 M1 end review done: docs/M1_END_REVIEW.md (F1-F8).
-- s1h done: F1 + F2 fixed (log names root + repo; restore-test uses `--path <root> latest`). Owner reran both on the real remote 2026-11-04: ok.
-- s1i-F4 done (RECOVERY.md: `--path "$A"`, older Snapshot id, stale init note; tested on synthetic repo).
-- s1i-F3 done (check_password_file refuses archive root, sync folder, git repo; 2 mutants).
-- s1j done: F5 (newest source time + "Records changed since" note from changes.jsonl/devices mtime), F6 (naive time = not protected), F7 (time and Clock checks taken inside the lock).
-- **M1 closed 2026-11-04** (F1-F7 fixed, F8 accepted, mutation rerun, real-remote backup + restore-test ok, RECOVERY.md in Bitwarden).
-- **M2 started 2026-11-04** (owner approved). Grilling Q1-Q26 done, all recommendations accepted. s2a done (ADR 0004, docs/02, GLOSSARY, LOG). s2b in progress: `[asr]` extra installed (faster-whisper 1.2.1 + cuBLAS/cuDNN wheels), CUDA libs load via ctypes preload, espeak-ng 1.51 installed. **Blocked:** owner downloads the model (command in docs/LOG.md 2026-11-04 s2b), then run `scripts/asr_spike.py` (Opus 5.5, medium) and log timings.
-- s2c done: Record schema 3 + `migrate` (1->2->3; 2->3 drops processing.preservation, time unchanged, logs `removed`). clock-check now refuses old-schema Records. **Owner step on the real archive** (32 schema 2 Records; import, timeline and clock-check refuse until done): `backup`, `migrate --dry-run`, `migrate`, `verify`, `backup`. Next: s2d (Opus 5.5, medium).
+- M1 closed 2026-11-04 (s1a-s1j, F1-F7 fixed, F8 accepted). History: docs/LOG.md, docs/M1_END_REVIEW.md.
+- M2 started 2026-11-04. s2a done (ADR 0004, docs/02, GLOSSARY).
+- s2b part 1 done: `[asr]` extra (faster-whisper 1.2.1 + cuBLAS/cuDNN wheels), CUDA libs load via ctypes preload, espeak-ng 1.51. **Blocked on to-do 1.** Then: `espeak-ng -v fi` clip in scratchpad, `scripts/asr_spike.py <model dir> <wav>`, log timings in docs/LOG.md, commit s2b part 2 (Opus 5.5, medium).
+- s2c done: Record schema 3 + `migrate` (1->2->3; 2->3 drops processing.preservation, logs `removed`). clock-check refuses old-schema Records.
+- Next after s2b: s2d (Opus 5.5, medium): ASR interface, dummy backend, `transcribe --pending/--again`, lock per write, failure state, hash check.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
