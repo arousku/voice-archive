@@ -1,12 +1,12 @@
 # Recovery
 
-**Status: M1 gate passed 2026-11-03.** The owner ran first-time setup, `backup`, `restore-test` and a one-file restore on the real pCloud remote. Every restic and voice-archive command below was also run on synthetic data with a local repository (restic 0.16.4, clean shell). `git clone` of the project is untested.
+**Status: M1 gate passed 2026-11-03.** The owner ran first-time setup, `backup`, `restore-test` and a one-file restore on the real pCloud remote. The commands below were also run on synthetic data (restic 0.16.4). `git clone` of the project is untested.
 
 Goal: restore the Archive from pCloud on a new PC, using only this file and the Recovery kit. No developer memory needed.
 
 ## What protects the Archive
 
-- restic copies the Archive root into an encrypted repository: `rclone:pcloud:voice-archive-restic` (pCloud, EU). See ADR 0003. The Snapshot holds everything in the Archive root except `.staging/` and `.lock`.
+- restic copies the Archive root into an encrypted repository: `rclone:pcloud:voice-archive-restic` (pCloud, EU). See ADR 0003. The Snapshot holds the Archive root except `.staging/` and `.lock`.
 - pCloud sees only encrypted chunks. **Without the restic password the backup is lost.**
 - `backup` is manual. Changes after the "Last good backup" time are **not remotely protected**. Run `backup` soon after each `import`, `migrate` or `clock-check`.
 - The VPS relay (if it ever exists) is not a backup.
@@ -19,21 +19,17 @@ Keep these in Bitwarden (optional: paper copy in a safe place). **Never** in pCl
 2. The repository address: `rclone:pcloud:voice-archive-restic`.
 3. The pCloud account login (2FA recovery codes included).
 4. The rclone remote name (`pcloud`) and the region (EU).
-5. A copy of `docs/RECOVERY_KIT.md`. Bitwarden notes allow 10 000 characters and this file is longer, so a script builds the kit from the restore and problem sections of this file: `python3 scripts/make_recovery_kit.py`. A test fails if the kit is stale. Paste the kit into Bitwarden again after each change. The project is in a private GitHub repository (`arousku/voice-archive`), so the GitHub login is also necessary to install it. restic alone can restore the files.
+5. A copy of this file. The project is in a private GitHub repository (`arousku/voice-archive`), so the GitHub login is also necessary to install it. restic alone can restore the files.
 
 The Bitwarden master password differs from the pCloud password. Both accounts use 2FA.
 If you lose the PC and the phone together, you need the Bitwarden 2FA recovery code. Keep that code outside Bitwarden, for example on the paper copy.
 
 ## Secrets on the PC
 
-| File | Content | Mode |
-|---|---|---|
-| `~/.config/voice-archive/restic-password` | restic password, one line | 600 |
-| `~/.config/rclone/rclone.conf` | pCloud token | 600 |
+`~/.config/voice-archive/restic-password` (restic password, one line) and `~/.config/rclone/rclone.conf` (pCloud token) must be mode 600.
 
 restic gets the password only through `RESTIC_PASSWORD_FILE`. Never put it on a command line or in shell history.
-`backup` and `restore-test` stop if the password file has group or other permission bits. Run `chmod 600` on it.
-They also stop if the password file is inside the Archive root, a sync folder (OneDrive, pCloud) or a git repository. A symlink does not hide this. Keep the file in `~/.config/voice-archive/`.
+`backup` and `restore-test` stop if the password file has group or other permission bits (`chmod 600` it), or if it is inside the Archive root, a sync folder (OneDrive, pCloud) or a git repository. A symlink does not hide this.
 
 ## Shell setup for the restic commands
 
@@ -59,7 +55,6 @@ restic -r rclone:pcloud:voice-archive-restic init
 ```
 
 Check: `restic -r rclone:pcloud:voice-archive-restic snapshots` lists zero snapshots and asks for no password.
-If the rclone prompts for the EU region differ, check them against rclone's pcloud docs.
 
 ## Back up
 
@@ -71,7 +66,7 @@ The command uses the repository and the password file above. `--repo` and `--pas
 It takes the Archive write lock, so it stops if an `import` runs.
 
 On failure the command prints **NOT REMOTELY PROTECTED** and exits non-zero. Nothing is deleted. Fix the cause and run it again.
-One failure prints a different warning: "snapshot … was made, but the backup log was not written". The Snapshot exists, but `list` and `import` do not show it. Fix the State root (`~/.local/state/voice-archive`) and run `backup` again.
+One failure prints "snapshot … was made, but the backup log was not written". The Snapshot exists, but `list` and `import` do not show it. Fix the State root (`~/.local/state/voice-archive`) and run `backup` again.
 
 The first backup to pCloud can take hours. The command shows no progress until restic ends. Do not stop it with Ctrl-C: that can leave a stale lock in the repository (see Problems).
 
@@ -81,16 +76,9 @@ The first backup to pCloud can take hours. The command shows no progress until r
 voice-archive restore-test --archive "$VOICE_ARCHIVE_ROOT"
 ```
 
-It does these steps:
+It runs `restic check`, restores the latest Snapshot of this Archive root into a temporary folder (mode 700, outside sync folders), compares each Original's SHA-256 with its file name, runs `verify` on the copy, reports Records added, changed or missing since the Snapshot, and deletes the folder. It fails if the repository has no Snapshot of this exact path.
 
-1. It runs `restic check`.
-2. It restores the latest Snapshot of this Archive root into a temporary folder (mode 700, outside sync folders). If the repository has no Snapshot of this exact path, the test fails.
-3. It compares each Original's SHA-256 with its file name.
-4. It runs `verify` on the restored copy.
-5. It reports Records added, changed or missing since the Snapshot.
-6. It deletes the folder.
-
-Exit 0 means steps 1 to 4 and 6 passed. **RESTORE TEST FAILED** means the backup is not proven. Run it after the first backup and now and then after that.
+Exit 0 means the copy is complete and verified. **RESTORE TEST FAILED** means the backup is not proven. Run it after the first backup and now and then after that.
 If it warns that Records are missing from the Archive root, run `voice-archive verify` on the live Archive.
 
 The test downloads the whole Snapshot from pCloud. The restored copy needs as much free space as the Archive root. It goes in the system temporary folder (`/tmp`); set `TMPDIR` to use another folder outside sync folders. If the command says the folder was not deleted, delete it by hand: it holds private audio.
@@ -111,8 +99,8 @@ restic -r $R restore --path "$A" "latest:$A" --target ~/restore-one --include "/
 sha256sum ~/restore-one/$F                  # the hash must equal the file name
 ```
 
-A Snapshot keeps the full absolute path of the Archive root. `restore latest` without `:$A` puts the files under `~/restore-one/home/...`. The `latest:$A` form restores the Archive root's contents directly into the target, and `--include` paths then start at the Archive root.
-Only `restore` into a new folder. Never restore into the live Archive root.
+A Snapshot keeps the absolute path of the Archive root. The `latest:$A` form restores the Archive root's contents directly into the target, so `--include` paths start at the Archive root. Without `:$A` the files land under `~/restore-one/home/...`.
+Only restore into a new folder. Never restore into the live Archive root.
 
 The `--path "$A"` option makes `latest` mean the newest Snapshot of this Archive root path. Use it when the repository holds several paths, for example after a move to a new PC.
 `latest` can be a bad Snapshot. restic exit 3 (incomplete backup) still saves a Snapshot, and `backup` reports it as a failure. Do this if the file is missing or `sha256sum` differs:
@@ -161,10 +149,10 @@ Repeat with the next older id until the hash equals the file name.
    voice-archive timeline --archive ~/archive-restored  # rebuilds the Timeline
    ```
 
-   If `verify` reports problems, the Snapshot may be incomplete (restic exit 3). Restore an older Snapshot into a new empty folder: `restic -r $R snapshots --path "$A"`, then `restore "<id>:$A"`. Run `verify` again.
-   The Snapshot does not hold `.staging/`. `import` makes it when needed, so `init` is optional.
+   If `verify` reports problems, the Snapshot may be incomplete (restic exit 3). Restore an older one into a new empty folder (see Restore one file), then run `verify` again.
+   The Snapshot has no `.staging/`. `import` makes it, so `init` is optional.
 
-7. Use the restored folder as the new Archive root: `export VOICE_ARCHIVE_ROOT=~/archive-restored` (also put it in `~/.bashrc`). The old PC's State root (backup log) is gone: the status shows "No backup known" until the next `backup`. This is correct. The new path also has no Snapshot yet, so run `backup` before `restore-test`.
+7. Use the restored folder as the new Archive root: `export VOICE_ARCHIVE_ROOT=~/archive-restored` (also put it in `~/.bashrc`). The old backup log is gone, so the status shows "No backup known" until the next `backup`. The new path has no Snapshot yet: run `backup` before `restore-test`.
 
 ## Problems
 
@@ -174,7 +162,6 @@ Do the shell setup above first.
 - **"another process holds the archive write lock":** an `import` or other write runs. Wait until it ends, then run the command again.
 - **pCloud or network unavailable:** `backup` fails with NOT REMOTELY PROTECTED. The local Archive is not harmed. Try again later. Until then, do not delete any source recordings.
 - **Lost restic password with no copy:** the backup cannot be read. Nothing can fix this. Make a new repository with a new password and back up again from the local Archive.
-- **Lost backup log:** harmless. The status shows "No backup known" until the next good backup.
 - **"No backup known" after an update:** log lines written before M1 s1h do not name the Archive root and repository, so they do not count. Run `backup` once.
-- **Damaged repository:** `restic -r $R check`. Keep the output. Do not run a repair command until you know what it changes.
+- **Damaged repository:** `restic -r $R check`. Keep the output. Run no repair command until you know what it changes.
 - **No `forget` or `prune`** runs in M1. The repository only grows (ADR 0002, ADR 0003).
