@@ -8,11 +8,11 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - Gate: owner ran rclone config, restic init, backup, restore-test and a one-file restore on real pCloud; confirmed working 2026-11-03.
 - s1g done: import works on a restored Archive (clean_staging makes .staging/; cmd_import catches OSError).
 - D-07 M1 end review done: docs/M1_END_REVIEW.md (F1-F8).
-- s1h done: F1 + F2 fixed (log names root + repo; restore-test uses `--path <root> latest`). Owner: run `backup`, then `restore-test`, on the real remote with s1h code (gate restore-test ran with the F2 bug; old log line no longer counts).
+- s1h done: F1 + F2 fixed (log names root + repo; restore-test uses `--path <root> latest`). Owner reran both on the real remote 2026-11-04: ok.
 - s1i-F4 done (RECOVERY.md: `--path "$A"`, older Snapshot id, stale init note; tested on synthetic repo).
 - s1i-F3 done (check_password_file refuses archive root, sync folder, git repo; 2 mutants).
 - s1j done: F5 (newest source time + "Records changed since" note from changes.jsonl/devices mtime), F6 (naive time = not protected), F7 (time and Clock checks taken inside the lock).
-- **Next: F8 accepted without code (2026-11-04). M1 close: mutation rerun done; owner reruns backup + restore-test on the real remote (s1h-s1j code).** Do not start M2.
+- **M1 closed 2026-11-04** (F1-F7 fixed, F8 accepted, mutation rerun, real-remote backup + restore-test ok, RECOVERY.md in Bitwarden). **Next: owner decides M2 start; do not start M2 before.**
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
@@ -32,6 +32,6 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - 140 tests pass. M1 close mutation run (after s1j): 115 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
 - restore-test logs nothing; no record of the last good restore-test. `restic check` does not read all data; the full restore does.
 - `backup` shows no live progress. Ctrl-C can leave a stale restic lock (RECOVERY.md covers `restic unlock`).
-- Kit: RECOVERY.md goes in a Bitwarden note. The limit is 10 000 characters of the ENCRYPTED value (about 7 400 bytes of text); tests/test_docs_size.py checks it (7 185 bytes now). Setup, backup and restore-test moved to docs/BACKUP.md. Owner pastes the new RECOVERY.md into Bitwarden.
+- Kit: RECOVERY.md goes in a Bitwarden note. The limit is 10 000 characters of the ENCRYPTED value (about 7 400 bytes of text); tests/test_docs_size.py checks it (7 185 bytes now). Setup, backup and restore-test moved to docs/BACKUP.md. Owner pasted the 7 185-byte version into Bitwarden 2026-11-04.
 - Kit: GitHub login listed (private repo). Bitwarden 2FA recovery code outside Bitwarden is advice in RECOVERY.md, not a decision: owner to confirm.
 - Windows lock (msvcrt) and Windows paths untested.
