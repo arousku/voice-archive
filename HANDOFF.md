@@ -1,7 +1,7 @@
 # HANDOFF (max 40 lines; history goes to docs/LOG.md)
 
-Milestone: M1 Preservation, slim restic (owner-approved 2026-11-03; ADR 0003). M0.6 done.
-Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
+Milestone: M2 Local Finnish transcription (owner-approved 2026-11-04). M1 closed (ADR 0003).
+Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on owner approval.
 
 ## Slices
 - s1a-s1f done: ADRs, backup log, `backup`, `restore-test`, README, real-restic tests, mutation run, RECOVERY.md pass.
@@ -12,7 +12,8 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - s1i-F4 done (RECOVERY.md: `--path "$A"`, older Snapshot id, stale init note; tested on synthetic repo).
 - s1i-F3 done (check_password_file refuses archive root, sync folder, git repo; 2 mutants).
 - s1j done: F5 (newest source time + "Records changed since" note from changes.jsonl/devices mtime), F6 (naive time = not protected), F7 (time and Clock checks taken inside the lock).
-- **M1 closed 2026-11-04** (F1-F7 fixed, F8 accepted, mutation rerun, real-remote backup + restore-test ok, RECOVERY.md in Bitwarden). **Next: owner decides M2 start; do not start M2 before.**
+- **M1 closed 2026-11-04** (F1-F7 fixed, F8 accepted, mutation rerun, real-remote backup + restore-test ok, RECOVERY.md in Bitwarden).
+- **M2 started 2026-11-04** (owner approved). Grilling Q1-Q26 done, all recommendations accepted. Next: s2a writes them into ADR 0004, docs/02, GLOSSARY, LOG.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
