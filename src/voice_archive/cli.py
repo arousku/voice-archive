@@ -1,4 +1,4 @@
-"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show."""
+"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show, benchmark."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import archive as arch
 from .records import RECORD_SCHEMA, RecordError
-from . import asr, backup, backup_log, correct, importer, migrate, restore_test, timeline, transcribe, verify as verifier
+from . import asr, backup, backup_log, benchmark, correct, importer, migrate, restore_test, timeline, transcribe, verify as verifier
 
 
 def _archive_arg(parser: argparse.ArgumentParser) -> None:
@@ -289,6 +289,25 @@ def cmd_show(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_benchmark(args: argparse.Namespace) -> int:
+    """Writes a private report with text; prints counts, timings and the report path only."""
+    archive = arch.open_archive(_require_root(args))
+    configs = benchmark.configs_for(benchmark.parse_list(args.models, "models"), args.device)
+    vads = benchmark.parse_vads(args.vad)
+    try:
+        path = benchmark.run_benchmark(archive, args.ids, configs, vads,
+                                       notice=lambda line: print(line, flush=True))
+    except KeyboardInterrupt:
+        return 130
+    except OSError as exc:
+        print(f"error: report not written: {exc}")
+        return 1
+    print(f"report: {path} (mode 600)")
+    print(benchmark.PRIVATE_NOTE)
+    print("No Record was changed.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voice-archive", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -368,6 +387,16 @@ def build_parser() -> argparse.ArgumentParser:
     shw.add_argument("id", help="Record id")
     shw.add_argument("--all", action="store_true", help="print the text of every version")
     shw.set_defaults(func=cmd_show)
+
+    bm = sub.add_parser("benchmark", help="compare models and VAD on chosen Records; writes a private "
+                                          "report (with text) in the State root, changes no Record")
+    _archive_arg(bm)
+    bm.add_argument("ids", nargs="+", help="Record ids to use as clips")
+    bm.add_argument("--models", default="large-v3,large-v3-turbo",
+                    help="comma-separated model folder names (default large-v3,large-v3-turbo)")
+    bm.add_argument("--vad", default="on,off", help="on, off or on,off (default on,off)")
+    bm.add_argument("--device", choices=("auto", "cuda", "cpu"), help="default from asr.toml (auto)")
+    bm.set_defaults(func=cmd_benchmark)
     return parser
 
 

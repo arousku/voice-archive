@@ -23,7 +23,13 @@ from .archive import ArchiveError
 CONFIG_NAME = "asr.toml"
 DEVICES = ("auto", "cuda", "cpu")
 DEFAULT_COMPUTE = {"cuda": "float16", "cpu": "int8"}
-DOWNLOAD_HINT = "hf download mobiuslabsgmbh/faster-whisper-large-v3-turbo --local-dir {path}"
+HUB_REPOS = {"large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+             "large-v3": "Systran/faster-whisper-large-v3"}  # from faster_whisper/utils.py 1.2.1
+
+
+def download_hint(model: str, path: Path) -> str:
+    repo = HUB_REPOS.get(model, "<huggingface repo of a CTranslate2 model>")
+    return f"hf download {repo} --local-dir {path}"
 
 
 @dataclass(frozen=True)
@@ -140,7 +146,7 @@ class FasterWhisperBackend:
         weights = model_path / "model.bin"
         if not weights.is_file():
             raise ArchiveError(f"no model at {model_path} (model.bin missing). The code never downloads a "
-                               f"model. Download it by hand: {DOWNLOAD_HINT.format(path=model_path)}")
+                               f"model. Download it by hand: {download_hint(config.model, model_path)}")
         if whisper_model is None:
             whisper_model, engine_version = _import_whisper_model()
         self.engine_version = engine_version or "unknown"
@@ -180,10 +186,19 @@ class FasterWhisperBackend:
                                        beam_size=1, vad_filter=False)
         list(segments)
 
-    def transcribe(self, audio: Path) -> list[asr.Segment]:
-        """Builds the full list here: decode and CUDA errors appear while the generator runs."""
-        segments, _info = self._model.transcribe(str(audio), language=self._config.language,
-                                                 beam_size=self._config.beam_size,
-                                                 vad_filter=self._config.vad_filter)
-        return [asr.Segment(float(s.start), float(s.end), s.text, _number(s.avg_logprob),
-                            _number(s.no_speech_prob)) for s in segments]
+    def transcribe(self, audio: Path, *, vad_filter: bool | None = None) -> list[asr.Segment]:
+        """Builds the full list here: decode and CUDA errors appear while the generator runs.
+
+        `vad_filter` is for `benchmark` only. `transcribe` never passes it, so `settings`
+        (copied into permanent entries) always matches the run. `last_durations` holds
+        (audio seconds, seconds after VAD) of the last call, None when unknown.
+        """
+        self.last_durations: tuple[float | None, float | None] = (None, None)
+        vad = self._config.vad_filter if vad_filter is None else vad_filter
+        segments, info = self._model.transcribe(str(audio), language=self._config.language,
+                                                beam_size=self._config.beam_size, vad_filter=vad)
+        out = [asr.Segment(float(s.start), float(s.end), s.text, _number(s.avg_logprob),
+                           _number(s.no_speech_prob)) for s in segments]
+        self.last_durations = (_number(getattr(info, "duration", None)),
+                               _number(getattr(info, "duration_after_vad", None)))
+        return out

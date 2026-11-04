@@ -10,9 +10,9 @@ Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on
 - s2c done: Record schema 3 + `migrate` (1->2->3; 2->3 drops processing.preservation, logs `removed`). clock-check refuses old-schema Records. Owner migrated the real archive 2026-11-04.
 - s2d done: asr.py (Backend, DummyBackend), transcribe.py, `transcribe` CLI. The CLI has no backend until s2f and never falls back to the dummy (entries are permanent).
 - s2e done: correct.py, `correct`, `show`; RECOVERY.md backup line names transcribe and correct (7 210 bytes). OWNER: update the Bitwarden note.
-- s2f-delegation done: .claude/agents/slice-worker.md + AGENTS.md Delegation section. Restart the session once so the agent is listed.
-- s2f done: asr_faster_whisper.py (asr.toml, local folder + local_files_only, HF_HUB_OFFLINE, CUDA warm-up then CPU int8 fallback), `transcribe --device`. 3 fw-* mutants killed.
-- Next: s2g `benchmark` (propose model first), s2h docs/ASR.md (Sonnet), then the M2 mutation run via slice-worker (add the other 7 ADR 0004 mutants to its spec first).
+- s2f done: asr_faster_whisper.py (asr.toml, local folder + local_files_only, HF_HUB_OFFLINE, CUDA warm-up then CPU int8 fallback), `transcribe --device`. 3 fw-* mutants killed. s2f-delegation: .claude/agents/slice-worker.md + AGENTS.md Delegation.
+- s2g done: benchmark.py, `benchmark <id>... [--models] [--vad] [--device]` (default large-v3,large-v3-turbo and on,off). Private report <State root>/benchmarks/*.md (600 in 700). OWNER before the gate: `hf download Systran/faster-whisper-large-v3 --local-dir ~/.local/state/voice-archive/models/large-v3`.
+- Next: s2h docs/ASR.md (Sonnet; include benchmark usage), then the M2 mutation run via slice-worker (add the other 7 ADR 0004 mutants to its spec first).
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
@@ -29,7 +29,7 @@ Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on
 ## Open gaps
 - restic 0.16.4, rclone v1.60.1. Snapshot paths are absolute; restore with `<id>:<root path>`. Excludes must be absolute. Exit 3 = incomplete. Details: docs/LOG.md.
 - Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
-- 245 tests pass (0 skipped with restic, model and espeak-ng present). MP3 through faster-whisper is first exercised at the owner's benchmark gate (espeak gives WAV only). The entry records the faster-whisper version, not ctranslate2. M1 close mutation run (after s1j): 115 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
+- 265 tests pass (0 skipped with restic, model and espeak-ng present). MP3 through faster-whisper is first exercised at the owner's benchmark gate (espeak gives WAV only). The entry records the faster-whisper version, not ctranslate2. M1 close mutation run (after s1j): 115 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
 - restore-test logs nothing; no record of the last good restore-test. `restic check` does not read all data; the full restore does.
 - `backup` shows no live progress. Ctrl-C can leave a stale restic lock (RECOVERY.md covers `restic unlock`).
 - Kit: RECOVERY.md goes in a Bitwarden note. The limit is 10 000 characters of the ENCRYPTED value (about 7 400 bytes of text); tests/test_docs_size.py checks it (7 210 bytes now). Setup, backup and restore-test moved to docs/BACKUP.md. Owner pasted the 7 185-byte version into Bitwarden 2026-11-04.

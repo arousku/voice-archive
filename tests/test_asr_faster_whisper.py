@@ -22,7 +22,7 @@ class Seg:
         self.avg_logprob, self.no_speech_prob = avg_logprob, no_speech_prob
 
 
-def fake_model(fail_load=(), fail_warm_up=(), segments=(), fail_after=None):
+def fake_model(fail_load=(), fail_warm_up=(), segments=(), fail_after=None, info=None):
     """A WhisperModel stand-in. `calls` records (path, kwargs); `runs` records (device, audio, kwargs)."""
 
     class FakeWhisperModel:
@@ -46,7 +46,7 @@ def fake_model(fail_load=(), fail_warm_up=(), segments=(), fail_after=None):
                     if fail_after is not None and i == fail_after:
                         raise RuntimeError("decode error in the middle")
                     yield seg
-            return gen(), None
+            return gen(), (None if warm_up else info)
 
     return FakeWhisperModel
 

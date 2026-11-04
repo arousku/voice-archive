@@ -19,7 +19,7 @@ import wave
 from pathlib import Path
 
 from voice_archive import asr_faster_whisper as fw
-from voice_archive import importer, records, transcribe
+from voice_archive import benchmark, importer, records, transcribe
 
 from .base import ArchiveTestCase
 from .test_transcribe import LATE
@@ -124,6 +124,23 @@ class RealAsrTests(ArchiveTestCase):
         self.assert_no_text_in(out + err, text)
         changes = (self.root / "history" / "changes.jsonl").read_text(encoding="utf-8")
         self.assert_no_text_in(changes, text)
+
+    def test_benchmark_vad_on_off_report_and_no_record_change(self):
+        before = self.snapshot(self.root)
+        lines: list[str] = []
+        config = fw.AsrConfig(model=MODEL, model_dir=MODEL_DIR)
+        path = benchmark.run_benchmark(self.archive, [self.ids["fi"]], [config], [True, False], notice=lines.append)
+        self.assertEqual(self.snapshot(self.root), before)
+        report = path.read_text(encoding="utf-8")
+        self.assertIn(f"### {MODEL}, VAD on", report)
+        self.assertIn(f"### {MODEL}, VAD off", report)
+        for vad in ("on", "off"):
+            row = next(line for line in report.splitlines() if line.startswith(f"| {MODEL} | {vad} | "))
+            self.assertRegex(row, r"\| 1 \| 0 \|")  # runs ok, errors
+            self.assertNotIn("| - |", row)  # audio and after-VAD seconds come from the engine
+        spoken = [line for line in report.splitlines() if line.startswith("- `")]
+        self.assertTrue(spoken)
+        self.assert_no_text_in("\n".join(lines), " ".join(spoken))
 
     def assert_no_text_in(self, output: str, text: str):
         words = [w.strip(".,!?") for w in text.split()]
