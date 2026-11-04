@@ -9,6 +9,13 @@ description = "Privacy-first, copy-only voice recording archive (M0)"
 requires-python = ">=3.12"
 dependencies = []
 
+[project.optional-dependencies]
+asr = [
+    "faster-whisper==1.2.1",
+    "nvidia-cublas-cu12==12.9.3.13",
+    "nvidia-cudnn-cu12==9.27.0.42",
+]
+
 [project.scripts]
 voice-archive = "voice_archive.cli:main"
 

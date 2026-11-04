@@ -13,7 +13,7 @@ Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on
 - s1i-F3 done (check_password_file refuses archive root, sync folder, git repo; 2 mutants).
 - s1j done: F5 (newest source time + "Records changed since" note from changes.jsonl/devices mtime), F6 (naive time = not protected), F7 (time and Clock checks taken inside the lock).
 - **M1 closed 2026-11-04** (F1-F7 fixed, F8 accepted, mutation rerun, real-remote backup + restore-test ok, RECOVERY.md in Bitwarden).
-- **M2 started 2026-11-04** (owner approved). Grilling Q1-Q26 done, all recommendations accepted. s2a done (ADR 0004, docs/02, GLOSSARY, LOG). Next: s2b spike (Opus 5.5, medium); needs owner go and `pip install` approval.
+- **M2 started 2026-11-04** (owner approved). Grilling Q1-Q26 done, all recommendations accepted. s2a done (ADR 0004, docs/02, GLOSSARY, LOG). s2b in progress: `[asr]` extra installed (faster-whisper 1.2.1 + cuBLAS/cuDNN wheels), CUDA libs load via ctypes preload, espeak-ng 1.51 installed. **Blocked:** owner downloads the model (command in docs/LOG.md 2026-11-04 s2b), then run `scripts/asr_spike.py` (Opus 5.5, medium) and log timings.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
