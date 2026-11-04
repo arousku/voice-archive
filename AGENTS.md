@@ -28,6 +28,11 @@ This file governs work in this repository for Codex, Claude Code, or other codin
 - Test data must disagree with the code under test. Do not derive an expected value from the code's own logic. Example: compute the expected SHA-256 by an independent method, and use fixtures with a wrong mtime.
 - A passing test proves little. At the end of each milestone, break the code on purpose with hand-listed mutants. Run them on a copy of the tree. Every mutant must fail a test. Report each mutant that survives. New mutants cover only safety rules: rules where a bug loses data or shows a false OK. Per slice, run the unit tests only.
 - Write each open gap in `HANDOFF.md`.
+- Never wait with `pgrep -f name` in a shell loop: it matches its own command line and never ends. Wait on a PID or a marker file, with a timeout. A background-task notice can describe only its wrapper command: check that the real process ended.
+- A document with an outside size limit gets a test that uses the limit's own measure. `docs/RECOVERY.md` lives in a Bitwarden note: the limit counts the encrypted value (`tests/test_docs_size.py`). After each edit, tell the owner to update the note. Do not make a second copy of a document to fit a limit.
+- A fake of an external tool encodes our belief about it. Add a few tests against the real tool (restic) with data that can disagree, such as two Archive roots in one repository.
+- A record of "done" (backup log, status line) names what it covers: Archive root and repository. A check for "latest" filters by what it checks.
+- At each milestone, run an end review in a fresh session with a larger model, before the owner's gate on the real system.
 - Lessons from this project: `docs/lessons-learned.md`.
 - Source of these rules: `ai-context/lessons/bagbadger.md`. That project reverse-engineers binaries, so some of its lessons do not fit here. The mutation rule was changed for this project on 2026-11-03.
 
