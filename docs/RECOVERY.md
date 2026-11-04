@@ -19,7 +19,7 @@ Keep these in Bitwarden (optional: paper copy in a safe place). **Never** in pCl
 2. The repository address: `rclone:pcloud:voice-archive-restic`.
 3. The pCloud account login (2FA recovery codes included).
 4. The rclone remote name (`pcloud`) and the region (EU).
-5. A copy of `docs/RECOVERY_KIT.md`, the short version of this file (about 3 000 characters; Bitwarden notes allow 10 000, and this file is longer). Update the Bitwarden copy when RECOVERY_KIT.md changes. The project is in a private GitHub repository (`arousku/voice-archive`), so the GitHub login is also necessary to install it. restic alone can restore the files.
+5. A copy of `docs/RECOVERY_KIT.md`. Bitwarden notes allow 10 000 characters and this file is longer, so a script builds the kit from the restore and problem sections of this file: `python3 scripts/make_recovery_kit.py`. A test fails if the kit is stale. Paste the kit into Bitwarden again after each change. The project is in a private GitHub repository (`arousku/voice-archive`), so the GitHub login is also necessary to install it. restic alone can restore the files.
 
 The Bitwarden master password differs from the pCloud password. Both accounts use 2FA.
 If you lose the PC and the phone together, you need the Bitwarden 2FA recovery code. Keep that code outside Bitwarden, for example on the paper copy.

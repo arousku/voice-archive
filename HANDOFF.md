@@ -32,6 +32,6 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - 140 tests pass. M1 close mutation run (after s1j): 115 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
 - restore-test logs nothing; no record of the last good restore-test. `restic check` does not read all data; the full restore does.
 - `backup` shows no live progress. Ctrl-C can leave a stale restic lock (RECOVERY.md covers `restic unlock`).
-- Kit: RECOVERY.md (10.5k chars) is too long for a Bitwarden note (max 10 000). Use docs/RECOVERY_KIT.md (3.2k) instead; owner replaces the Bitwarden note with it. restic password stored in Bitwarden (owner, 2026-11-03). pCloud and GitHub logins with 2FA codes: owner checks.
+- Kit: RECOVERY.md (10.5k chars) is too long for a Bitwarden note (max 10 000). Use docs/RECOVERY_KIT.md (generated from RECOVERY.md by scripts/make_recovery_kit.py; test keeps it fresh); owner pastes it into Bitwarden. restic password stored in Bitwarden (owner, 2026-11-03). pCloud and GitHub logins with 2FA codes: owner checks.
 - Kit: GitHub login listed (private repo). Bitwarden 2FA recovery code outside Bitwarden is advice in RECOVERY.md, not a decision: owner to confirm.
 - Windows lock (msvcrt) and Windows paths untested.
