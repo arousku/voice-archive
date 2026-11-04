@@ -72,7 +72,7 @@ Import options: `--device NAME` (default `unknown`), `--recursive` (sub-folders;
 ### Timeline and recorder time (M0.6)
 
 ```bash
-voice-archive migrate --dry-run     # records from before M0.6: show the time fix
+voice-archive migrate --dry-run     # older Records: show the move to schema 3
 voice-archive migrate               # explicit, logged in history/changes.jsonl
 voice-archive timeline              # copies ordered by Recorded time
 voice-archive timeline --rebuild    # recopy everything

@@ -42,7 +42,8 @@ def select_pending(archive: Archive, retry_failed: bool = False, limit: int | No
         try:
             record = rec.load_record(path)
         except rec.RecordError:
-            continue  # verify reports it; a bad sidecar must not stop the others
+            ids.append(path.stem)  # reported as an error per Record, so the run cannot look clean
+            continue
         if record["processing"].get("transcription") in wanted:
             ids.append(record["id"])
     return ids[:limit] if limit is not None else ids
@@ -99,7 +100,10 @@ def transcribe_records(archive: Archive, backend: asr.Backend, ids: list[str], a
     migrate.require_current_schema(archive, "transcribe")
     outcomes = []
     for rec_id in ids:
-        outcome = _one(archive, backend, rec_id, again, notice, lock_wait, sleep)
+        try:
+            outcome = _one(archive, backend, rec_id, again, notice, lock_wait, sleep)
+        except OSError as exc:  # atomic writes: the Record file is old or new, never half
+            outcome = Outcome(rec_id, "error", f"write failed: {exc}")
         outcomes.append(outcome)
         notice(_line(outcome))
     return outcomes

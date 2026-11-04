@@ -240,6 +240,24 @@ class TranscribeTests(TranscribeBase):
         out = self.run_ids(asr.DummyBackend(default=SEGS), [HELLO, WORLD])
         self.assertEqual([o.status for o in out], ["error", "done"])
 
+    def test_unreadable_sidecar_is_selected_and_reported(self):
+        self.path(HELLO).write_text("{broken", encoding="utf-8")
+        self.assertEqual(transcribe.select_pending(self.archive), [HELLO, WORLD])
+        self.assertEqual([o.status for o in self.pending(asr.DummyBackend(default=SEGS))], ["error", "done"])
+
+    def test_write_error_is_reported_and_run_continues(self):
+        real = transcribe.atomic_write_bytes
+        def fail_hello(path, data):
+            if path.stem == HELLO:
+                raise OSError("disk full")
+            real(path, data)
+        before = self.path(HELLO).read_bytes()
+        with mock.patch.object(transcribe, "atomic_write_bytes", fail_hello):
+            out = self.pending(asr.DummyBackend(default=SEGS))
+        self.assertEqual([o.status for o in out], ["error", "done"])
+        self.assertIn("disk full", out[0].detail)
+        self.assertEqual(self.path(HELLO).read_bytes(), before)
+
     def test_old_schema_refused(self):
         record = self.load(HELLO)
         record["schema_version"] = 2
