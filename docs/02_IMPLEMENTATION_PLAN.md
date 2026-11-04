@@ -43,13 +43,18 @@ Deliver (slim restic, ADR 0003; owner-approved 2026-11-03):
 
 **Goal:** Keep recordings useful even when ASR fails.
 
-Deliver:
-- Local ASR interface (`transcribe(audio_path, config) -> segments + metadata`); a dummy backend in tests and a locally installed `faster-whisper` backend (or benchmarked equivalent). No API calls. CPU fallback if GPU/CUDA/CTranslate2 incompatible with Windows/WSL; no pipeline crash destroys preserved audio.
-- Store exact raw machine output, model name/version/settings, language, segments/timestamps if supplied, processing state. Corrected transcript is separate from raw original; every correction traceable. Missing confidence must remain unknown rather than invented.
-- Test Finnish, short clips, mixed Finnish/English, silence/pocket noise, names and child speech. Child quote status defaults *unverified* and must be personally audio-checked before display as verified quote.
-- CLI commands `transcribe --pending` and `correct <id>` (or simple UI); never retranscribe by overwriting corrections; version reprocessing.
+Design: ADR 0004 (owner-approved 2026-11-04). Every result is a machine caption; M2 has no Verified transcript and no child-quote flag.
 
-**Gate:** A small private on-device benchmark with real Kodak clips reviewed locally by the user, including latency and meaningful errors. Do not copy transcripts into coding-agent logs.
+Deliver, in slices:
+- s2a docs. s2b spike (install, CUDA/CPU check, one espeak clip). s2c schema 3 + `migrate`.
+- s2d ASR interface, dummy backend, `transcribe --pending/--again`, lock per write, failure state, hash check.
+- s2e `correct`, `show`. s2f `faster-whisper` backend, `asr.toml`, real-backend tests.
+- s2g `benchmark` report. s2h `docs/ASR.md` (setup, model download, offline run).
+- End: eight safety mutants, fresh-session end review with a larger model, then the owner's gate.
+
+Rules: no API calls; code never downloads a model (`local_files_only=True`); CPU fallback with a warning; no failure destroys audio; re-run adds a Transcription and never replaces an older one or a Correction; missing confidence stays unknown.
+
+**Gate:** A small private on-device benchmark with real Kodak clips reviewed locally by the user, including latency and meaningful errors (`large-v3` vs `large-v3-turbo`, VAD on and off). Do not copy transcripts into coding-agent logs.
 
 ## Audio removal (after M2; not approved yet)
 

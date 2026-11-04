@@ -16,6 +16,14 @@ _Avoid_: Starred, favourite, saved
 A transcript that the owner confirmed against the audio, with the date and a method label (`listened`, `skimmed` or `no-speech`). The label states how sure the check was. Raw ASR text and each correction stay as separate history.
 _Avoid_: Final transcript, correct transcript, quote
 
+**Transcription**:
+One ASR run's raw output for one Original, with model and settings. A machine caption, never a quote.
+_Avoid_: transcript (alone), result, ASR text
+
+**Correction**:
+The owner's full replacement text, based on one Transcription or one earlier Correction. It is not a Verified transcript.
+_Avoid_: edit, fix, final
+
 **Record**:
 The one portable description of one unique Original, identified by its SHA-256. It holds all provenance, transcripts and corrections for that Original.
 _Avoid_: Recording, entry, item

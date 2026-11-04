@@ -1,0 +1,32 @@
+# Local Finnish transcription (M2)
+
+M2 adds local ASR with `faster-whisper` only. No cloud call, no model download by code. The owner approved the design on 2026-11-04 after a 26-question grilling. Every result is a machine caption. M2 has no Verified transcript and no child-quote flag; the confirm step belongs to the removal slice (ADR 0002).
+
+## Decisions
+
+- **Engine and install.** `faster-whisper` is the only engine. The benchmark compares `large-v3` and `large-v3-turbo`. A Finnish fine-tune is tried only if the benchmark shows bad Finnish errors. ASR packages are an optional extra (`pip install -e .[asr]`) with pinned versions. The core install stays dependency-free.
+- **Model files.** They live in `<State root>/models/` (about 3 GB). They are not irreplaceable and are not in the backup. Code loads them with `local_files_only=True`. The owner downloads the model by hand with the command in `docs/ASR.md`.
+- **Defaults.** Language is fixed `fi`. `device=auto` tries CUDA (float16), then CPU (int8) with one warning line. VAD is on. `<State root>/asr.toml` holds the defaults (`model`, `model_dir`, `device`, `compute_type`, `language`, `beam_size`, `vad_filter`), read with `tomllib`. Command flags override the file.
+- **Storage.** Each Transcription is an entry in the Record's `transcriptions[]`, in the same Sidecar. Fields: `id`, `created_at`, `engine`, `engine_version`, `model`, `model_sha256`, `device`, `compute_type`, `settings`, `audio_sha256`, `elapsed_seconds`, `text`, `segments[]` (`start`, `end`, `text`, `avg_logprob`, `no_speech_prob`). There is no `confidence` field.
+- **Corrections.** `corrections[]` entries hold the full text: `id`, `created_at`, `based_on` (a Transcription or an earlier Correction), `text`, `note`. Segment timings are not corrected. Current text is the newest Correction, else the newest Transcription. A newer Transcription never replaces a Correction; `show` notes it.
+- **State.** `processing.transcription` is `pending`, `done` or `failed`. A failure sets `processing.transcription_error: {at, message, model}` and adds no entry. An interrupted run leaves the Record `pending`. Silence gives an entry with `text: ""` and `segments: []`, status `done`.
+- **Commands.**
+  - `transcribe --pending [--retry-failed] [--limit N]` never touches a `done` Record.
+  - `transcribe --again <id>...|--all [--model X]` adds a new entry and never removes an older one.
+  - `correct <id>` opens `$EDITOR` on a mode-600 file in `<State root>/tmp/`, deleted afterwards. An empty or unchanged file adds nothing. `--from-file <path>` is for scripts and tests.
+  - `show <id> [--all]` prints the current text and a one-line list of versions. It changes nothing.
+  - `benchmark <id>... --models ... [--vad on,off]` writes a mode-600 Markdown report in the State root and nothing to Records.
+- **Safety.**
+  - `transcribe` hashes the Original first. A mismatch skips the Record with an error and leaves it `pending`. The entry stores the hash it checked.
+  - It takes the archive lock only for each Record write: transcribe without the lock, take the lock, read the Record again, append, write atomically, release. `import` and `backup` can run between Records.
+  - With no good backup, it prints **NOT REMOTELY PROTECTED** and continues. After the run it prints "Records changed since… run backup".
+  - It prints counts and timings only, never transcript text. Only `show` prints text. A coding agent never runs `transcribe`, `show` or `benchmark` on the real archive.
+- **Schema 3.** New fields and states need schema 3 and an explicit `migrate` step from 2. Schema 3 also drops the unused `processing.preservation`.
+- **Timeline.** It gets no transcript files. Text views wait for M3.
+- **Tests.** The dummy backend covers the logic. A few real-backend tests use `espeak-ng` speech (apt, owner-approved), generated at test time and skipped when no model is installed. They check the pipeline, not accuracy. The owner's private benchmark checks accuracy.
+
+## Consequences
+
+- Transcripts are permanent and belong to the Record (ADR 0002), so Sidecars grow by hundreds of KB per hour of audio.
+- The M2 gate is the owner's private benchmark on real Kodak clips. No transcript text goes into coding-agent logs.
+- Eight safety mutants must fail a test: re-run replaces a Transcription; a Transcription replaces a Correction; a failure sets `done`; `transcribe` prints text; a hash mismatch is ignored; an unchanged editor file adds a Correction; a write outside the lock or without a re-read; `local_files_only` dropped.

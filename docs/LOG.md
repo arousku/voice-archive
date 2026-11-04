@@ -26,3 +26,4 @@
 - 2026-11-04: Added docs/lessons-learned.md (M0 and M1 lessons). Not yet copied to ai-context/lessons/ (owner reviews first).
 - 2026-11-04: AGENTS.md working rules extended from docs/lessons-learned.md (wait loops, size-limited docs, fakes vs real tools, done-records name their scope, end review before gate).
 - 2026-11-04: M1 closed. Owner ran `backup` (snapshot 4deb0afd) and `restore-test` on the real pCloud remote with the s1j code: 32 Originals match, 32 Records, verify 0 problems, 0 added/changed/missing. Status line works with root-bound log. RECOVERY.md pasted into Bitwarden.
+- 2026-11-04: M2 grilling Q1-Q26 done, all recommendations accepted. s2a: ADR 0004, docs/02 M2 section, GLOSSARY (Transcription, Correction) written. No code yet.
