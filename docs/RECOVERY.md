@@ -1,8 +1,9 @@
 # Recovery
 
-**Status: M1 gate passed 2026-11-03.** The owner ran first-time setup, `backup`, `restore-test` and a one-file restore on the real pCloud remote. The commands below were also run on synthetic data (restic 0.16.4). `git clone` of the project is untested.
+**Status: M1 gate passed 2026-11-03** (real pCloud remote; commands also run on synthetic data, restic 0.16.4). `git clone` of the project is untested.
 
-Goal: restore the Archive from pCloud on a new PC, using only this file and the Recovery kit. No developer memory needed.
+Goal: restore the Archive from pCloud on a new PC, using only this file and the Recovery kit.
+This file is kept in a Bitwarden note, so it stays short. Setup, `backup` and `restore-test` are in `docs/BACKUP.md`.
 
 ## What protects the Archive
 
@@ -22,7 +23,7 @@ Keep these in Bitwarden (optional: paper copy in a safe place). **Never** in pCl
 5. A copy of this file. The project is in a private GitHub repository (`arousku/voice-archive`), so the GitHub login is also necessary to install it. restic alone can restore the files.
 
 The Bitwarden master password differs from the pCloud password. Both accounts use 2FA.
-If you lose the PC and the phone together, you need the Bitwarden 2FA recovery code. Keep that code outside Bitwarden, for example on the paper copy.
+If you lose the PC and the phone together, you need the Bitwarden 2FA recovery code. Keep that code outside Bitwarden (paper copy).
 
 ## Secrets on the PC
 
@@ -33,7 +34,7 @@ restic gets the password only through `RESTIC_PASSWORD_FILE`. Never put it on a 
 
 ## Shell setup for the restic commands
 
-Each block below that runs `restic` directly needs these two lines in the same shell first:
+Run these two lines in the same shell before any `restic` block below:
 
 ```bash
 export RESTIC_PASSWORD_FILE=~/.config/voice-archive/restic-password
@@ -42,51 +43,9 @@ R=rclone:pcloud:voice-archive-restic
 
 If restic asks for a password, the `export` line is missing.
 
-## First-time setup (owner runs these)
-
-```bash
-sudo apt install restic rclone          # restic 0.16.4, rclone 1.60.1 tested
-rclone config                           # new remote "pcloud", type pcloud, choose the EU region; browser login
-mkdir -p ~/.config/voice-archive && chmod 700 ~/.config/voice-archive
-# write a long random password into the file, then store it in Bitwarden at once:
-( umask 077; openssl rand -base64 32 > ~/.config/voice-archive/restic-password )
-export RESTIC_PASSWORD_FILE=~/.config/voice-archive/restic-password
-restic -r rclone:pcloud:voice-archive-restic init
-```
-
-Check: `restic -r rclone:pcloud:voice-archive-restic snapshots` lists zero snapshots and asks for no password.
-
-## Back up
-
-```bash
-voice-archive backup --archive "$VOICE_ARCHIVE_ROOT"
-```
-
-The command uses the repository and the password file above. `--repo` and `--password-file` (or `RESTIC_REPOSITORY` and `RESTIC_PASSWORD_FILE`) change them.
-It takes the Archive write lock, so it stops if an `import` runs.
-
-On failure the command prints **NOT REMOTELY PROTECTED** and exits non-zero. Nothing is deleted. Fix the cause and run it again.
-One failure prints "snapshot … was made, but the backup log was not written". The Snapshot exists, but `list` and `import` do not show it. Fix the State root (`~/.local/state/voice-archive`) and run `backup` again.
-
-The first backup to pCloud can take hours. The command shows no progress until restic ends. Do not stop it with Ctrl-C: that can leave a stale lock in the repository (see Problems).
-
-## Check the backup
-
-```bash
-voice-archive restore-test --archive "$VOICE_ARCHIVE_ROOT"
-```
-
-It runs `restic check`, restores the latest Snapshot of this Archive root into a temporary folder (mode 700, outside sync folders), compares each Original's SHA-256 with its file name, runs `verify` on the copy, reports Records added, changed or missing since the Snapshot, and deletes the folder. It fails if the repository has no Snapshot of this exact path.
-
-Exit 0 means the copy is complete and verified. **RESTORE TEST FAILED** means the backup is not proven. Run it after the first backup and now and then after that.
-If it warns that Records are missing from the Archive root, run `voice-archive verify` on the live Archive.
-
-The test downloads the whole Snapshot from pCloud. The restored copy needs as much free space as the Archive root. It goes in the system temporary folder (`/tmp`); set `TMPDIR` to use another folder outside sync folders. If the command says the folder was not deleted, delete it by hand: it holds private audio.
-
 ## Restore one file (works with restic alone)
 
 Find the Record id with `voice-archive list`, for example `rec-89ac1358134106a2`. The 16 characters after `rec-` start the hash of the Original.
-Do the shell setup above first.
 
 ```bash
 restic -r $R snapshots                      # the Paths column shows the Archive root path, e.g. /home/arttu/voice-archive
@@ -164,4 +123,3 @@ Do the shell setup above first.
 - **Lost restic password with no copy:** the backup cannot be read. Nothing can fix this. Make a new repository with a new password and back up again from the local Archive.
 - **"No backup known" after an update:** log lines written before M1 s1h do not name the Archive root and repository, so they do not count. Run `backup` once.
 - **Damaged repository:** `restic -r $R check`. Keep the output. Run no repair command until you know what it changes.
-- **No `forget` or `prune`** runs in M1. The repository only grows (ADR 0002, ADR 0003).

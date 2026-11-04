@@ -86,7 +86,7 @@ Supported extensions: `.wav .mp3 .m4a`. Other files are reported and skipped. `.
 
 ### Backup and restore-test (M1)
 
-Setup, the Recovery kit and recovery steps are in `docs/RECOVERY.md`. Needs `restic` and `rclone` (from apt) and a restic password file with mode 600.
+Setup, `backup` and `restore-test` are in `docs/BACKUP.md`. The Recovery kit and recovery steps are in `docs/RECOVERY.md`. Needs `restic` and `rclone` (from apt) and a restic password file with mode 600.
 
 ```bash
 voice-archive backup          # restic Snapshot of the Archive root to rclone:pcloud:voice-archive-restic
@@ -113,4 +113,4 @@ Tests use only synthetic data, run offline, and keep the archive in a temporary 
 - The Finnish time-change rule is written in code (EU rule). The hour around a change is ambiguous.
 - Kodak names before 2020-01-01 count as a reset clock.
 - `fsync` calls cannot be checked by tests.
-- `backup` and `restore-test` show no progress while restic runs. Ctrl-C can leave a stale restic lock: see `docs/RECOVERY.md`.
+- `backup` and `restore-test` show no progress while restic runs. Ctrl-C can leave a stale restic lock: see `docs/BACKUP.md` and `docs/RECOVERY.md`.

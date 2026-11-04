@@ -33,7 +33,7 @@ Deliver (slim restic, ADR 0003; owner-approved 2026-11-03):
 - `backup`: takes the archive lock (stops with a message if an import runs), checks that the Archive root is not in OneDrive, pCloud Drive or any auto-sync folder, and runs restic with the rclone backend to pCloud. The snapshot holds the Archive root without `.staging/` and `.lock`. Password only through `RESTIC_PASSWORD_FILE`. On failure: **NOT REMOTELY PROTECTED**, non-zero exit, nothing deleted. Not run automatically after `import`. The owner runs it promptly after an import.
 - `restore-test`: `restic check`, then a full restore of the latest snapshot into a new temporary folder (mode 700, not in a sync folder). Check each Original's SHA-256 against its name, report Records changed since the snapshot, delete the folder even on failure.
 - A backup log in the State root. `list` and `import` print "Last good backup: …; N Records imported since".
-- `docs/RECOVERY.md`: setup, Recovery kit, restore one file and all files on a new PC, `restic unlock`, credential handling, and what happens when pCloud or the network is unavailable. Don't treat the VPS relay as a backup.
+- `docs/RECOVERY.md` (kept under ~7 400 bytes for a Bitwarden note; setup, backup and restore-test are in `docs/BACKUP.md`): setup, Recovery kit, restore one file and all files on a new PC, `restic unlock`, credential handling, and what happens when pCloud or the network is unavailable. Don't treat the VPS relay as a backup.
 - Keys never in pCloud; one copy in a separate end-to-end encrypted account (the owner's Bitwarden).
 - No `forget`/`prune` until audio removal exists (ADR 0002). Tests use a fake runner and a local restic repository; no test touches pCloud.
 

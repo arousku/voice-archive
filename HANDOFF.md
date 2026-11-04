@@ -32,6 +32,6 @@ Branch: ccr-151f37d3-rpa3fl. Commit per slice. Push only on owner approval.
 - 140 tests pass. M1 close mutation run (after s1j): 115 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
 - restore-test logs nothing; no record of the last good restore-test. `restic check` does not read all data; the full restore does.
 - `backup` shows no live progress. Ctrl-C can leave a stale restic lock (RECOVERY.md covers `restic unlock`).
-- Kit: RECOVERY.md must stay under 10 000 characters (Bitwarden note limit; tests/test_docs_size.py). Now 9.9k: trim before adding. Owner pastes the new version into Bitwarden.
+- Kit: RECOVERY.md goes in a Bitwarden note. The limit is 10 000 characters of the ENCRYPTED value (about 7 400 bytes of text); tests/test_docs_size.py checks it (7 185 bytes now). Setup, backup and restore-test moved to docs/BACKUP.md. Owner pastes the new RECOVERY.md into Bitwarden.
 - Kit: GitHub login listed (private repo). Bitwarden 2FA recovery code outside Bitwarden is advice in RECOVERY.md, not a decision: owner to confirm.
 - Windows lock (msvcrt) and Windows paths untested.
