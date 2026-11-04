@@ -1,4 +1,4 @@
-"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test."""
+"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import archive as arch
 from .records import RECORD_SCHEMA, RecordError
-from . import backup, backup_log, importer, migrate, restore_test, timeline, verify as verifier
+from . import asr, backup, backup_log, importer, migrate, restore_test, timeline, transcribe, verify as verifier
 
 
 def _archive_arg(parser: argparse.ArgumentParser) -> None:
@@ -210,6 +210,48 @@ def cmd_restore_test(args: argparse.Namespace) -> int:
     return 0
 
 
+def _make_backend(args: argparse.Namespace) -> asr.Backend:
+    """The real backend arrives in s2f. Never fall back to the dummy: its entries would be permanent."""
+    raise arch.ArchiveError("no ASR backend installed yet (faster-whisper arrives in M2 slice s2f)")
+
+
+def cmd_transcribe(args: argparse.Namespace) -> int:
+    """Prints counts and timings only, never transcript text (ADR 0004)."""
+    if args.pending == bool(args.again):
+        raise arch.ArchiveError("use exactly one of --pending or --again")
+    if args.again and bool(args.ids) == args.all:
+        raise arch.ArchiveError("--again needs Record ids or --all, not both")
+    if args.pending and (args.ids or args.all):
+        raise arch.ArchiveError("--pending takes no Record ids; use --again <id>")
+    if args.again and (args.retry_failed or args.limit is not None):
+        raise arch.ArchiveError("--retry-failed and --limit work only with --pending")
+    archive = arch.open_archive(_require_root(args))
+    backend = _make_backend(args)
+    if backup_log.last_good_backup(archive.root, backup.configured_repo()) is None:
+        print(backup.NOT_PROTECTED)
+    if args.pending:
+        ids = transcribe.select_pending(archive, args.retry_failed, args.limit)
+    else:
+        ids = transcribe.select_all(archive) if args.all else args.ids
+    print(f"{len(ids)} Record(s) to transcribe with {backend.model} on {backend.device}/{backend.compute_type}",
+          flush=True)
+    try:
+        outcomes = transcribe.transcribe_records(archive, backend, ids, again=bool(args.again),
+                                                 notice=lambda line: print(line, flush=True))
+    except KeyboardInterrupt:
+        print("interrupted: the current Record is left as it was")
+        print(backup_log.status_line(archive, backup.configured_repo()))
+        return 130
+    counts: dict[str, int] = {}
+    for item in outcomes:
+        counts[item.status] = counts.get(item.status, 0) + 1
+    total = sum(o.elapsed_seconds or 0 for o in outcomes)
+    print((", ".join(f"{n} {status}" for status, n in sorted(counts.items())) or "nothing to do")
+          + f"; ASR time {total:.1f}s")
+    print(backup_log.status_line(archive, backup.configured_repo()))
+    return 1 if counts.get("error") or counts.get("failed") else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voice-archive", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -266,6 +308,16 @@ def build_parser() -> argparse.ArgumentParser:
     _archive_arg(rt)
     _repo_args(rt)
     rt.set_defaults(func=cmd_restore_test)
+    trn = sub.add_parser("transcribe", help="add machine-caption Transcriptions (local ASR, ADR 0004)")
+    _archive_arg(trn)
+    trn.add_argument("ids", nargs="*", help="Record ids (with --again)")
+    trn.add_argument("--pending", action="store_true", help="transcribe pending Records; never touches done ones")
+    trn.add_argument("--again", action="store_true", help="add a new Transcription; older ones are kept")
+    trn.add_argument("--all", action="store_true", help="with --again: every Record")
+    trn.add_argument("--retry-failed", action="store_true", help="with --pending: also failed Records")
+    trn.add_argument("--limit", type=int, help="with --pending: at most N Records")
+    trn.add_argument("--model", help="model name (default from asr.toml, s2f)")
+    trn.set_defaults(func=cmd_transcribe)
     return parser
 
 

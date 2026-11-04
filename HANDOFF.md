@@ -8,7 +8,8 @@ Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on
 - M2 started 2026-11-04. s2a done (ADR 0004, docs/02, GLOSSARY).
 - s2b done: `[asr]` extra (faster-whisper 1.2.1, av 18.1.0, cuBLAS/cuDNN wheels with ctypes preload). Spike on espeak clip: CUDA fp16 and CPU int8 both exact; CPU about 2x real time. Model large-v3-turbo in State root.
 - s2c done: Record schema 3 + `migrate` (1->2->3; 2->3 drops processing.preservation, logs `removed`). clock-check refuses old-schema Records. Owner migrated the real archive 2026-11-04.
-- Next: s2d (Opus 5.5, medium): ASR interface, dummy backend, `transcribe --pending/--again`, lock per write, failure state, hash check.
+- s2d done: asr.py (Backend, DummyBackend), transcribe.py, `transcribe` CLI. The CLI has no backend until s2f and never falls back to the dummy (entries are permanent).
+- Next: s2e `correct`, `show` (Opus 5.5, medium).
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
@@ -25,9 +26,11 @@ Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on
 ## Open gaps
 - restic 0.16.4, rclone v1.60.1. Snapshot paths are absolute; restore with `<id>:<root path>`. Excludes must be absolute. Exit 3 = incomplete. Details: docs/LOG.md.
 - Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
-- 160 tests pass. M1 close mutation run (after s1j): 115 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
+- 189 tests pass. M1 close mutation run (after s1j): 115 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
 - restore-test logs nothing; no record of the last good restore-test. `restic check` does not read all data; the full restore does.
 - `backup` shows no live progress. Ctrl-C can leave a stale restic lock (RECOVERY.md covers `restic unlock`).
 - Kit: RECOVERY.md goes in a Bitwarden note. The limit is 10 000 characters of the ENCRYPTED value (about 7 400 bytes of text); tests/test_docs_size.py checks it (7 185 bytes now). Setup, backup and restore-test moved to docs/BACKUP.md. Owner pasted the 7 185-byte version into Bitwarden 2026-11-04.
 - Kit: GitHub login listed (private repo). Bitwarden 2FA recovery code outside Bitwarden is advice in RECOVERY.md, not a decision: owner to confirm.
 - Windows lock (msvcrt) and Windows paths untested.
+- ADR 0004 gap, agent's choice in s2d: `--again` failing on a `done` Record writes nothing (state stays done, no transcription_error). Owner to confirm.
+- Lock wait during transcribe: up to 30 min per Record, then the result is dropped and the Record stays pending.

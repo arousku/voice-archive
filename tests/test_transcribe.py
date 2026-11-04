@@ -271,3 +271,50 @@ class TranscriptionValidationTests(TranscribeBase):
         record["transcriptions"][0]["audio_sha256"] = SHA_WORLD
         with self.assertRaises(records.RecordError):
             records.validate_record(record)
+
+
+class TranscribeCliTests(TranscribeBase):
+    def cli(self, backend, *args):
+        with mock.patch("voice_archive.cli._make_backend", return_value=backend):
+            return self.run_cli("transcribe", "--archive", str(self.root), *args)
+
+    def test_no_real_backend_yet_and_no_dummy_fallback(self):
+        code, out, err = self.run_cli("transcribe", "--archive", str(self.root), "--pending")
+        self.assertEqual(code, 2)
+        self.assertIn("no ASR backend", err)
+        self.assertEqual(self.load(HELLO)["transcriptions"], [])
+
+    def test_pending_prints_counts_not_text(self):
+        code, out, err = self.cli(asr.DummyBackend(default=SEGS), "--pending")
+        self.assertEqual(code, 0)
+        self.assertIn("NOT REMOTELY PROTECTED", out)
+        self.assertIn("2 done", out)
+        self.assertIn("Last good backup", out)
+        self.assertNotIn(MARKER, out + err)
+
+    def test_failure_exit_code(self):
+        code, out, _ = self.cli(asr.DummyBackend(default=SEGS, script={SHA_HELLO: asr.AsrError("x")}), "--pending")
+        self.assertEqual(code, 1)
+        self.assertIn("1 done, 1 failed", out)
+
+    def test_again_with_ids(self):
+        self.cli(asr.DummyBackend(default=SEGS), "--pending")
+        code, out, _ = self.cli(asr.DummyBackend(default=SEGS_B), "--again", HELLO)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(self.load(HELLO)["transcriptions"]), 2)
+        self.assertEqual(len(self.load(WORLD)["transcriptions"]), 1)
+
+    def test_interrupt_exit_130(self):
+        code, out, _ = self.cli(asr.DummyBackend(script={SHA_HELLO: KeyboardInterrupt()}), "--pending")
+        self.assertEqual(code, 130)
+        self.assertIn("interrupted", out)
+        self.assertEqual(self.load(HELLO)["processing"], {"transcription": "pending"})
+
+    def test_bad_flag_combinations(self):
+        for args in ([], ["--pending", "--again", HELLO], ["--again"], ["--again", "--all", HELLO],
+                     ["--pending", HELLO], ["--again", HELLO, "--limit", "1"]):
+            with self.subTest(args=args):
+                code, _, err = self.cli(asr.DummyBackend(default=SEGS), *args)
+                self.assertEqual(code, 2)
+                self.assertIn("error:", err)
+        self.assertEqual(self.load(HELLO)["transcriptions"], [])
