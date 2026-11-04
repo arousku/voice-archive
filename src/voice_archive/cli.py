@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 
 from . import archive as arch
+from . import records as rec
 from .records import RECORD_SCHEMA, RecordError
 from . import asr, backup, backup_log, benchmark, correct, importer, migrate, restore_test, timeline, transcribe, verify as verifier
 
@@ -289,6 +290,20 @@ def cmd_show(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_path(args: argparse.Namespace) -> int:
+    """Prints the Original's absolute path per Record id, so the owner can play the audio. No text."""
+    archive = arch.open_archive(_require_root(args))
+    status = 0
+    for rec_id in args.ids:
+        record_path = rec.find_record_path(archive, rec_id)
+        if record_path is None:
+            print(f"{rec_id}  no such Record", file=sys.stderr)
+            status = 2
+            continue
+        print(f"{rec_id}  {archive.root / rec.load_record(record_path)['audio']['relative_path']}")
+    return status
+
+
 def cmd_benchmark(args: argparse.Namespace) -> int:
     """Writes a private report with text; prints counts, timings and the report path only."""
     archive = arch.open_archive(_require_root(args))
@@ -387,6 +402,11 @@ def build_parser() -> argparse.ArgumentParser:
     shw.add_argument("id", help="Record id")
     shw.add_argument("--all", action="store_true", help="print the text of every version")
     shw.set_defaults(func=cmd_show)
+
+    pth = sub.add_parser("path", help="print the Original's path for Record ids (to play the audio); no text")
+    _archive_arg(pth)
+    pth.add_argument("ids", nargs="+", help="Record ids")
+    pth.set_defaults(func=cmd_path)
 
     bm = sub.add_parser("benchmark", help="compare models and VAD on chosen Records; writes a private "
                                           "report (with text) in the State root, changes no Record")

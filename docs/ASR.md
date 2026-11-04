@@ -69,6 +69,18 @@ voice-archive correct --archive "$VOICE_ARCHIVE_ROOT" <id> [--note "text"]
 `correct` opens `$EDITOR` on a temporary mode-600 file with the current text. Save your full text. An empty or unchanged file adds nothing.
 Raw ASR text stays. The current text is the newest Correction, else the newest Transcription.
 
+## Find the audio of a Record
+
+```bash
+voice-archive path --archive "$VOICE_ARCHIVE_ROOT" <id>...
+```
+
+It prints the absolute path of each Original, one per line, and no text. Play the file to judge a Transcription:
+
+```bash
+explorer.exe "$(wslpath -w <path>)"
+```
+
 ## Benchmark (the M2 gate)
 
 The benchmark compares models and VAD on clips you choose. It shows which setting gives the best Finnish text. Use 3 to 5 real clips with different speakers and noise.
