@@ -11,8 +11,10 @@ from pathlib import Path, PurePosixPath
 from . import clock
 from .archive import Archive
 
-RECORD_SCHEMA = 2
-READABLE_SCHEMAS = (1, 2)  # 1 is read only; `migrate` moves it to 2
+RECORD_SCHEMA = 3
+READABLE_SCHEMAS = (1, 2, 3)  # 1 and 2 are read only; `migrate` moves them to 3
+TRANSCRIPTION_STATES = ("pending", "done", "failed")
+TRANSCRIPTION_ERROR_FIELDS = ("at", "message", "model")
 
 ID_RE = re.compile(r"^rec-[0-9a-f]{16}$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -119,7 +121,7 @@ def new_record(sha256: str, relative_path: str, size: int, duration: float | Non
         "transcriptions": [],
         "corrections": [],
         "derived_items": [],
-        "processing": {"preservation": "local-only", "transcription": "pending"},
+        "processing": {"transcription": "pending"},
     }
 
 
@@ -150,7 +152,27 @@ def validate_record(rec: object) -> dict:
             raise RecordError("an import occurrence is missing required fields")
     if not isinstance(rec.get("time"), dict) or not isinstance(rec.get("processing"), dict):
         raise RecordError("missing time or processing block")
+    if rec["schema_version"] == RECORD_SCHEMA:
+        _validate_v3(rec)
     return rec
+
+
+def _validate_v3(rec: dict) -> None:
+    """Schema 3 adds transcription states (ADR 0004). Entry fields are checked by the code that writes them."""
+    processing = rec["processing"]
+    if "preservation" in processing:
+        raise RecordError("schema 3 has no processing.preservation")
+    state = processing.get("transcription")
+    if state not in TRANSCRIPTION_STATES:
+        raise RecordError(f"processing.transcription must be one of {', '.join(TRANSCRIPTION_STATES)}")
+    if state == "failed":
+        error = processing.get("transcription_error")
+        if not isinstance(error, dict) or any(f not in error for f in TRANSCRIPTION_ERROR_FIELDS):
+            raise RecordError("a failed transcription needs transcription_error with at, message, model")
+    for name in ("transcriptions", "corrections"):
+        entries = rec.get(name)
+        if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+            raise RecordError(f"{name} must be a list of objects")
 
 
 def load_record(path: Path) -> dict:

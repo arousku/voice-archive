@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from voice_archive import archive as arch
 from voice_archive import clock, importer, migrate, records, verify
 
-from .base import EET, SHA_ABC, ArchiveTestCase
+from .base import EET, SHA_ABC, SHA_HELLO, ArchiveTestCase
 
 LATE = datetime(2026, 11, 20, 12, 0, 0, tzinfo=EET)  # import time after the fixtures
 
@@ -157,14 +157,15 @@ class MigrationTests(ArchiveTestCase):
         self.write_v1()
         report = verify.verify(self.archive)
         self.assertEqual(report.problems, [])
-        self.assertIn("1 record(s) use schema 1: run `voice-archive migrate`", report.notes)
+        self.assertIn("1 record(s) use an older schema: run `voice-archive migrate`", report.notes)
 
-    def test_migrate_moves_to_v2_and_keeps_raw_values(self):
+    def test_migrate_moves_v1_to_v3_and_keeps_raw_values(self):
         path, before = self.write_v1()
         result = migrate.migrate(self.archive)
-        self.assertEqual([r[0] for r in result], [before["id"]])
+        self.assertEqual([r[:2] for r in result], [(before["id"], 1)])
         after = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual(after["schema_version"], 2)
+        self.assertEqual(after["schema_version"], 3)
+        self.assertEqual(after["processing"], {"transcription": "pending"})
         self.assertEqual(after["sources"], before["sources"])
         self.assertEqual(after["audio"], before["audio"])
         self.assertEqual(after["time"], {
@@ -181,6 +182,8 @@ class MigrationTests(ArchiveTestCase):
         self.assertEqual(len(log), 1)
         entry = json.loads(log[0])
         self.assertEqual((entry["command"], entry["record"], entry["old_time"]), ("migrate", before["id"], V1_TIME))
+        self.assertEqual((entry["from_schema"], entry["to_schema"]), (1, 3))
+        self.assertEqual(entry["removed"], {"processing.preservation": "local-only"})
         self.assertEqual(verify.verify(self.archive).notes, [])
         self.assertEqual(migrate.migrate(self.archive), [])  # second run changes nothing
 
@@ -203,8 +206,124 @@ class MigrationTests(ArchiveTestCase):
         self.write_v1()
         code, out, _ = self.run_cli("migrate", "--archive", str(self.root), "--dry-run")
         self.assertEqual(code, 0)
-        self.assertIn("dry run: 1 record(s) moved to schema 2", out)
+        self.assertIn("dry run: 1 record(s) moved to schema 3", out)
         self.assertIn("-> 2026-11-05T09:15:00+02:00", out)
+
+
+# Hand-written, and not what compute_time gives for the name (+02:00 in November): a 2 -> 3 step
+# that recomputes time would change it.
+V2_TIME = {
+    "file_mtime_raw": "2026-11-05T07:16:40.000000+00:00",
+    "recorded_at_candidate": "2026-11-05T09:15:00+03:00",
+    "recorded_at_status": "trusted",
+    "recorded_at_basis": "filename-start-clock-check",
+    "recorded_at_conflict": False,
+    "recorded_at_conflict_values": [],
+    "end_at_candidate": None,
+    "event_at": "2026-11-04",
+}
+
+
+class SchemaThreeTests(MigrationTests):
+    """Schema 2 -> 3 (ADR 0004): drop processing.preservation, keep everything else."""
+
+    def write_v2(self, data=b"hello", sha=SHA_HELLO, **processing):
+        path, record = self.write_v1(data=data, sha=sha)
+        record["schema_version"] = 2
+        record["time"] = dict(V2_TIME)
+        record["processing"] = {"preservation": "remote-pending", "transcription": "pending", **processing}
+        path.write_text(json.dumps(record), encoding="utf-8")
+        return path, record
+
+    def unlocked(self, root):
+        """Snapshot without the empty .lock file that writer_lock leaves behind."""
+        snap = self.snapshot(root)
+        snap.pop(".lock", None)
+        return snap
+
+    def test_v2_to_v3_keeps_time_and_logs_removed_value(self):
+        path, before = self.write_v2()
+        result = migrate.migrate(self.archive)
+        self.assertEqual(result, [(before["id"], 2, V2_TIME, V2_TIME)])
+        after = json.loads(path.read_text(encoding="utf-8"))
+        expected = dict(before, schema_version=3, processing={"transcription": "pending"})
+        self.assertEqual(after, expected)
+        entry = json.loads((self.root / "history" / "changes.jsonl").read_text(encoding="utf-8"))
+        self.assertEqual((entry["from_schema"], entry["to_schema"]), (2, 3))
+        self.assertEqual(entry["removed"], {"processing.preservation": "remote-pending"})
+        self.assertEqual((entry["old_time"], entry["new_time"]), (V2_TIME, V2_TIME))
+
+    def test_mixed_archive_reaches_v3_once(self):
+        p1, _ = self.write_v1()
+        p2, _ = self.write_v2()
+        snap = self.snapshot(self.root)
+        self.assertEqual(sorted(r[1] for r in migrate.migrate(self.archive, dry_run=True)), [1, 2])
+        self.assertEqual(self.snapshot(self.root), snap)
+        self.assertEqual(len(migrate.migrate(self.archive)), 2)
+        for path in (p1, p2):
+            self.assertEqual(records.load_record(path)["schema_version"], 3)
+        self.assertEqual(migrate.migrate(self.archive), [])
+        self.assertEqual(verify.verify(self.archive).notes, [])
+
+    def test_refuses_v2_with_transcription_data_and_writes_nothing(self):
+        self.write_v2()  # rec-2cf2..., sorted first: must not be written either
+        path, record = self.write_v1()  # rec-ba78...
+        record["schema_version"] = 2
+        record["processing"]["transcription"] = "done"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        snap = self.snapshot(self.root)
+        with self.assertRaises(arch.ArchiveError) as ctx:
+            migrate.migrate(self.archive)
+        self.assertIn(record["id"], str(ctx.exception))
+        self.assertEqual(self.unlocked(self.root), snap)
+
+    def test_clock_check_refuses_old_schema(self):
+        self.write_v2()
+        snap = self.snapshot(self.root)
+        with self.assertRaises(arch.ArchiveError) as ctx:
+            migrate.add_clock_check(self.archive, "kodak-vrc550", "+02:00", datetime(2026, 11, 2).date(),
+                                    today=datetime(2026, 11, 20).date())
+        self.assertIn("migrate", str(ctx.exception))
+        self.assertEqual(self.unlocked(self.root), snap)
+
+    def test_import_writes_v3(self):
+        self.make("new.mp3", b"fresh")
+        importer.import_folder(self.archive, self.src, now=LATE)
+        record = records.load_record(records.record_files(self.archive)[0])
+        self.assertEqual((record["schema_version"], record["processing"]), (3, {"transcription": "pending"}))
+
+
+class SchemaThreeValidationTests(MigrationTests):
+    def v3(self, **processing):
+        path, record = self.write_v1()
+        migrate.migrate(self.archive)
+        record = json.loads(path.read_text(encoding="utf-8"))
+        record["processing"].update(processing)
+        return record
+
+    def test_rejects_preservation(self):
+        with self.assertRaises(records.RecordError):
+            records.validate_record(self.v3(preservation="local-only"))
+
+    def test_rejects_unknown_state(self):
+        for state in ("running", None, "Done"):
+            with self.subTest(state=state), self.assertRaises(records.RecordError):
+                records.validate_record(self.v3(transcription=state))
+
+    def test_failed_needs_error(self):
+        with self.assertRaises(records.RecordError):
+            records.validate_record(self.v3(transcription="failed"))
+        with self.assertRaises(records.RecordError):
+            records.validate_record(self.v3(transcription="failed", transcription_error={"at": "x", "message": "y"}))
+        records.validate_record(self.v3(transcription="failed",
+                                        transcription_error={"at": "x", "message": "y", "model": "z"}))
+
+    def test_entries_must_be_objects(self):
+        record = self.v3()
+        record["corrections"] = ["text"]
+        with self.assertRaises(records.RecordError):
+            records.validate_record(record)
+
 
 
 SPRING = datetime(2027, 5, 1, 12, 0, 0, tzinfo=EET)  # import time after the 2027 fixtures

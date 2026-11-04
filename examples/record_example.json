@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "id": "rec-75bb51f64a27fc88",
   "partition_basis": "imported_at",
   "audio": {
@@ -31,7 +31,6 @@
   "corrections": [],
   "derived_items": [],
   "processing": {
-    "preservation": "local-only",
     "transcription": "pending"
   }
 }

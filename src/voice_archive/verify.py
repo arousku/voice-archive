@@ -62,7 +62,7 @@ def verify(archive: Archive) -> VerifyReport:
             report.problems.append(f"orphan original (no record): {stored.relative_to(archive.root).as_posix()}")
     report.notes.extend(migrate.time_notes(archive))
     if old_schema:
-        report.notes.append(f"{old_schema} record(s) use schema 1: run `voice-archive migrate`")
+        report.notes.append(f"{old_schema} record(s) use an older schema: run `voice-archive migrate`")
     for leftover in sorted(archive.staging.glob("*")):
         report.notes.append(f"leftover staging file (removed by next import): {leftover.name}")
     report.inventory.sort(key=lambda item: item["id"])

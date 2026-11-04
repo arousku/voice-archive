@@ -10,7 +10,7 @@ from datetime import date
 from pathlib import Path
 
 from . import archive as arch
-from .records import RecordError
+from .records import RECORD_SCHEMA, RecordError
 from . import backup, backup_log, importer, migrate, restore_test, timeline, verify as verifier
 
 
@@ -117,10 +117,12 @@ def cmd_verify(args: argparse.Namespace) -> int:
 def cmd_migrate(args: argparse.Namespace) -> int:
     archive = arch.open_archive(_require_root(args))
     changed = migrate.migrate(archive, dry_run=args.dry_run)
-    for rec_id, old, new in changed:
-        print(f"{rec_id}  {old.get('recorded_at_candidate') or '-'} -> {new['recorded_at_candidate'] or '-'}"
-              f"  ({new['recorded_at_basis']})")
-    print(("dry run: " if args.dry_run else "") + f"{len(changed)} record(s) moved to schema 2")
+    for rec_id, old_schema, old, new in changed:
+        time = "time unchanged" if new == old else (
+            f"{old.get('recorded_at_candidate') or '-'} -> {new['recorded_at_candidate'] or '-'}"
+            f"  ({new['recorded_at_basis']})")
+        print(f"{rec_id}  schema {old_schema}  {time}")
+    print(("dry run: " if args.dry_run else "") + f"{len(changed)} record(s) moved to schema {RECORD_SCHEMA}")
     if not args.dry_run:
         _after_write(args, archive)
     return 0
@@ -233,7 +235,7 @@ def build_parser() -> argparse.ArgumentParser:
     _archive_arg(ver)
     ver.set_defaults(func=cmd_verify)
 
-    mig = sub.add_parser("migrate", help="move schema 1 records to schema 2 (raw values kept)")
+    mig = sub.add_parser("migrate", help="move schema 1 and 2 records to schema 3 (raw values kept)")
     _archive_arg(mig)
     mig.add_argument("--dry-run", action="store_true", help="show the changes, write nothing")
     _timeline_arg(mig)

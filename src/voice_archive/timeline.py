@@ -61,7 +61,7 @@ def desired_layout(archive: Archive) -> dict[str, tuple[dict, float | None]]:
     for path in rec.record_files(archive):
         record = rec.load_record(path)
         if record["schema_version"] != rec.RECORD_SCHEMA:
-            raise TimelineError("some records use schema 1: run `voice-archive migrate` first")
+            raise TimelineError("some records use an older schema: run `voice-archive migrate` first")
         ext = PurePosixPath(record["audio"]["relative_path"]).suffix.lower()
         candidate = record["time"].get("recorded_at_candidate")
         if candidate:

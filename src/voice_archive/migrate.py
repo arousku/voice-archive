@@ -7,44 +7,66 @@ from datetime import date, datetime
 
 from . import clock
 from . import records as rec
-from .archive import Archive, append_change, atomic_write_bytes, dumps_json, writer_lock
+from .archive import Archive, ArchiveError, append_change, atomic_write_bytes, dumps_json, writer_lock
 
 
 def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def migrate(archive: Archive, dry_run: bool = False) -> list[tuple[str, dict, dict]]:
-    """Move schema 1 Records to schema 2. Return (record id, old time, new time) per Record."""
+def migrate(archive: Archive, dry_run: bool = False) -> list[tuple[str, int, dict, dict]]:
+    """Move schema 1 and 2 Records to schema 3.
+
+    Return (record id, old schema, old time, new time) per Record. Only 1 -> 2 recomputes the time block;
+    2 -> 3 drops the unused processing.preservation (ADR 0004). Every Record is checked before any write.
+    """
     if dry_run:
-        return _migrate(archive, dry_run=True)
+        return [plan[:4] for plan in _plan(archive)]
     with writer_lock(archive):
-        return _migrate(archive, dry_run=False)
+        plans = _plan(archive)
+        for rec_id, old_schema, old_time, _new_time, path, record, removed in plans:
+            append_change(archive, {"at": _now(), "command": "migrate", "record": rec_id,
+                                    "from_schema": old_schema, "to_schema": rec.RECORD_SCHEMA,
+                                    "old_time": old_time, "new_time": record["time"], "removed": removed})
+            atomic_write_bytes(path, dumps_json(record))
+        return [plan[:4] for plan in plans]
 
 
-def _migrate(archive: Archive, dry_run: bool) -> list[tuple[str, dict, dict]]:
-    changed = []
+def _plan(archive: Archive) -> list[tuple]:
+    plans = []
     checks = clock.load_checks(archive)
     for path in rec.record_files(archive):
         record = rec.load_record(path)
-        if record["schema_version"] != 1:
+        old_schema = record["schema_version"]
+        if old_schema == rec.RECORD_SCHEMA:
             continue
         old_time = record["time"]
-        new_time = rec.compute_time(record["sources"], checks, old_time.get("event_at"))
-        changed.append((record["id"], old_time, new_time))
-        if dry_run:
-            continue
-        append_change(archive, {"at": _now(), "command": "migrate", "record": record["id"],
-                                "from_schema": 1, "to_schema": rec.RECORD_SCHEMA,
-                                "old_time": old_time, "new_time": new_time})
+        if old_schema == 1:
+            record["time"] = rec.compute_time(record["sources"], checks, old_time.get("event_at"))
+        processing = record["processing"]
+        if processing.get("transcription") != "pending" or record.get("transcriptions") or record.get("corrections"):
+            raise ArchiveError(f"{record['id']}: schema {old_schema} Record already has transcription data; "
+                               "migrate does not know its format. Nothing was changed.")
+        removed = {}
+        if "preservation" in processing:
+            removed["processing.preservation"] = processing.pop("preservation")
         record["schema_version"] = rec.RECORD_SCHEMA
-        record["time"] = new_time
-        atomic_write_bytes(path, dumps_json(record))
-    return changed
+        rec.validate_record(record)
+        plans.append((record["id"], old_schema, old_time, record["time"], path, record, removed))
+    return plans
+
+
+def require_current_schema(archive: Archive, command: str) -> None:
+    """Refuse a write that would skip old-schema Records and still report success."""
+    for path in rec.record_files(archive):
+        record = rec.load_record(path)
+        if record["schema_version"] != rec.RECORD_SCHEMA:
+            raise ArchiveError(f"{record['id']} uses record schema {record['schema_version']}: "
+                               f"run `voice-archive migrate` before {command}")
 
 
 def recompute(archive: Archive, command: str) -> list[tuple[str, dict, dict]]:
-    """Recompute the time block of all schema 2 Records; write only changed ones. Caller holds the lock."""
+    """Recompute the time block of all current-schema Records; write only changed ones. Caller holds the lock."""
     changed = []
     checks = clock.load_checks(archive)
     for path in rec.record_files(archive):
@@ -71,6 +93,7 @@ def add_clock_check(archive: Archive, device: str, offset: str, checked_on: date
     """
     check, warnings = clock.new_check(device, offset, checked_on, valid_from, today or date.today())
     with writer_lock(archive):
+        require_current_schema(archive, "clock-check")
         clock.load_checks(archive)  # refuse to add to an unreadable device file
         path = clock.device_file(archive, device)
         if path.exists():

@@ -38,7 +38,7 @@ Avoid using device filenames as unique IDs. Content hash identifies identical *b
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 3,
   "id": "record-<stable-id>",
   "audio": {"sha256": "<64 hex>", "relative_path": "originals/sha256/...", "size_bytes": 1234},
   "sources": [{"device": "kodak-vrc550", "source_filename": "original.WAV", "imported_at": "2026-11-01T18:00:00+02:00"}],
@@ -52,7 +52,7 @@ Avoid using device filenames as unique IDs. Content hash identifies identical *b
   "transcriptions": [],
   "corrections": [],
   "derived_items": [],
-  "processing": {"preservation": "local-only", "transcription": "pending"}
+  "processing": {"transcription": "pending"}
 }
 ```
 
