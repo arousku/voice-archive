@@ -13,11 +13,11 @@ Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on
 - s2f done: asr_faster_whisper.py (asr.toml, local folder + local_files_only, HF_HUB_OFFLINE, CUDA warm-up then CPU int8 fallback), `transcribe --device`. 3 fw-* mutants killed. s2f-delegation: .claude/agents/slice-worker.md + AGENTS.md Delegation.
 - s2g done: benchmark.py, `benchmark <id>... [--models] [--vad] [--device]` (default large-v3,large-v3-turbo and on,off). Private report <State root>/benchmarks/*.md (600 in 700). OWNER before the gate: `hf download Systran/faster-whisper-large-v3 --local-dir ~/.local/state/voice-archive/models/large-v3`.
 - s2h done (docs/ASR.md). s2i done: `path <id>...` prints the Original path. M2 mutation run done: 127 mutants, only store-skip-fsync survives (docs/LOG.md).
-- s2j, s2k done (branch m2-5-mixed-language, not merged): language auto/multilingual/limit, benchmark language lists + per-window trace. Next: owner runs `benchmark --language fi,auto --multilingual off,on --languages fi,cs` on Czech/mixed clips (docs/ASR.md), sets asr.toml. M2 end review runs on main (fresh session, larger model); stale mutation pass after s2j/s2k. Finnish fine-tune and Parakeet were worse. Ideas: s2l chunking, Canary, diarization.
+- s2j, s2k done (branch m2-5-mixed-language, not merged): language auto/multilingual/limit, benchmark language lists + per-window trace. 2026-11-16 grilling: ADR 0004 amendment 2026-11-16. Next: (1) owner benchmarks one 30-min walk clip `--models large-v3 --vad on,off --language auto --languages fi,cs`, decides vad_filter (and whether `transcribe --vad` is needed); (2) s2l on this branch: store the language used in new entries + ASR.md raw-probability line + add s2l to Part 2 of prompts/M2_END_REVIEW.md (file is on main only) (Sonnet 5.5 medium); (3) M2 end review (fresh session, Opus 5.5 high); (4) merge, owner sets asr.toml, then `transcribe --pending` (76 new Records wait). Ideas: pause-chunking (M3+), Canary, diarization.
 
 ## Decisions (owner-confirmed, copy literally)
-- M0/M0.6 decisions: see docs/LOG.md, GLOSSARY.md, docs/adr/0001.
-- 2026-11-03 M1 grilling: see docs/adr/0002, docs/adr/0003, docs/02 M1 section.
+- M0/M0.6: docs/LOG.md, GLOSSARY.md, docs/adr/0001. 2026-11-03 M1 grilling: docs/adr/0002, 0003, docs/02 M1 section.
+- 2026-11-16 M2 language grilling: docs/adr/0004 amendment 2026-11-16 (Q1-Q9).
   - restic + rclone from apt; remote rclone:pcloud:voice-archive-restic (EU, paid Basic).
   - Snapshot = Archive root without .staging/ and .lock. No forget/prune in M1.
   - backup is manual, takes the lock, stops if import runs; failure = NOT REMOTELY PROTECTED, exit != 0.

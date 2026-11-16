@@ -48,3 +48,13 @@ The owner found that with `language = "fi"` forced, `large-v3` writes Czech spee
 - `benchmark` takes lists: `--language fi,auto` and `--multilingual on,off` give one report for all combinations. Each run shows its language decisions per window (language used, three most likely, start of the window). The trace is in the benchmark report only, not in Records.
 - `transcribe --multilingual/--no-multilingual` can now switch the `asr.toml` value off.
 
+
+### Amendment 2026-11-16: language policy (owner grilling)
+
+The owner ran `benchmark --language auto --languages fi,cs` on newly imported Kodak clips. Pure Czech clips were good; Finnish was mostly good (weak clips had bad audio or mixed languages, not wrong detection); mixed fi/cs clips broke.
+- Owner's `asr.toml` target: `model = "large-v3"`, `language = "auto"`, `languages = ["fi", "cs"]`, `multilingual = false`. The code defaults do not change. `vad_filter` is open until a test on 30-minute dog-walk clips (wind, steps, long pauses). A `--vad` flag on `transcribe` comes only if that test needs it.
+- Mixed fi/cs clips are a known M2 limit, like multi-speaker clips. Pause-chunking with per-piece detection moves to M3 or later.
+- New Transcription entries store the language the engine used (`language`). No schema change: validation checks required fields only. Old entries have no `language`. This closes "Not decided" in the s2j amendment.
+- `multilingual` stays as an option, default off. It did not help on the owner's mixed clips.
+- With a limit, the report shows Whisper's raw probability of the chosen language (not rescaled). `cs (0.30)` can mean Whisper put `sk` or `pl` first. ASR.md must say so.
+- No `transcribe --pending` on the real archive before the M2 review and the merge of this branch.
