@@ -159,7 +159,8 @@ class BackendTranscribeTests(BackendBase):
                          [(0.0, 1.0, f" Hei {MARKER}", -0.3, 0.02), (1.0, 2.0, " x", None, None)])
         _, audio, kwargs = model.runs[-1]
         self.assertEqual(audio, str(self.tmp / "a.mp3"))
-        self.assertEqual(kwargs, {"language": "fi", "multilingual": False, "beam_size": 2, "vad_filter": True})
+        self.assertEqual(kwargs, {"language": "fi", "multilingual": False, "beam_size": 2, "vad_filter": True,
+                                  "condition_on_previous_text": True})
 
     def test_error_during_iteration_sets_failed(self):
         model = fake_model(segments=[Seg(0.0, 1.0, "a", -0.1, 0.1)] * 3, fail_after=1)
@@ -280,6 +281,39 @@ class LanguageTests(BackendBase):
     def test_multilingual_must_be_a_boolean(self):
         self.state.mkdir(parents=True, exist_ok=True)
         (self.state / "asr.toml").write_text('multilingual = "yes"\n', encoding="utf-8")
+        with self.assertRaises(ArchiveError):
+            fw.load_config()
+
+
+class ConditionOnPreviousTextTests(BackendBase):
+    """s2l: faster-whisper may loop on repeated text; the owner can switch the previous-text prompt off."""
+
+    def run_with(self, **config):
+        model = fake_model(segments=[Seg(0.0, 1.0, "x", -0.1, 0.1)], info=types.SimpleNamespace(duration=3.0))
+        backend = self.backend(model, device="cpu", **config)
+        backend.transcribe(self.tmp / "a.mp3")
+        return backend, model.runs[-1][2]
+
+    def test_default_is_on_and_settings_stay_as_before(self):
+        backend, kwargs = self.run_with()
+        self.assertIs(kwargs["condition_on_previous_text"], True)
+        self.assertNotIn("condition_on_previous_text", backend.settings)
+
+    def test_off_is_passed_and_recorded(self):
+        backend, kwargs = self.run_with(condition_on_previous_text=False)
+        self.assertIs(kwargs["condition_on_previous_text"], False)
+        self.assertIs(backend.settings["condition_on_previous_text"], False)
+
+    def test_file_and_flag_values(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "asr.toml").write_text("condition_on_previous_text = false\n", encoding="utf-8")
+        self.assertIs(fw.load_config().condition_on_previous_text, False)
+        self.assertIs(fw.load_config({"condition_on_previous_text": True}).condition_on_previous_text, True)
+        self.assertIs(fw.load_config({"condition_on_previous_text": None}).condition_on_previous_text, False)
+
+    def test_must_be_a_boolean(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "asr.toml").write_text('condition_on_previous_text = "no"\n', encoding="utf-8")
         with self.assertRaises(ArchiveError):
             fw.load_config()
 

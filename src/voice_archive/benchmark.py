@@ -229,7 +229,8 @@ def render(clips: list[Clip], configs: list[fw.AsrConfig], vads: list[bool], loa
             f"VAD: {', '.join(_vad(v) for v in vads)}",
             f"- language setups: {', '.join(s.label for s in setups)} (+multi = new detection for every 30 s window)"
             + (f"; detection limited to {', '.join(base.languages)}" if base.languages else ""),
-            f"- beam {base.beam_size}, device setting {base.device}",
+            f"- beam {base.beam_size}, device setting {base.device}, "
+            f"condition on previous text: {'on' if base.condition_on_previous_text else 'off'}",
             "- RTF = ASR seconds / audio seconds (lower is faster). Load time is not in RTF.",
             "- Times are wall-clock on this PC; the first run of a model can be slower, and the first VAD-on run also loads the VAD model.", "",
             "## Models", "", "| model | device | compute | load s | engine | model.bin sha256 | error |",
@@ -331,9 +332,11 @@ def parse_vads(text: str) -> list[bool]:
     return [v == "on" for v in values]
 
 
-def configs_for(models: list[str], device: str | None, languages: list[str] | None = None) -> list[fw.AsrConfig]:
+def configs_for(models: list[str], device: str | None, languages: list[str] | None = None,
+                condition_on_previous_text: bool | None = None) -> list[fw.AsrConfig]:
     """asr.toml and flags give the shared settings; only the model differs. `languages` limits detection."""
-    return [fw.load_config({"model": m, "device": device, "languages": languages}) for m in models]
+    return [fw.load_config({"model": m, "device": device, "languages": languages,
+                            "condition_on_previous_text": condition_on_previous_text}) for m in models]
 
 
 def parse_setups(language: str | None, multilingual: str | None, base: fw.AsrConfig) -> list[Setup]:

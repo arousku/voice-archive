@@ -85,6 +85,21 @@ class RunTests(BenchmarkBase):
         self.assertIn("- window from `0:00.0`: used cs; most likely sk 0.50, cs 0.30, fi 0.20", text)
         self.assertIn("- window from `0:31.5`: used cs;", text)
 
+    def test_condition_on_previous_text_off_reaches_the_engine_and_the_report(self):
+        configs = benchmark.configs_for(["large-v3"], "cpu", condition_on_previous_text=False)
+        model = fake_model(segments=[Seg(0.0, 1.0, "x", None, None)], info=INFO)
+        path = self.run_bm(model, configs=configs, vads=(True,), ids=(HELLO,))
+        real = [r[2] for r in model.runs if isinstance(r[1], str)]
+        self.assertEqual([k["condition_on_previous_text"] for k in real], [False])
+        self.assertIn("condition on previous text: off", path.read_text(encoding="utf-8"))
+
+    def test_condition_on_previous_text_defaults_to_on_in_the_report(self):
+        model = fake_model(segments=[Seg(0.0, 1.0, "x", None, None)], info=INFO)
+        path = self.run_bm(model, configs=self.configs("large-v3"), vads=(True,), ids=(HELLO,))
+        real = [r[2] for r in model.runs if isinstance(r[1], str)]
+        self.assertEqual([k["condition_on_previous_text"] for k in real], [True])
+        self.assertIn("condition on previous text: on", path.read_text(encoding="utf-8"))
+
     def test_bad_multilingual_value_is_an_error(self):
         with self.assertRaises(ArchiveError):
             benchmark.parse_setups(None, "maybe", self.configs("large-v3")[0])
@@ -212,6 +227,15 @@ class CliTests(BenchmarkBase):
         self.assertEqual(self.snapshot(self.root), before)
         (report,) = (self.state / "benchmarks").iterdir()
         self.assertIn(MARKER, report.read_text(encoding="utf-8"))
+
+    def test_cli_flag_switches_condition_on_previous_text_off(self):
+        model = fake_model(segments=[Seg(0.0, 1.0, "x", -0.1, 0.1)], info=INFO)
+        with mock.patch.object(fw, "_import_whisper_model", return_value=(model, "1.2.1")):
+            code, _out, err = self.run_cli("benchmark", "--archive", str(self.root), HELLO, "--device", "cpu",
+                                           "--models", "large-v3", "--vad", "on", "--no-condition-on-previous-text")
+        self.assertEqual(code, 0, err)
+        real = [r[2] for r in model.runs if isinstance(r[1], str)]
+        self.assertEqual([k["condition_on_previous_text"] for k in real], [False])
 
     def test_cli_bad_vad(self):
         code, _out, err = self.run_cli("benchmark", "--archive", str(self.root), HELLO, "--vad", "maybe")

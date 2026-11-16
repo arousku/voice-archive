@@ -39,9 +39,10 @@ multilingual = false       # true: detect the language again for every 30 s wind
 # languages = ["fi", "cs"] # detection may only choose among these (only with auto or multilingual)
 beam_size = 5
 vad_filter = true
+condition_on_previous_text = true  # false: less repetition looping, text less consistent across windows
 ```
 
-`--model`, `--device`, `--language`, `--multilingual` and `--languages` on the command override the file.
+`--model`, `--device`, `--language`, `--multilingual` and `--languages` on the command override the file. `condition_on_previous_text` has a flag on `benchmark` only (below). A new entry stores it in `settings` only when it is `false`; a missing key means `true`, the faster-whisper default.
 With `device = "auto"` the code tries CUDA first. If CUDA fails, it prints one warning line and uses the CPU with int8. The CPU runs about 2 times real time, so one hour of audio takes about 2 hours.
 
 ## Transcribe
@@ -115,6 +116,7 @@ Defaults: `--models large-v3,large-v3-turbo` and `--vad on,off`. Each model load
 - Stdout shows counts and timings only.
 - The benchmark changes no Record. It takes no lock and writes no `changes.jsonl` entry.
 - Ctrl-C writes a partial report marked INTERRUPTED.
+- `--no-condition-on-previous-text` runs every clip with the previous-text prompt off. Use it when a transcript repeats the same sentence (a decoding loop). The report header shows the value. Compare two reports by hand: one run with the flag, one without.
 - Compare the text with the audio by ear. Note word errors, names and numbers. Then choose the default model and VAD in `asr.toml`.
 - If both models make many Finnish errors, a Finnish fine-tune is the next step (ADR 0004). Ask first.
 

@@ -325,7 +325,7 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
     """Writes a private report with text; prints counts, timings and the report path only."""
     archive = arch.open_archive(_require_root(args))
     configs = benchmark.configs_for(benchmark.parse_list(args.models, "models"), args.device,
-                                    _language_list(args.languages))
+                                    _language_list(args.languages), args.condition_on_previous_text)
     setups = benchmark.parse_setups(args.language, args.multilingual, configs[0])
     vads = benchmark.parse_vads(args.vad)
     try:
@@ -436,6 +436,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="comma-separated model folder names (default large-v3,large-v3-turbo)")
     bm.add_argument("--vad", default="on,off", help="on, off or on,off (default on,off)")
     bm.add_argument("--device", choices=("auto", "cuda", "cpu"), help="default from asr.toml (auto)")
+    bm.add_argument("--condition-on-previous-text", action=argparse.BooleanOptionalAction, default=None,
+                    help="--no-condition-on-previous-text: less repetition looping, text less consistent "
+                         "across windows; default from asr.toml (on)")
     _language_args(bm, many=True)
     bm.set_defaults(func=cmd_benchmark)
     return parser

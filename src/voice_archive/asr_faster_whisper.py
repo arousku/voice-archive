@@ -43,6 +43,7 @@ class AsrConfig:
     languages: tuple[str, ...] = ()  # detection may only choose among these (empty: any language)
     beam_size: int = 5
     vad_filter: bool = True
+    condition_on_previous_text: bool = True  # False: less prone to repetition loops, text less consistent across windows
 
     def model_path(self) -> Path:
         base = self.model_dir if self.model_dir is not None else backup_log.state_root() / "models"
@@ -50,7 +51,8 @@ class AsrConfig:
 
 
 _TYPES = {"model": str, "model_dir": str, "device": str, "compute_type": str, "language": str,
-          "multilingual": bool, "languages": list, "beam_size": int, "vad_filter": bool}
+          "multilingual": bool, "languages": list, "beam_size": int, "vad_filter": bool,
+          "condition_on_previous_text": bool}
 
 
 def _checked(values: dict, source: str) -> dict:
@@ -188,6 +190,8 @@ class FasterWhisperBackend:
                          "beam_size": config.beam_size, "vad_filter": config.vad_filter}
         if config.languages:
             self.settings["languages"] = list(config.languages)
+        if not config.condition_on_previous_text:  # stored only when it differs from the engine default (on)
+            self.settings["condition_on_previous_text"] = False
         self._trace = trace
         self._proxy: _DetectionProxy | None = None
         self._config = config
@@ -249,7 +253,8 @@ class FasterWhisperBackend:
         if proxy is not None:
             proxy.log.clear()  # for language="auto" the detection runs inside this call, before the first segment
         segments, info = self._model.transcribe(str(audio), language=lang, multilingual=multi,
-                                                beam_size=self._config.beam_size, vad_filter=vad)
+                                                beam_size=self._config.beam_size, vad_filter=vad,
+                                                condition_on_previous_text=self._config.condition_on_previous_text)
         out, seen = [], 0
         for s in segments:
             if proxy is not None and len(proxy.log) > seen:
