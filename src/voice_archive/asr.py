@@ -30,6 +30,8 @@ class Backend(Protocol):
     device: str
     compute_type: str
     settings: dict
+    # Optional: `last_language` = (code, probability) the engine reported for the last call. When it has a
+    # code, the entry stores it as `language`.
 
     def transcribe(self, audio: Path) -> list[Segment]: ...
 
@@ -52,6 +54,7 @@ class DummyBackend:
     device: str = "cpu"
     compute_type: str = "none"
     settings: dict = field(default_factory=lambda: {"language": "fi"})
+    last_language: tuple[str | None, float | None] = (None, None)  # (code, probability) of the last call
     calls: list[Path] = field(default_factory=list)
 
     def transcribe(self, audio: Path) -> list[Segment]:

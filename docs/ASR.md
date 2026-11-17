@@ -35,12 +35,14 @@ model = "large-v3-turbo"   # folder name under model_dir, not a path
 device = "auto"            # auto | cuda | cpu
 compute_type = "auto"      # auto: float16 on CUDA, int8 on CPU
 language = "fi"            # or "cs", or "auto" (Whisper detects it from the first 30 s)
-multilingual = false       # true: detect the language of every segment
+multilingual = false       # true: detect the language again for every 30 s window
+# languages = ["fi", "cs"] # detection may only choose among these (only with auto or multilingual)
 beam_size = 5
 vad_filter = true
+condition_on_previous_text = true  # false: less repetition looping, text less consistent across windows
 ```
 
-`--model`, `--device`, `--language` and `--multilingual` on the command override the file.
+`--model`, `--device`, `--language`, `--multilingual` and `--languages` on the command override the file. `condition_on_previous_text` has a flag on `benchmark` only (below). A new entry stores it in `settings` only when it is `false`; a missing key means `true`, the faster-whisper default.
 With `device = "auto"` the code tries CUDA first. If CUDA fails, it prints one warning line and uses the CPU with int8. The CPU runs about 2 times real time, so one hour of audio takes about 2 hours.
 
 ## Transcribe
@@ -72,14 +74,22 @@ Raw ASR text stays. The current text is the newest Correction, else the newest T
 
 ## Language
 
-A forced `fi` makes the model write Czech speech as Finnish-looking text. For clips with Czech or mixed speech, try:
+A forced `fi` makes the model write Czech speech as Finnish-looking text. Whisper decodes in windows of up to 30 seconds. With `auto` it detects one language for the clip. With `multilingual` it detects again at the start of each window. One window still gets one language.
+
+`benchmark` takes lists, so one report holds the whole comparison:
 
 ```bash
-voice-archive benchmark --archive "$VOICE_ARCHIVE_ROOT" <id> --models large-v3 --vad off --language auto
-voice-archive benchmark --archive "$VOICE_ARCHIVE_ROOT" <id> --models large-v3 --vad off --language auto --multilingual
+voice-archive benchmark --archive "$VOICE_ARCHIVE_ROOT" <id> <id> --models large-v3 --vad off \
+    --language fi,auto --multilingual off,on --languages fi,cs
 ```
 
-Each run is a separate report. The report shows the language setting and the language the engine reports for each run. Compare the text by ear. Detection can be wrong on short or noisy clips.
+- This runs `fi`, `fi+multi`, `auto` and `auto+multi` (4 runs per clip and model; ASR time grows with each).
+- `--languages fi,cs` limits detection to Finnish and Czech. It has no effect on the `fi` runs.
+- Each run lists its language decisions: the window start, the language used, and the three most likely. Use them to see which windows went wrong.
+- Compare the text by ear. Detection can be wrong on short, quiet or spoken-style audio.
+- With a limit, the probability in the trace is the raw Whisper value for that language. It is not rescaled to the allowed languages. `cs (0.30)` can mean that Whisper put `sk` or `pl` first and `cs` third.
+
+A new Transcription entry stores `language`: the code the engine reports for the clip. With `auto` this is the detected language, and `settings.language` still says `auto`. With `multilingual` the entry holds one code for the clip (the first detection), not one per window. An entry has no `language` when the engine reports none, and old entries never have it. The entry does not store a probability.
 
 ## Find the audio of a Record
 
@@ -109,6 +119,7 @@ Defaults: `--models large-v3,large-v3-turbo` and `--vad on,off`. Each model load
 - Stdout shows counts and timings only.
 - The benchmark changes no Record. It takes no lock and writes no `changes.jsonl` entry.
 - Ctrl-C writes a partial report marked INTERRUPTED.
+- `--no-condition-on-previous-text` runs every clip with the previous-text prompt off. Use it when a transcript repeats the same sentence (a decoding loop). The report header shows the value. Compare two reports by hand: one run with the flag, one without.
 - Compare the text with the audio by ear. Note word errors, names and numbers. Then choose the default model and VAD in `asr.toml`.
 - If both models make many Finnish errors, a Finnish fine-tune is the next step (ADR 0004). Ask first.
 

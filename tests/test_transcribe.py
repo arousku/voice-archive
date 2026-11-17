@@ -69,6 +69,20 @@ class TranscribeTests(TranscribeBase):
         self.assertNotIn("confidence", json.dumps(entry))
         self.assertEqual(record["corrections"], [])
 
+    def test_entry_stores_the_language_the_engine_reports_not_the_setting(self):
+        backend = asr.DummyBackend(script={SHA_HELLO: SEGS, SHA_WORLD: []})
+        backend.last_language = ("cs", 0.91)  # the setting says fi; the engine used cs
+        self.pending(backend)
+        [entry] = self.load(HELLO)["transcriptions"]
+        self.assertEqual(entry["language"], "cs")
+        self.assertEqual(entry["settings"]["language"], "fi")
+        self.assertNotIn("0.91", json.dumps(entry))  # no probability in the entry
+
+    def test_entry_has_no_language_when_the_engine_reports_none(self):
+        self.pending(asr.DummyBackend(script={SHA_HELLO: SEGS, SHA_WORLD: []}))
+        [entry] = self.load(HELLO)["transcriptions"]
+        self.assertNotIn("language", entry)
+
     def test_silence_is_done_with_empty_text(self):
         self.pending(asr.DummyBackend(script={SHA_HELLO: [], SHA_WORLD: []}))
         record = self.load(WORLD)
