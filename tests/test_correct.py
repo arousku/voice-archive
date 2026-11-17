@@ -180,6 +180,20 @@ class ShowAndCliTests(CorrectBase):
         self.assertIn("versions:", out)
         self.assertEqual(self.snapshot(self.root), before)
 
+    def test_a_glob_id_never_selects_a_record(self):
+        """F4: `correct 'rec-?*'` and `show 'rec-*'` acted on the first Record."""
+        path = self.tmp / "new.txt"
+        path.write_text(NEW_TEXT, encoding="utf-8")
+        before, log_before = self.snapshot(self.root), self.changes()
+        for bad in ("rec-*", "rec-?*"):
+            for args in (("correct", bad, "--from-file", str(path)), ("show", bad)):
+                with self.subTest(args=args):
+                    code, out, err = self.cli(*args)
+                    self.assertEqual(code, 2)
+                    self.assertNotIn(self.raw, out)
+        self.assertEqual(self.snapshot(self.root), before)
+        self.assertEqual(self.changes(), log_before)
+
     def test_show_all_labels_machine_caption(self):
         self.correct()
         _, out, _ = self.cli("show", HELLO, "--all")

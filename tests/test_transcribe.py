@@ -314,6 +314,16 @@ class TranscribeCliTests(TranscribeBase):
         self.assertIn("hf download", err)
         self.assertEqual(self.load(HELLO)["transcriptions"], [])
 
+    def test_again_with_a_glob_id_changes_nothing(self):
+        """F4: `--again 'rec-*'` transcribed the first Record and logged the pattern as the id."""
+        before, log_before = self.snapshot(self.root), self.changes()
+        for bad in ("rec-*", "rec-?*"):
+            with self.subTest(bad=bad):
+                code, out, err = self.cli(asr.DummyBackend(default=SEGS), "--again", bad)
+                self.assertNotEqual(code, 0)
+        self.assertEqual(self.snapshot(self.root), before)
+        self.assertEqual(self.changes(), log_before)
+
     def test_limit_below_one_is_refused(self):
         """F4: `--limit -1` meant "all but the last"."""
         for value in ("-1", "0", "x"):

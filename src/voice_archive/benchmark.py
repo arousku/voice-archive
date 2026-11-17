@@ -167,7 +167,7 @@ def run_benchmark(archive: Archive, ids: list[str], configs: list[fw.AsrConfig],
     setups = setups or [Setup(configs[0].language, configs[0].multilingual)]
     known = fw.known_language_codes() if whisper_model is None else language_codes  # test doubles pass theirs
     if known is not None:  # a typo must stop the run now, not show as a load error per model (F1)
-        fw.check_language_codes([s.language for s in setups], known, "--language")
+        fw.check_language_codes([s.language for s in setups], known, "--language", allow_auto=True)
         for config in configs:
             fw.check_language_codes(config.languages, known, "languages")
     started_at = _now()

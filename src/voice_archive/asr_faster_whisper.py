@@ -151,9 +151,12 @@ def known_language_codes() -> frozenset[str]:
     return frozenset(_LANGUAGE_CODES)
 
 
-def check_language_codes(codes, known, source: str = "language") -> None:
-    """A code the engine does not know is an error: it must not change what an entry says it did (F1)."""
-    bad = [code for code in codes if code != "auto" and code not in known]
+def check_language_codes(codes, known, source: str = "language", allow_auto: bool = False) -> None:
+    """A code the engine does not know is an error: it must not change what an entry says it did (F1).
+
+    `auto` means "detect": it is a value for `language`, never an item of the `languages` limit.
+    """
+    bad = [code for code in codes if code not in known and not (allow_auto and code == "auto")]
     if bad:
         raise ArchiveError(f"{source}: unknown language code {', '.join(repr(c) for c in bad)} "
                            f"(Whisper codes are two or three letters such as fi, cs, sk, en)")
@@ -204,7 +207,7 @@ class FasterWhisperBackend:
             whisper_model, engine_version = _import_whisper_model()
             language_codes = known_language_codes()
         if language_codes is not None:  # a test double passes its own list or none; checked before any load
-            check_language_codes([config.language], language_codes, "language")
+            check_language_codes([config.language], language_codes, "language", allow_auto=True)
             check_language_codes(config.languages, language_codes, "languages")
         self.engine_version = engine_version or "unknown"
         self.model = config.model

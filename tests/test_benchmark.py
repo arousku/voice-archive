@@ -12,7 +12,7 @@ from voice_archive import benchmark, importer, records
 from voice_archive.archive import ArchiveError
 
 from .base import ArchiveTestCase
-from .test_asr_faster_whisper import RANKING, Seg, fake_model, window_model
+from .test_asr_faster_whisper import RANKING, Seg, fake_model, patch_language_codes, window_model
 from .test_transcribe import HELLO, LATE, MARKER, WORLD
 
 INFO = types.SimpleNamespace(duration=10.0, duration_after_vad=6.5)
@@ -21,6 +21,7 @@ INFO = types.SimpleNamespace(duration=10.0, duration_after_vad=6.5)
 class BenchmarkBase(ArchiveTestCase):
     def setUp(self):
         super().setUp()
+        patch_language_codes(self)
         self.make("a.mp3", b"hello")
         self.make("b.mp3", b"world")
         importer.import_folder(self.archive, self.src, now=LATE)
@@ -112,10 +113,14 @@ class RunTests(BenchmarkBase):
             self.run_bm(model, setups=setups, language_codes=codes)
         self.assertEqual(model.calls, [])
         self.assertFalse((self.state / "benchmarks").exists())
-        bad_limit = benchmark.configs_for(["large-v3"], "cpu", ["fi", "cz"])
-        with self.assertRaisesRegex(ArchiveError, "'cz'"):
-            self.run_bm(model, configs=bad_limit, language_codes=codes)
-        self.assertEqual(model.calls, [])
+        for limit, word in ((["fi", "cz"], "'cz'"), (["auto", "fi"], "'auto'")):
+            with self.subTest(limit=limit):
+                bad_limit = benchmark.configs_for(["large-v3"], "cpu", limit)
+                with self.assertRaisesRegex(ArchiveError, word):
+                    self.run_bm(model, configs=bad_limit, language_codes=codes)
+                self.assertEqual(model.calls, [])
+        self.run_bm(model, setups=[benchmark.Setup("auto", False)], language_codes=codes, vads=(True,),
+                    ids=(HELLO,))  # auto is fine as a language
 
     def test_report_has_text_timings_and_post_vad_duration(self):
         path = self.run_bm(fake_model(segments=[Seg(61.5, 63.0, f" Hei {MARKER} ", -0.2, 0.1)], info=INFO))

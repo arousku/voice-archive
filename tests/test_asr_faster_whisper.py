@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import sys
 import types
+import unittest
 from unittest import mock
 
 from voice_archive import asr_faster_whisper as fw
@@ -14,6 +16,16 @@ from voice_archive.archive import ArchiveError
 
 from .base import SHA_HELLO, ArchiveTestCase
 from .test_transcribe import HELLO, LATE, MARKER
+
+
+CODES = frozenset({"fi", "cs", "sk", "en"})  # a stand-in for faster-whisper's list of Whisper codes
+
+
+def patch_language_codes(case) -> None:
+    """Fake-model tests must not import the real faster-whisper (the core install has none)."""
+    patcher = mock.patch.object(fw, "known_language_codes", return_value=CODES)
+    patcher.start()
+    case.addCleanup(patcher.stop)
 
 
 class Seg:
@@ -54,6 +66,7 @@ def fake_model(fail_load=(), fail_warm_up=(), segments=(), fail_after=None, info
 class BackendBase(ArchiveTestCase):
     def setUp(self):
         super().setUp()
+        patch_language_codes(self)
         self.models = self.tmp / "models"
         (self.models / "large-v3-turbo").mkdir(parents=True)
         (self.models / "large-v3-turbo" / "model.bin").write_bytes(b"hello")
@@ -405,9 +418,6 @@ class TraceTests(BackendBase):
         self.assertEqual(fw.load_config().languages, ("fi", "cs"))
 
 
-CODES = frozenset({"fi", "cs", "sk", "en"})  # a stand-in for faster-whisper's list of Whisper codes
-
-
 class LanguageCodeTests(BackendBase):
     """F1 (M2 end review): a language code the engine does not know is an error before any model loads."""
 
@@ -421,7 +431,7 @@ class LanguageCodeTests(BackendBase):
             self.loads = len(model.calls)
 
     def test_a_typo_in_languages_is_refused_before_the_model_loads(self):
-        for languages in (("fi", "cz"), ("fin", "ces"), ("FI",)):
+        for languages in (("fi", "cz"), ("fin", "ces"), ("FI",), ("auto", "fi"), ("auto",)):
             with self.subTest(languages=languages):
                 with self.assertRaisesRegex(ArchiveError, "unknown language code"):
                     self.load(language="auto", languages=languages)
@@ -438,6 +448,7 @@ class LanguageCodeTests(BackendBase):
         self.assertEqual(self.loads, 1)
         self.load(language="cs")
 
+    @unittest.skipIf(importlib.util.find_spec("faster_whisper") is None, "faster-whisper not installed")
     def test_the_real_list_knows_finnish_and_czech_but_not_the_typos(self):
         known = fw.known_language_codes()
         self.assertTrue({"fi", "cs", "sk", "en"} <= known)
@@ -454,8 +465,7 @@ class LanguageCodeTests(BackendBase):
         self.state.mkdir(parents=True, exist_ok=True)
         (self.state / "asr.toml").write_text(f'model_dir = "{self.models}"\n', encoding="utf-8")
         model = fake_model()
-        with mock.patch.object(fw, "_import_whisper_model", return_value=(model, "1.2.1")), \
-                mock.patch.object(fw, "known_language_codes", return_value=CODES):
+        with mock.patch.object(fw, "_import_whisper_model", return_value=(model, "1.2.1")):
             code, out, err = self.run_cli("transcribe", "--archive", str(self.root), "--pending",
                                           "--device", "cpu", "--languages", "fi,cz")
         self.assertEqual(code, 2)
