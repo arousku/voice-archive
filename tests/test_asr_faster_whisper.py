@@ -405,6 +405,66 @@ class TraceTests(BackendBase):
         self.assertEqual(fw.load_config().languages, ("fi", "cs"))
 
 
+CODES = frozenset({"fi", "cs", "sk", "en"})  # a stand-in for faster-whisper's list of Whisper codes
+
+
+class LanguageCodeTests(BackendBase):
+    """F1 (M2 end review): a language code the engine does not know is an error before any model loads."""
+
+    def load(self, **config):
+        model = fake_model()
+        try:
+            fw.FasterWhisperBackend(fw.AsrConfig(model_dir=self.models, device="cpu", **config),
+                                    notice=self.lines.append, whisper_model=model, engine_version="9.9.9",
+                                    language_codes=CODES)
+        finally:
+            self.loads = len(model.calls)
+
+    def test_a_typo_in_languages_is_refused_before_the_model_loads(self):
+        for languages in (("fi", "cz"), ("fin", "ces"), ("FI",)):
+            with self.subTest(languages=languages):
+                with self.assertRaisesRegex(ArchiveError, "unknown language code"):
+                    self.load(language="auto", languages=languages)
+                self.assertEqual(self.loads, 0)
+
+    def test_a_typo_in_language_is_refused_before_the_model_loads_not_as_a_cuda_warning(self):
+        with self.assertRaisesRegex(ArchiveError, "'fin'"):
+            self.load(language="fin")
+        self.assertEqual(self.loads, 0)
+        self.assertEqual(self.lines, [])  # no "CUDA not usable" notice
+
+    def test_known_codes_and_auto_load(self):
+        self.load(language="auto", languages=("fi", "cs"))
+        self.assertEqual(self.loads, 1)
+        self.load(language="cs")
+
+    def test_the_real_list_knows_finnish_and_czech_but_not_the_typos(self):
+        known = fw.known_language_codes()
+        self.assertTrue({"fi", "cs", "sk", "en"} <= known)
+        self.assertFalse({"cz", "fin", "ces", "auto"} & known)
+
+    def test_the_proxy_never_falls_back_to_any_language(self):
+        proxy = fw._DetectionProxy(window_model(RANKING)(None).model, ("de",))  # "de" is not in the ranking
+        with self.assertRaisesRegex(RuntimeError, "no allowed language"):
+            proxy.detect_language(None)
+
+    def test_cli_refuses_a_typo_and_loads_nothing(self):
+        self.make("a.mp3", b"hello")
+        importer.import_folder(self.archive, self.src, now=LATE)
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "asr.toml").write_text(f'model_dir = "{self.models}"\n', encoding="utf-8")
+        model = fake_model()
+        with mock.patch.object(fw, "_import_whisper_model", return_value=(model, "1.2.1")), \
+                mock.patch.object(fw, "known_language_codes", return_value=CODES):
+            code, out, err = self.run_cli("transcribe", "--archive", str(self.root), "--pending",
+                                          "--device", "cpu", "--languages", "fi,cz")
+        self.assertEqual(code, 2)
+        self.assertIn("unknown language code 'cz'", err)
+        self.assertEqual(model.calls, [])
+        record = json.loads(records.find_record_path(self.archive, HELLO).read_text(encoding="utf-8"))
+        self.assertEqual(record["processing"]["transcription"], "pending")
+
+
 class CliTests(BackendBase):
     def setUp(self):
         super().setUp()

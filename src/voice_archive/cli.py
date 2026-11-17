@@ -31,6 +31,16 @@ def _language_args(parser: argparse.ArgumentParser, many: bool = False) -> None:
     parser.add_argument("--languages", help="detection may only choose among these, e.g. fi,cs; default from asr.toml")
 
 
+def _positive_int(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"expected a whole number of 1 or more, got {text!r}")
+    return value
+
+
 def _archive_arg(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--archive",
@@ -405,7 +415,7 @@ def build_parser() -> argparse.ArgumentParser:
     trn.add_argument("--again", action="store_true", help="add a new Transcription; older ones are kept")
     trn.add_argument("--all", action="store_true", help="with --again: every Record")
     trn.add_argument("--retry-failed", action="store_true", help="with --pending: also failed Records")
-    trn.add_argument("--limit", type=int, help="with --pending: at most N Records")
+    trn.add_argument("--limit", type=_positive_int, help="with --pending: at most N Records")
     trn.add_argument("--model", help="model folder name under model_dir (default from asr.toml)")
     trn.add_argument("--device", choices=("auto", "cuda", "cpu"), help="default from asr.toml (auto)")
     _language_args(trn)
@@ -448,6 +458,6 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except arch.ArchiveError as exc:
+    except (arch.ArchiveError, RecordError) as exc:  # messages carry field names, never transcript text
         print(f"error: {exc}", file=sys.stderr)
         return 2

@@ -24,3 +24,21 @@ class PathTests(TranscribeBase):
         self.assertEqual(code, 2)
         self.assertIn("nope  no such Record", err)
         self.assertIn(HELLO, out)
+
+    def test_an_id_with_glob_characters_matches_no_record(self):
+        """F4: the id was a glob pattern, so `rec-*` found the first Record."""
+        for bad in ("rec-*", "rec-?*", "*", HELLO[:-1] + "?", HELLO[:-3] + "[0-9a-f]" + HELLO[-2:]):
+            with self.subTest(bad=bad):
+                code, out, err = self.run_cli("path", "--archive", str(self.archive.root), bad)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("no such Record", err)
+
+    def test_a_damaged_sidecar_is_an_error_line_not_a_traceback(self):
+        """F6: RecordError reached the top of main."""
+        from voice_archive import records
+        records.find_record_path(self.archive, HELLO).write_text("{not json", encoding="utf-8")
+        for command in (("path", HELLO), ("migrate",), ("migrate", "--dry-run")):
+            with self.subTest(command=command):
+                code, out, err = self.run_cli(command[0], "--archive", str(self.archive.root), *command[1:])
+                self.assertEqual(code, 2)
+                self.assertTrue(err.startswith("error: "), err)

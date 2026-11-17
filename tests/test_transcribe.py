@@ -313,6 +313,15 @@ class TranscribeCliTests(TranscribeBase):
         self.assertIn("model.bin missing", err)
         self.assertIn("hf download", err)
         self.assertEqual(self.load(HELLO)["transcriptions"], [])
+
+    def test_limit_below_one_is_refused(self):
+        """F4: `--limit -1` meant "all but the last"."""
+        for value in ("-1", "0", "x"):
+            with self.subTest(value=value):
+                with self.assertRaises(SystemExit) as cm:
+                    self.cli(asr.DummyBackend(default=SEGS), "--pending", "--limit", value)
+                self.assertEqual(cm.exception.code, 2)
+        self.assertEqual(self.load(HELLO)["transcriptions"], [])
         self.assertEqual(self.load(HELLO)["processing"]["transcription"], "pending")
 
     def test_nothing_pending_loads_no_model(self):

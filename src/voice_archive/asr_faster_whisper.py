@@ -143,6 +143,22 @@ def _import_whisper_model():
     return faster_whisper.WhisperModel, faster_whisper.__version__
 
 
+def known_language_codes() -> frozenset[str]:
+    """The codes faster-whisper 1.2.1 accepts (private list in its tokenizer module; the pin covers it)."""
+    _import_whisper_model()  # offline guard and the "not installed" message
+    from faster_whisper.tokenizer import _LANGUAGE_CODES
+
+    return frozenset(_LANGUAGE_CODES)
+
+
+def check_language_codes(codes, known, source: str = "language") -> None:
+    """A code the engine does not know is an error: it must not change what an entry says it did (F1)."""
+    bad = [code for code in codes if code != "auto" and code not in known]
+    if bad:
+        raise ArchiveError(f"{source}: unknown language code {', '.join(repr(c) for c in bad)} "
+                           f"(Whisper codes are two or three letters such as fi, cs, sk, en)")
+
+
 class _DetectionProxy:
     """Stands in for `WhisperModel.model`, a read-only ctranslate2 object that cannot be patched.
 
@@ -164,8 +180,9 @@ class _DetectionProxy:
         top = [(token[2:-2], float(prob)) for token, prob in row[:3]]
         if self.allowed:
             kept = [(token, prob) for token, prob in row if token[2:-2] in self.allowed]
-            if kept:
-                results = [kept] + list(results[1:])
+            if not kept:  # nothing allowed in the ranking: never fall back to "any language"
+                raise RuntimeError(f"no allowed language ({', '.join(self.allowed)}) in the detection result")
+            results = [kept] + list(results[1:])
         self.log.append({"used": results[0][0][0][2:-2], "top": top, "start": None})
         return results
 
@@ -176,7 +193,8 @@ class FasterWhisperBackend:
     engine = "faster-whisper"
 
     def __init__(self, config: AsrConfig, notice: Callable[[str], None] = print,
-                 whisper_model=None, engine_version: str | None = None, trace: bool = False):
+                 whisper_model=None, engine_version: str | None = None, trace: bool = False,
+                 language_codes=None):
         model_path = config.model_path()
         weights = model_path / "model.bin"
         if not weights.is_file():
@@ -184,6 +202,10 @@ class FasterWhisperBackend:
                                f"model. Download it by hand: {download_hint(config.model, model_path)}")
         if whisper_model is None:
             whisper_model, engine_version = _import_whisper_model()
+            language_codes = known_language_codes()
+        if language_codes is not None:  # a test double passes its own list or none; checked before any load
+            check_language_codes([config.language], language_codes, "language")
+            check_language_codes(config.languages, language_codes, "languages")
         self.engine_version = engine_version or "unknown"
         self.model = config.model
         self.settings = {"language": config.language, "multilingual": config.multilingual,

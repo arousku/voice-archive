@@ -104,6 +104,19 @@ class RunTests(BenchmarkBase):
         with self.assertRaises(ArchiveError):
             benchmark.parse_setups(None, "maybe", self.configs("large-v3")[0])
 
+    def test_unknown_language_code_stops_before_any_load(self):
+        model = fake_model(segments=[Seg(0.0, 1.0, "x", None, None)], info=INFO)
+        codes = frozenset({"fi", "cs"})
+        setups = [benchmark.Setup("fin", False)]
+        with self.assertRaisesRegex(ArchiveError, "'fin'"):
+            self.run_bm(model, setups=setups, language_codes=codes)
+        self.assertEqual(model.calls, [])
+        self.assertFalse((self.state / "benchmarks").exists())
+        bad_limit = benchmark.configs_for(["large-v3"], "cpu", ["fi", "cz"])
+        with self.assertRaisesRegex(ArchiveError, "'cz'"):
+            self.run_bm(model, configs=bad_limit, language_codes=codes)
+        self.assertEqual(model.calls, [])
+
     def test_report_has_text_timings_and_post_vad_duration(self):
         path = self.run_bm(fake_model(segments=[Seg(61.5, 63.0, f" Hei {MARKER} ", -0.2, 0.1)], info=INFO))
         text = path.read_text(encoding="utf-8")

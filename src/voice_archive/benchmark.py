@@ -157,7 +157,7 @@ def _line(run: Run) -> str:
 def run_benchmark(archive: Archive, ids: list[str], configs: list[fw.AsrConfig], vads: list[bool],
                   notice: Callable[[str], None] = print, whisper_model=None,
                   engine_version: str | None = None, report_dir: Path | None = None,
-                  setups: list[Setup] | None = None) -> Path:
+                  setups: list[Setup] | None = None, language_codes=None) -> Path:
     """Load each model once, run every clip with each VAD setting, write the report.
 
     Ctrl-C writes a partial report marked INTERRUPTED, then propagates.
@@ -165,6 +165,11 @@ def run_benchmark(archive: Archive, ids: list[str], configs: list[fw.AsrConfig],
     clips = prepare_clips(archive, ids)
     check_models(configs)
     setups = setups or [Setup(configs[0].language, configs[0].multilingual)]
+    known = fw.known_language_codes() if whisper_model is None else language_codes  # test doubles pass theirs
+    if known is not None:  # a typo must stop the run now, not show as a load error per model (F1)
+        fw.check_language_codes([s.language for s in setups], known, "--language")
+        for config in configs:
+            fw.check_language_codes(config.languages, known, "languages")
     started_at = _now()
     loads: list[ModelLoad] = []
     runs: list[Run] = []
@@ -177,7 +182,8 @@ def run_benchmark(archive: Archive, ids: list[str], configs: list[fw.AsrConfig],
             t0 = time.monotonic()
             try:
                 backend = fw.FasterWhisperBackend(config, notice=notice, whisper_model=whisper_model,
-                                                  engine_version=engine_version, trace=True)
+                                                  engine_version=engine_version, trace=True,
+                                                  language_codes=language_codes)
             except ArchiveError as exc:
                 load.error = str(exc)[:300]
                 notice(f"{config.model}  load error ({load.error})")
