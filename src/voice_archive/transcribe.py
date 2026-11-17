@@ -72,7 +72,7 @@ def _lock_with_wait(archive: Archive, wait: float, sleep: Callable[[float], None
 
 
 def _entry(backend: asr.Backend, segments: list[asr.Segment], audio_sha256: str, elapsed: float) -> dict:
-    return {
+    entry = {
         "id": "tr-" + uuid.uuid4().hex[:12],
         "created_at": _now(),
         "engine": backend.engine,
@@ -88,6 +88,12 @@ def _entry(backend: asr.Backend, segments: list[asr.Segment], audio_sha256: str,
         "segments": [{"start": s.start, "end": s.end, "text": s.text,
                       "avg_logprob": s.avg_logprob, "no_speech_prob": s.no_speech_prob} for s in segments],
     }
+    # The language the engine used for the clip (settings.language may say "auto"). Absent when the engine
+    # reported none; old entries have no `language` either. No schema change (ADR 0004 amendment 2026-11-16).
+    language = getattr(backend, "last_language", (None, None))[0]
+    if language:
+        entry["language"] = language
+    return entry
 
 
 def transcribe_records(archive: Archive, backend: asr.Backend, ids: list[str], again: bool,

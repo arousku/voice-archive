@@ -87,6 +87,9 @@ voice-archive benchmark --archive "$VOICE_ARCHIVE_ROOT" <id> <id> --models large
 - `--languages fi,cs` limits detection to Finnish and Czech. It has no effect on the `fi` runs.
 - Each run lists its language decisions: the window start, the language used, and the three most likely. Use them to see which windows went wrong.
 - Compare the text by ear. Detection can be wrong on short, quiet or spoken-style audio.
+- With a limit, the probability in the trace is the raw Whisper value for that language. It is not rescaled to the allowed languages. `cs (0.30)` can mean that Whisper put `sk` or `pl` first and `cs` third.
+
+A new Transcription entry stores `language`: the code the engine reports for the clip. With `auto` this is the detected language, and `settings.language` still says `auto`. With `multilingual` the entry holds one code for the clip (the first detection), not one per window. An entry has no `language` when the engine reports none, and old entries never have it. The entry does not store a probability.
 
 ## Find the audio of a Record
 

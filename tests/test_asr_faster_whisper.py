@@ -424,6 +424,25 @@ class CliTests(BackendBase):
         record = json.loads(records.find_record_path(self.archive, HELLO).read_text(encoding="utf-8"))
         self.assertEqual(record["transcriptions"][0]["settings"]["language"], "auto")
 
+    def test_cli_entry_stores_the_engine_language(self):
+        info = types.SimpleNamespace(language="cs", language_probability=0.91, duration=3.0)
+        model = fake_model(segments=[Seg(0.0, 1.0, "x", -0.1, 0.1)], info=info)
+        with mock.patch.object(fw, "_import_whisper_model", return_value=(model, "1.2.1")):
+            code, out, err = self.run_cli("transcribe", "--archive", str(self.root), "--pending",
+                                          "--device", "cpu", "--language", "auto")
+        self.assertEqual(code, 0, err)
+        record = json.loads(records.find_record_path(self.archive, HELLO).read_text(encoding="utf-8"))
+        entry = record["transcriptions"][0]
+        self.assertEqual((entry["language"], entry["settings"]["language"]), ("cs", "auto"))
+
+    def test_cli_entry_has_no_language_when_the_engine_reports_none(self):
+        model = fake_model(segments=[Seg(0.0, 1.0, "x", -0.1, 0.1)])  # info None
+        with mock.patch.object(fw, "_import_whisper_model", return_value=(model, "1.2.1")):
+            code, out, err = self.run_cli("transcribe", "--archive", str(self.root), "--pending", "--device", "cpu")
+        self.assertEqual(code, 0, err)
+        record = json.loads(records.find_record_path(self.archive, HELLO).read_text(encoding="utf-8"))
+        self.assertNotIn("language", record["transcriptions"][0])
+
     def test_cli_flags_can_switch_multilingual_off_and_set_the_limit(self):
         (self.state / "asr.toml").write_text(f'model_dir = "{self.models}"\nmultilingual = true\nlanguage = "auto"\n',
                                              encoding="utf-8")
