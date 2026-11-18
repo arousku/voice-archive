@@ -2,18 +2,30 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import sys
 import types
+import unittest
 from unittest import mock
 
 from voice_archive import asr_faster_whisper as fw
 from voice_archive import importer, records, transcribe
 from voice_archive.archive import ArchiveError
 
-from .base import SHA_HELLO, ArchiveTestCase
+from .base import SHA_HELLO, ArchiveTestCase, make_model_folder
 from .test_transcribe import HELLO, LATE, MARKER
+
+
+CODES = frozenset({"fi", "cs", "sk", "en"})  # a stand-in for faster-whisper's list of Whisper codes
+
+
+def patch_language_codes(case) -> None:
+    """Fake-model tests must not import the real faster-whisper (the core install has none)."""
+    patcher = mock.patch.object(fw, "known_language_codes", return_value=CODES)
+    patcher.start()
+    case.addCleanup(patcher.stop)
 
 
 class Seg:
@@ -54,9 +66,9 @@ def fake_model(fail_load=(), fail_warm_up=(), segments=(), fail_after=None, info
 class BackendBase(ArchiveTestCase):
     def setUp(self):
         super().setUp()
+        patch_language_codes(self)
         self.models = self.tmp / "models"
-        (self.models / "large-v3-turbo").mkdir(parents=True)
-        (self.models / "large-v3-turbo" / "model.bin").write_bytes(b"hello")
+        make_model_folder(self.models / "large-v3-turbo")
         self.lines: list[str] = []
 
     def backend(self, fake, **config):
@@ -85,9 +97,21 @@ class BackendLoadTests(BackendBase):
         self.assertIn(str(self.models / "large-v3"), str(ctx.exception))
         self.assertEqual(model.calls, [])
 
+    def test_model_without_tokenizer_or_preprocessor_stops_before_load(self):
+        """F3: a missing tokenizer.json makes faster-whisper ask the Hub (or use a cached other tokenizer)."""
+        for name in ("tokenizer.json", "preprocessor_config.json"):
+            with self.subTest(missing=name):
+                (self.models / "large-v3-turbo" / name).unlink()
+                model = fake_model()
+                with self.assertRaises(ArchiveError) as ctx:
+                    self.backend(model)
+                self.assertIn(name, str(ctx.exception))
+                self.assertIn("hf download", str(ctx.exception))
+                self.assertEqual(model.calls, [])
+                (self.models / "large-v3-turbo" / name).write_text("{}", encoding="utf-8")
+
     def test_default_model_dir_is_state_root(self):
-        (self.state / "models" / "large-v3-turbo").mkdir(parents=True)
-        (self.state / "models" / "large-v3-turbo" / "model.bin").write_bytes(b"hello")
+        make_model_folder(self.state / "models" / "large-v3-turbo")
         model = fake_model()
         fw.FasterWhisperBackend(fw.AsrConfig(device="cpu"), whisper_model=model)
         self.assertEqual(model.calls[0][0], str(self.state / "models" / "large-v3-turbo"))
@@ -339,9 +363,13 @@ def window_model(rows, window_starts=(0.0,)):
             warm_up = not isinstance(audio, str)
 
             def gen():
+                # faster-whisper 1.2.1: transcribe() detects once before decoding when language is None;
+                # generate_segments detects at every window, the first one too, when multilingual is on.
+                if not warm_up and kwargs["language"] is None:
+                    self.model.detect_language(None)
                 for i, start in enumerate([] if warm_up else window_starts):
-                    if kwargs["multilingual"] or (i == 0 and kwargs["language"] is None):
-                        self.model.detect_language(None)  # what faster-whisper does at a window start
+                    if kwargs["multilingual"]:
+                        self.model.detect_language(None)
                     yield Seg(start, start + 1.0, f"w{i}", -0.1, 0.1)
             return gen(), None
 
@@ -376,9 +404,10 @@ class TraceTests(BackendBase):
         self.assertEqual(w["top"][0][0], "sk")  # the trace still shows what the engine saw
         self.assertEqual(b.settings["languages"], ["fi", "cs"])
 
-    def test_multilingual_logs_one_decision_per_window_with_its_start(self):
+    def test_multilingual_logs_a_clip_decision_and_one_decision_per_window_with_its_start(self):
         b = self.run_trace(language="auto", multilingual=True, window_starts=(0.0, 31.5, 62.0))
-        self.assertEqual([w["start"] for w in b.last_trace], [0.0, 31.5, 62.0])
+        # faster-whisper detects once before decoding (no window yet: start None), then at every window
+        self.assertEqual([w["start"] for w in b.last_trace], [None, 0.0, 31.5, 62.0])
 
     def test_fixed_language_makes_no_decision(self):
         self.assertEqual(self.run_trace(language="fi").last_trace, [])
@@ -403,6 +432,63 @@ class TraceTests(BackendBase):
                     fw.load_config()
         (self.state / "asr.toml").write_text('languages = ["fi", "cs"]\n', encoding="utf-8")
         self.assertEqual(fw.load_config().languages, ("fi", "cs"))
+
+
+class LanguageCodeTests(BackendBase):
+    """F1 (M2 end review): a language code the engine does not know is an error before any model loads."""
+
+    def load(self, **config):
+        model = fake_model()
+        try:
+            fw.FasterWhisperBackend(fw.AsrConfig(model_dir=self.models, device="cpu", **config),
+                                    notice=self.lines.append, whisper_model=model, engine_version="9.9.9",
+                                    language_codes=CODES)
+        finally:
+            self.loads = len(model.calls)
+
+    def test_a_typo_in_languages_is_refused_before_the_model_loads(self):
+        for languages in (("fi", "cz"), ("fin", "ces"), ("FI",), ("auto", "fi"), ("auto",)):
+            with self.subTest(languages=languages):
+                with self.assertRaisesRegex(ArchiveError, "unknown language code"):
+                    self.load(language="auto", languages=languages)
+                self.assertEqual(self.loads, 0)
+
+    def test_a_typo_in_language_is_refused_before_the_model_loads_not_as_a_cuda_warning(self):
+        with self.assertRaisesRegex(ArchiveError, "'fin'"):
+            self.load(language="fin")
+        self.assertEqual(self.loads, 0)
+        self.assertEqual(self.lines, [])  # no "CUDA not usable" notice
+
+    def test_known_codes_and_auto_load(self):
+        self.load(language="auto", languages=("fi", "cs"))
+        self.assertEqual(self.loads, 1)
+        self.load(language="cs")
+
+    @unittest.skipIf(importlib.util.find_spec("faster_whisper") is None, "faster-whisper not installed")
+    def test_the_real_list_knows_finnish_and_czech_but_not_the_typos(self):
+        known = fw.known_language_codes()
+        self.assertTrue({"fi", "cs", "sk", "en"} <= known)
+        self.assertFalse({"cz", "fin", "ces", "auto"} & known)
+
+    def test_the_proxy_never_falls_back_to_any_language(self):
+        proxy = fw._DetectionProxy(window_model(RANKING)(None).model, ("de",))  # "de" is not in the ranking
+        with self.assertRaisesRegex(RuntimeError, "no allowed language"):
+            proxy.detect_language(None)
+
+    def test_cli_refuses_a_typo_and_loads_nothing(self):
+        self.make("a.mp3", b"hello")
+        importer.import_folder(self.archive, self.src, now=LATE)
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "asr.toml").write_text(f'model_dir = "{self.models}"\n', encoding="utf-8")
+        model = fake_model()
+        with mock.patch.object(fw, "_import_whisper_model", return_value=(model, "1.2.1")):
+            code, out, err = self.run_cli("transcribe", "--archive", str(self.root), "--pending",
+                                          "--device", "cpu", "--languages", "fi,cz")
+        self.assertEqual(code, 2)
+        self.assertIn("unknown language code 'cz'", err)
+        self.assertEqual(model.calls, [])
+        record = json.loads(records.find_record_path(self.archive, HELLO).read_text(encoding="utf-8"))
+        self.assertEqual(record["processing"]["transcription"], "pending")
 
 
 class CliTests(BackendBase):

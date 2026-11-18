@@ -71,11 +71,12 @@ class TranscribeTests(TranscribeBase):
 
     def test_entry_stores_the_language_the_engine_reports_not_the_setting(self):
         backend = asr.DummyBackend(script={SHA_HELLO: SEGS, SHA_WORLD: []})
-        backend.last_language = ("cs", 0.91)  # the setting says fi; the engine used cs
+        backend.settings = {**backend.settings, "language": "auto"}
+        backend.last_language = ("cs", 0.91)  # the setting says auto; the engine detected cs
         self.pending(backend)
         [entry] = self.load(HELLO)["transcriptions"]
         self.assertEqual(entry["language"], "cs")
-        self.assertEqual(entry["settings"]["language"], "fi")
+        self.assertEqual(entry["settings"]["language"], "auto")
         self.assertNotIn("0.91", json.dumps(entry))  # no probability in the entry
 
     def test_entry_has_no_language_when_the_engine_reports_none(self):
@@ -310,8 +311,27 @@ class TranscribeCliTests(TranscribeBase):
     def test_no_model_stops_and_no_dummy_fallback(self):
         code, out, err = self.run_cli("transcribe", "--archive", str(self.root), "--pending")
         self.assertEqual(code, 2)
-        self.assertIn("model.bin missing", err)
+        self.assertIn("missing: model.bin", err)
         self.assertIn("hf download", err)
+        self.assertEqual(self.load(HELLO)["transcriptions"], [])
+
+    def test_again_with_a_glob_id_changes_nothing(self):
+        """F4: `--again 'rec-*'` transcribed the first Record and logged the pattern as the id."""
+        before, log_before = self.snapshot(self.root), self.changes()
+        for bad in ("rec-*", "rec-?*"):
+            with self.subTest(bad=bad):
+                code, out, err = self.cli(asr.DummyBackend(default=SEGS), "--again", bad)
+                self.assertNotEqual(code, 0)
+        self.assertEqual(self.snapshot(self.root), before)
+        self.assertEqual(self.changes(), log_before)
+
+    def test_limit_below_one_is_refused(self):
+        """F4: `--limit -1` meant "all but the last"."""
+        for value in ("-1", "0", "x"):
+            with self.subTest(value=value):
+                with self.assertRaises(SystemExit) as cm:
+                    self.cli(asr.DummyBackend(default=SEGS), "--pending", "--limit", value)
+                self.assertEqual(cm.exception.code, 2)
         self.assertEqual(self.load(HELLO)["transcriptions"], [])
         self.assertEqual(self.load(HELLO)["processing"]["transcription"], "pending")
 

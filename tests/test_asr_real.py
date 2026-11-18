@@ -116,6 +116,15 @@ class RealAsrTests(ArchiveTestCase):
                 self.assertEqual(backend.last_trace[0]["used"], expected, backend.last_trace)
                 self.assertEqual(backend.last_language[0], expected)
 
+    def test_the_limit_wins_over_the_best_language(self):
+        """F7: the fi clip is detected as fi without a limit. With the limit cs+sk the proxy must not use fi."""
+        config = fw.AsrConfig(model=MODEL, model_dir=MODEL_DIR, language="auto", languages=("cs", "sk"))
+        backend = fw.FasterWhisperBackend(config, notice=self.warnings.append, trace=True)
+        backend.transcribe(self.src / "fi.wav")
+        self.assertTrue(backend.last_trace)
+        self.assertIn(backend.last_trace[0]["used"], ("cs", "sk"), backend.last_trace)
+        self.assertIn(backend.last_language[0], ("cs", "sk"))
+
     def test_silence_gives_empty_done_entry(self):
         out, _ = self.run_ids(self.backend, [self.ids["silence"]])
         self.assertEqual(out[0].status, "done", out[0].detail)

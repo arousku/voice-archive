@@ -144,9 +144,35 @@ MUTANTS = [
     ("tr-prints-text", "transcribe.py", "    entry = _entry(backend, segments, sha, elapsed)\n", '    entry = _entry(backend, segments, sha, elapsed)\n    notice(" ".join(s.text for s in segments))\n', False),
     ("tr-hash-mismatch-ignored", "transcribe.py", 'if sha != audio["sha256"] or size != audio["size_bytes"]:', "if False:", False),
     ("tr-no-reread", "transcribe.py", "        current = rec.load_record(path)  # read again", "        current = record  # read again", False),
-    ("tr-write-without-lock", "transcribe.py", "        lock = _lock_with_wait(archive, lock_wait, sleep, notice)\n    except ArchiveError as exc:\n        return Outcome(rec_id, \"error\", f\"{exc}; result dropped, Record left as it was\")", "        lock = type(\"L\", (), {\"__exit__\": lambda *a: None})()\n    except ArchiveError as exc:\n        return Outcome(rec_id, \"error\", f\"{exc}; result dropped, Record left as it was\")", False),
+    ("tr-write-without-lock", "transcribe.py", "        lock = lock_with_wait(archive, lock_wait, sleep, notice)\n    except ArchiveError as exc:\n        return Outcome(rec_id, \"error\", f\"{exc}; result dropped, Record left as it was\")", "        lock = type(\"L\", (), {\"__exit__\": lambda *a: None})()\n    except ArchiveError as exc:\n        return Outcome(rec_id, \"error\", f\"{exc}; result dropped, Record left as it was\")", False),
     ("co-unchanged-adds", "correct.py", "    if text == _clean(shown_text):", "    if False:", False),
-    ("co-write-without-lock", "correct.py", "    with writer_lock(archive):\n        path, record = _load(archive, rec_id)\n        known", "    if True:\n        path, record = _load(archive, rec_id)\n        known", False),
+    ("co-write-without-lock", "correct.py", "    lock = lock_with_wait(archive, LOCK_WAIT_SECONDS if lock_wait is None else lock_wait, sleep, notice)\n", "    lock = type(\"L\", (), {\"__exit__\": lambda *a: None})()\n", False),
+    # s2p: rules added in s2j-s2o (language limit, entry language, model files, ids) and the s2g benchmark privacy rules
+    ("fw-proxy-ignores-limit", "asr_faster_whisper.py", "            results = [kept] + list(results[1:])\n", "            pass\n", False),
+    ("fw-empty-limit-falls-back", "asr_faster_whisper.py", "                raise RuntimeError(f\"no allowed language ({', '.join(self.allowed)}) in the detection result\")", "                kept = row", False),
+    ("fw-language-codes-unchecked", "asr_faster_whisper.py", "    if bad:\n        raise ArchiveError(f\"{source}: unknown language code", "    if False:\n        raise ArchiveError(f\"{source}: unknown language code", False),
+    ("fw-auto-allowed-in-limit", "asr_faster_whisper.py", 'code not in known and not (allow_auto and code == "auto")', 'code not in known and code != "auto"', False),
+    ("fw-settings-no-languages", "asr_faster_whisper.py", '            self.settings["languages"] = list(config.languages)', "            pass", False),
+    ("fw-settings-no-condition", "asr_faster_whisper.py", '            self.settings["condition_on_previous_text"] = False', "            pass", False),
+    ("fw-model-check-off", "asr_faster_whisper.py", "        if missing:\n            raise ArchiveError(f\"no model at", "        if False:\n            raise ArchiveError(f\"no model at", False),
+    ("fw-model-files-only-bin", "asr_faster_whisper.py", "    return [name for name in MODEL_FILES if not", "    return [name for name in MODEL_FILES[:1] if not", False),
+    ("bm-old-model-check", "benchmark.py", "for c in configs if fw.missing_model_files(c.model_path())]", 'for c in configs if not (c.model_path() / "model.bin").is_file()]', False),
+    ("bm-model-precheck-off", "benchmark.py", "    if missing:\n        raise ArchiveError(\"model not downloaded", "    if False:\n        raise ArchiveError(\"model not downloaded", False),
+    ("bm-hash-check-off", "benchmark.py", 'if sha != audio["sha256"] or size != audio["size_bytes"]:', "if False:", False),
+    ("bm-folder-not-chmod", "benchmark.py", "    os.chmod(folder, 0o700)", "    pass", False),
+    ("bm-report-overwrites", "benchmark.py", "os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)", "os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)", False),
+    ("bm-prints-text", "benchmark.py", "                        notice(_line(run))", '                        notice(_line(run) + " " + " ".join(s.text for s in run.segments))', False),
+    ("bm-interrupt-unmarked", "benchmark.py", "        interrupted = True", "        interrupted = False", False),
+    ("tr-language-from-setting", "transcribe.py", '    language = getattr(backend, "last_language", (None, None))[0]', '    language = backend.settings.get("language")', False),
+    ("rec-glob-id", "records.py", "    if not ID_RE.match(rec_id):  # the id is part", "    if False:  # the id is part", False),
+    ("cli-limit-any-int", "cli.py", 'trn.add_argument("--limit", type=_positive_int,', 'trn.add_argument("--limit", type=int,', False),
+    ("lock-wait-no-retry", "archive.py", "            if time.monotonic() >= deadline:\n                raise", "            if True:\n                raise", False),
+    ("co-no-rescue-file", "cli.py", "        if not args.from_file:\n            saved = correct.rescue_copy(new_text)", "        if False:\n            saved = correct.rescue_copy(new_text)", False),
+    ("co-rescue-readable", "correct.py", "os.O_EXCL, 0o600)\n    with os.fdopen(fd, \"w\", encoding=\"utf-8\") as handle:\n        handle.write(text)", "os.O_EXCL, 0o644)\n    with os.fdopen(fd, \"w\", encoding=\"utf-8\") as handle:\n        handle.write(text)", False),
+    ("co-editor-file-readable", "correct.py", "    path = folder / f\"correct-{uuid.uuid4().hex}.txt\"\n    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)", "    path = folder / f\"correct-{uuid.uuid4().hex}.txt\"\n    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)", False),
+    ("co-tmp-not-tightened", "correct.py", "    folder.mkdir(parents=True, exist_ok=True)\n    os.chmod(folder, 0o700)", "    folder.mkdir(parents=True, exist_ok=True)", False),
+    ("co-hangup-not-handled", "correct.py", "previous[number] = signal.signal(number, _hangup_as_exit)", "previous[number] = signal.signal(number, signal.getsignal(number))", False),
+    ("co-newer-note-silent", "correct.py", "    return len(ids) - ids.index(root) - 1", "    return 0", False),
 ]
 
 
@@ -169,6 +195,14 @@ def main() -> int:
         print(f"unknown mutant id(s): {', '.join(sorted(unknown))}")
         return 2
     mutants = [m for m in MUTANTS if not wanted or m[0] in wanted]
+    stale = []  # every pattern must occur exactly once; find stale ones before a long run, not in the middle
+    for mutant_id, filename, old, _new, _survivor in mutants:
+        count = (ROOT / PKG / filename).read_text().count(old)
+        if count != 1:
+            stale.append(f"{mutant_id}: pattern found {count} times in {filename}")
+    if stale:
+        print("BAD MUTANT pattern(s), nothing was run:\n  " + "\n  ".join(stale))
+        return 2
     survivors = []
     with tempfile.TemporaryDirectory(prefix="mutation-") as tmp:
         base = Path(tmp) / "base"

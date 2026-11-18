@@ -27,6 +27,15 @@ HUB_REPOS = {"large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
              "large-v3": "Systran/faster-whisper-large-v3"}  # from faster_whisper/utils.py 1.2.1
 
 
+# faster-whisper 1.2.1 asks the Hub for a tokenizer when tokenizer.json is missing, and local_files_only does not
+# stop that call. A cached "openai/whisper-tiny" tokenizer would also load without a message (F3).
+MODEL_FILES = ("model.bin", "tokenizer.json", "preprocessor_config.json")
+
+
+def missing_model_files(path: Path) -> list[str]:
+    return [name for name in MODEL_FILES if not (path / name).is_file()]
+
+
 def download_hint(model: str, path: Path) -> str:
     repo = HUB_REPOS.get(model, "<huggingface repo of a CTranslate2 model>")
     return f"hf download {repo} --local-dir {path}"
@@ -143,6 +152,25 @@ def _import_whisper_model():
     return faster_whisper.WhisperModel, faster_whisper.__version__
 
 
+def known_language_codes() -> frozenset[str]:
+    """The codes faster-whisper 1.2.1 accepts (private list in its tokenizer module; the pin covers it)."""
+    _import_whisper_model()  # offline guard and the "not installed" message
+    from faster_whisper.tokenizer import _LANGUAGE_CODES
+
+    return frozenset(_LANGUAGE_CODES)
+
+
+def check_language_codes(codes, known, source: str = "language", allow_auto: bool = False) -> None:
+    """A code the engine does not know is an error: it must not change what an entry says it did (F1).
+
+    `auto` means "detect": it is a value for `language`, never an item of the `languages` limit.
+    """
+    bad = [code for code in codes if code not in known and not (allow_auto and code == "auto")]
+    if bad:
+        raise ArchiveError(f"{source}: unknown language code {', '.join(repr(c) for c in bad)} "
+                           f"(Whisper codes are two or three letters such as fi, cs, sk, en)")
+
+
 class _DetectionProxy:
     """Stands in for `WhisperModel.model`, a read-only ctranslate2 object that cannot be patched.
 
@@ -164,8 +192,9 @@ class _DetectionProxy:
         top = [(token[2:-2], float(prob)) for token, prob in row[:3]]
         if self.allowed:
             kept = [(token, prob) for token, prob in row if token[2:-2] in self.allowed]
-            if kept:
-                results = [kept] + list(results[1:])
+            if not kept:  # nothing allowed in the ranking: never fall back to "any language"
+                raise RuntimeError(f"no allowed language ({', '.join(self.allowed)}) in the detection result")
+            results = [kept] + list(results[1:])
         self.log.append({"used": results[0][0][0][2:-2], "top": top, "start": None})
         return results
 
@@ -176,14 +205,20 @@ class FasterWhisperBackend:
     engine = "faster-whisper"
 
     def __init__(self, config: AsrConfig, notice: Callable[[str], None] = print,
-                 whisper_model=None, engine_version: str | None = None, trace: bool = False):
+                 whisper_model=None, engine_version: str | None = None, trace: bool = False,
+                 language_codes=None):
         model_path = config.model_path()
         weights = model_path / "model.bin"
-        if not weights.is_file():
-            raise ArchiveError(f"no model at {model_path} (model.bin missing). The code never downloads a "
-                               f"model. Download it by hand: {download_hint(config.model, model_path)}")
+        missing = missing_model_files(model_path)
+        if missing:
+            raise ArchiveError(f"no model at {model_path} (missing: {', '.join(missing)}). The code never "
+                               f"downloads a model. Download it by hand: {download_hint(config.model, model_path)}")
         if whisper_model is None:
             whisper_model, engine_version = _import_whisper_model()
+            language_codes = known_language_codes()
+        if language_codes is not None:  # a test double passes its own list or none; checked before any load
+            check_language_codes([config.language], language_codes, "language", allow_auto=True)
+            check_language_codes(config.languages, language_codes, "languages")
         self.engine_version = engine_version or "unknown"
         self.model = config.model
         self.settings = {"language": config.language, "multilingual": config.multilingual,

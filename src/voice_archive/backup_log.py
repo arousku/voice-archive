@@ -94,7 +94,7 @@ def status_line(archive: Archive, repo: str) -> str:
     since = sum(1 for when in imported if when is None or when > at)
     line = f"Last good backup: {at.isoformat()}; {since} Records imported since"
     if changed_since(archive, at):
-        line += "; Records changed since (migrate, clock-check or transcribe): run backup"
+        line += "; Records changed since (migrate, clock-check, transcribe or correct): run backup"
     return line
 
 

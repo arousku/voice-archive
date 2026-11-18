@@ -34,6 +34,15 @@ def _no_real_runner():
     raise AssertionError("a test tried to run real restic or rclone")
 
 
+def make_model_folder(folder: Path, weights: bytes = b"hello") -> Path:
+    """A fake CTranslate2 model folder with the three files the backend requires."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "model.bin").write_bytes(weights)
+    (folder / "tokenizer.json").write_text("{}", encoding="utf-8")
+    (folder / "preprocessor_config.json").write_text("{}", encoding="utf-8")
+    return folder
+
+
 class ArchiveTestCase(unittest.TestCase):
     def setUp(self):
         for name in ("connect", "connect_ex", "bind", "sendto"):

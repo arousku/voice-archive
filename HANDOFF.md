@@ -1,7 +1,7 @@
 # HANDOFF (max 40 lines; history goes to docs/LOG.md)
 
 Milestone: M2 Local Finnish transcription (owner-approved 2026-11-04). M1 closed (ADR 0003).
-Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on owner approval.
+Branch: m2-6-review-fixes (M2 review fixes; main holds M2 up to s2m). Commit per slice. Push only on owner approval.
 
 ## Slices
 - M1 closed 2026-11-04 (s1a-s1j, F1-F7 fixed, F8 accepted). History: docs/LOG.md, docs/M1_END_REVIEW.md.
@@ -13,7 +13,7 @@ Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on
 - s2f done: asr_faster_whisper.py (asr.toml, local folder + local_files_only, HF_HUB_OFFLINE, CUDA warm-up then CPU int8 fallback), `transcribe --device`. 3 fw-* mutants killed. s2f-delegation: .claude/agents/slice-worker.md + AGENTS.md Delegation.
 - s2g done: benchmark.py, `benchmark <id>... [--models] [--vad] [--device]` (default large-v3,large-v3-turbo and on,off). Private report <State root>/benchmarks/*.md (600 in 700). OWNER before the gate: `hf download Systran/faster-whisper-large-v3 --local-dir ~/.local/state/voice-archive/models/large-v3`.
 - s2h done (docs/ASR.md). s2i done: `path <id>...` prints the Original path. M2 mutation run done: 127 mutants, only store-skip-fsync survives (docs/LOG.md).
-- s2j to s2m done and merged into main 2026-11-17: language auto/multilingual/limit, benchmark language lists + per-window trace, `benchmark --no-condition-on-previous-text` (worse on the 30-min clip; default stays true), entry `language`. Owner benchmark of a 30-min walk clip: VAD on is better; 3 places of repeated sentences stay (accepted). Next: (1) M2 end review (prompts/M2_END_REVIEW.md, fresh session, Opus 5.5 high); (2) owner sets asr.toml (large-v3, auto, languages fi+cs, vad_filter true), then `transcribe --pending` (76 new Records wait). Ideas: pause-chunking (M3+), hide repeats in a display view (M3+), Canary, diarization.
+- s2j to s2m done and merged into main 2026-11-17: language auto/multilingual/limit, benchmark language lists + per-window trace, `benchmark --no-condition-on-previous-text` (worse on the 30-min clip; default stays true), entry `language`. Owner benchmark of a 30-min walk clip: VAD on is better; 3 places of repeated sentences stay (accepted). M2 end review done 2026-11-17 (docs/M2_END_REVIEW.md). Fixes on branch m2-6-review-fixes: s2n done (F1, F4, F6), s2o done (`correct` waits for the lock and saves a rescue file, F2, F5), s2p done (F3 model files, F7 tests, F8: 25 new mutants, 152 in all; 323 tests pass), s2q done (F9 docs and wording). Next: merge to main on owner approval, then asr.toml and `transcribe --pending`. Then: owner sets asr.toml (large-v3, auto, languages fi+cs, vad_filter true), then `transcribe --pending` (76 new Records wait). Ideas: pause-chunking (M3+), hide repeats in a display view (M3+), Canary, diarization.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6: docs/LOG.md, GLOSSARY.md, docs/adr/0001. 2026-11-03 M1 grilling: docs/adr/0002, 0003, docs/02 M1 section.
@@ -30,11 +30,11 @@ Branch: main (M0-M1 were on ccr-151f37d3-rpa3fl). Commit per slice. Push only on
 ## Open gaps
 - restic 0.16.4, rclone v1.60.1. Snapshot paths are absolute; restore with `<id>:<root path>`. Excludes must be absolute. Exit 3 = incomplete. Details: docs/LOG.md.
 - Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
-- 265 tests pass (0 skipped with restic, model and espeak-ng present). MP3 through faster-whisper is first exercised at the owner's benchmark gate (espeak gives WAV only). The entry records the faster-whisper version, not ctranslate2. M1 close mutation run (after s1j): 115 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
+- 323 tests pass (0 skipped with restic, model and espeak-ng present). MP3 through faster-whisper is first exercised at the owner's benchmark gate (espeak gives WAV only). The entry records the faster-whisper version, not ctranslate2. M1 close mutation run (after s1j): 115 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
 - restore-test logs nothing; no record of the last good restore-test. `restic check` does not read all data; the full restore does.
 - `backup` shows no live progress. Ctrl-C can leave a stale restic lock (RECOVERY.md covers `restic unlock`).
 - Kit: RECOVERY.md goes in a Bitwarden note. The limit is 10 000 characters of the ENCRYPTED value (about 7 400 bytes of text); tests/test_docs_size.py checks it (7 210 bytes now). Setup, backup and restore-test moved to docs/BACKUP.md. Owner pasted the 7 185-byte version into Bitwarden 2026-11-04.
 - Kit: GitHub login listed (private repo). Bitwarden 2FA recovery code outside Bitwarden is advice in RECOVERY.md, not a decision: owner to confirm.
 - Windows lock (msvcrt) and Windows paths untested.
 - ADR 0004 gap, agent's choice in s2d: `--again` failing on a `done` Record writes nothing (state stays done, no transcription_error). Owner to confirm.
-- s2e choices (agent): `correct` does not wait for the lock (fails if held); empty text adds nothing, so a Record cannot be corrected to "no text". Owner to confirm.
+- s2e choices (agent): empty text adds nothing, so a Record cannot be corrected to "no text". Owner to confirm. (s2o: `correct` now waits up to 60 s for the lock, then saves the text to a rescue file.)

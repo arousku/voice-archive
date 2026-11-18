@@ -11,8 +11,8 @@ from voice_archive import asr_faster_whisper as fw
 from voice_archive import benchmark, importer, records
 from voice_archive.archive import ArchiveError
 
-from .base import ArchiveTestCase
-from .test_asr_faster_whisper import RANKING, Seg, fake_model, window_model
+from .base import ArchiveTestCase, make_model_folder
+from .test_asr_faster_whisper import RANKING, Seg, fake_model, patch_language_codes, window_model
 from .test_transcribe import HELLO, LATE, MARKER, WORLD
 
 INFO = types.SimpleNamespace(duration=10.0, duration_after_vad=6.5)
@@ -21,13 +21,13 @@ INFO = types.SimpleNamespace(duration=10.0, duration_after_vad=6.5)
 class BenchmarkBase(ArchiveTestCase):
     def setUp(self):
         super().setUp()
+        patch_language_codes(self)
         self.make("a.mp3", b"hello")
         self.make("b.mp3", b"world")
         importer.import_folder(self.archive, self.src, now=LATE)
         self.models = self.tmp / "models"
         for name in ("large-v3", "large-v3-turbo"):
-            (self.models / name).mkdir(parents=True)
-            (self.models / name / "model.bin").write_bytes(name.encode())
+            make_model_folder(self.models / name, name.encode())
         self.state.mkdir(parents=True, exist_ok=True)
         (self.state / "asr.toml").write_text(f'model_dir = "{self.models}"\n', encoding="utf-8")
         self.lines: list[str] = []
@@ -104,6 +104,23 @@ class RunTests(BenchmarkBase):
         with self.assertRaises(ArchiveError):
             benchmark.parse_setups(None, "maybe", self.configs("large-v3")[0])
 
+    def test_unknown_language_code_stops_before_any_load(self):
+        model = fake_model(segments=[Seg(0.0, 1.0, "x", None, None)], info=INFO)
+        codes = frozenset({"fi", "cs"})
+        setups = [benchmark.Setup("fin", False)]
+        with self.assertRaisesRegex(ArchiveError, "'fin'"):
+            self.run_bm(model, setups=setups, language_codes=codes)
+        self.assertEqual(model.calls, [])
+        self.assertFalse((self.state / "benchmarks").exists())
+        for limit, word in ((["fi", "cz"], "'cz'"), (["auto", "fi"], "'auto'")):
+            with self.subTest(limit=limit):
+                bad_limit = benchmark.configs_for(["large-v3"], "cpu", limit)
+                with self.assertRaisesRegex(ArchiveError, word):
+                    self.run_bm(model, configs=bad_limit, language_codes=codes)
+                self.assertEqual(model.calls, [])
+        self.run_bm(model, setups=[benchmark.Setup("auto", False)], language_codes=codes, vads=(True,),
+                    ids=(HELLO,))  # auto is fine as a language
+
     def test_report_has_text_timings_and_post_vad_duration(self):
         path = self.run_bm(fake_model(segments=[Seg(61.5, 63.0, f" Hei {MARKER} ", -0.2, 0.1)], info=INFO))
         text = path.read_text(encoding="utf-8")
@@ -147,6 +164,18 @@ class RunTests(BenchmarkBase):
         self.assertIn("Systran/faster-whisper-large-v3", str(ctx.exception))
         self.assertEqual(model.calls, [])
         self.assertFalse((self.state / "benchmarks").exists())
+
+    def test_a_model_folder_without_tokenizer_or_preprocessor_stops_before_any_load(self):
+        """F3: the engine would ask the Hub for a tokenizer; the pre-check stops it first."""
+        for name in ("tokenizer.json", "preprocessor_config.json"):
+            with self.subTest(missing=name):
+                (self.models / "large-v3" / name).unlink()
+                model = fake_model(info=INFO)
+                with self.assertRaises(ArchiveError) as ctx:
+                    self.run_bm(model)
+                self.assertIn("Systran/faster-whisper-large-v3", str(ctx.exception))
+                self.assertEqual(model.calls, [])
+                (self.models / "large-v3" / name).write_text("{}", encoding="utf-8")
 
     def test_hash_mismatch_stops_before_any_asr(self):
         record = records.load_record(records.find_record_path(self.archive, HELLO))

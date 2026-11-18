@@ -116,7 +116,7 @@ def prepare_clips(archive: Archive, ids: list[str]) -> list[Clip]:
 def check_models(configs: list[fw.AsrConfig]) -> None:
     """A missing model must stop the run before a long pass with another model."""
     missing = [f"{c.model}: {fw.download_hint(c.model, c.model_path())}"
-               for c in configs if not (c.model_path() / "model.bin").is_file()]
+               for c in configs if fw.missing_model_files(c.model_path())]
     if missing:
         raise ArchiveError("model not downloaded (the code never downloads a model). Download by hand: "
                            + "; ".join(missing))
@@ -157,7 +157,7 @@ def _line(run: Run) -> str:
 def run_benchmark(archive: Archive, ids: list[str], configs: list[fw.AsrConfig], vads: list[bool],
                   notice: Callable[[str], None] = print, whisper_model=None,
                   engine_version: str | None = None, report_dir: Path | None = None,
-                  setups: list[Setup] | None = None) -> Path:
+                  setups: list[Setup] | None = None, language_codes=None) -> Path:
     """Load each model once, run every clip with each VAD setting, write the report.
 
     Ctrl-C writes a partial report marked INTERRUPTED, then propagates.
@@ -165,6 +165,11 @@ def run_benchmark(archive: Archive, ids: list[str], configs: list[fw.AsrConfig],
     clips = prepare_clips(archive, ids)
     check_models(configs)
     setups = setups or [Setup(configs[0].language, configs[0].multilingual)]
+    known = fw.known_language_codes() if whisper_model is None else language_codes  # test doubles pass theirs
+    if known is not None:  # a typo must stop the run now, not show as a load error per model (F1)
+        fw.check_language_codes([s.language for s in setups], known, "--language", allow_auto=True)
+        for config in configs:
+            fw.check_language_codes(config.languages, known, "languages")
     started_at = _now()
     loads: list[ModelLoad] = []
     runs: list[Run] = []
@@ -177,7 +182,8 @@ def run_benchmark(archive: Archive, ids: list[str], configs: list[fw.AsrConfig],
             t0 = time.monotonic()
             try:
                 backend = fw.FasterWhisperBackend(config, notice=notice, whisper_model=whisper_model,
-                                                  engine_version=engine_version, trace=True)
+                                                  engine_version=engine_version, trace=True,
+                                                  language_codes=language_codes)
             except ArchiveError as exc:
                 load.error = str(exc)[:300]
                 notice(f"{config.model}  load error ({load.error})")
@@ -253,7 +259,7 @@ def render(clips: list[Clip], configs: list[fw.AsrConfig], vads: list[bool], loa
                    f"{len(group) - len(ok)} | {_fmt(audio)} | {_fmt(after)} | {_fmt(asr_s)} | {_fmt(rtf, 2)} |")
     for clip in clips:
         out += ["", f"## {clip.record_id}", "",
-                f"Source file {clip.source or '-'}; recorded {clip.recorded_at or 'unknown'}.", "",
+                f"Original {clip.source or '-'}; recorded {clip.recorded_at or 'unknown'}.", "",
                 "| model | setup | VAD | device | ASR s | RTF | audio s | after VAD s | segments | mean avg_logprob |",
                 "|---|---|---|---|---|---|---|---|---|---|"]
         mine = [r for r in runs if r.record_id == clip.record_id]

@@ -214,6 +214,8 @@ def record_files(archive: Archive) -> list[Path]:
 
 
 def find_record_path(archive: Archive, rec_id: str) -> Path | None:
+    if not ID_RE.match(rec_id):  # the id is part of a glob pattern: `rec-*` must not match a Record
+        return None
     matches = sorted(archive.records.glob(f"*/*/{rec_id}.json"))
     return matches[0] if matches else None
 
