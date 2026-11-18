@@ -431,7 +431,7 @@ def build_parser() -> argparse.ArgumentParser:
     trn.add_argument("--device", choices=("auto", "cuda", "cpu"), help="default from asr.toml (auto)")
     _language_args(trn)
     trn.set_defaults(func=cmd_transcribe)
-    cor = sub.add_parser("correct", help="add a Correction (your full text); raw ASR text is kept")
+    cor = sub.add_parser("correct", help="add a Correction (your full text); the Transcription is kept")
     _archive_arg(cor)
     cor.add_argument("id", help="Record id")
     cor.add_argument("--from-file", help="read the new text from this file instead of $EDITOR")

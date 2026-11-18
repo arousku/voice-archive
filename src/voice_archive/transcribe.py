@@ -140,7 +140,7 @@ def _one(archive, backend, rec_id, again, notice, lock_wait, sleep) -> Outcome:
     try:
         lock = lock_with_wait(archive, lock_wait, sleep, notice)
     except ArchiveError as exc:
-        return Outcome(rec_id, "error", f"{exc}; result dropped, Record left as it was")
+        return Outcome(rec_id, "error", f"{exc}; Transcription dropped, Record left as it was")
     try:
         current = rec.load_record(path)  # read again: a Correction or import may have changed it
         if not again and current["processing"].get("transcription") == "done":
@@ -154,7 +154,7 @@ def _one(archive, backend, rec_id, again, notice, lock_wait, sleep) -> Outcome:
                                 "segments": len(entry["segments"])})
         atomic_write_bytes(path, dumps_json(current))
     except rec.RecordError as exc:
-        return Outcome(rec_id, "error", f"{exc}; result dropped")
+        return Outcome(rec_id, "error", f"{exc}; Transcription dropped")
     finally:
         lock.__exit__(None, None, None)
     return Outcome(rec_id, "done", "", entry["elapsed_seconds"], len(entry["segments"]))

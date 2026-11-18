@@ -6,7 +6,7 @@ M2 adds local ASR with `faster-whisper` only. No cloud call, no model download b
 
 - **Engine and install.** `faster-whisper` is the only engine. The benchmark compares `large-v3` and `large-v3-turbo`. A Finnish fine-tune is tried only if the benchmark shows bad Finnish errors. ASR packages are an optional extra (`pip install -e .[asr]`) with pinned versions. The core install stays dependency-free.
 - **Model files.** They live in `<State root>/models/` (about 3 GB). They are not irreplaceable and are not in the backup. Code loads them with `local_files_only=True`. The owner downloads the model by hand with the command in `docs/ASR.md`.
-- **Defaults.** Language is fixed `fi`. `device=auto` tries CUDA (float16), then CPU (int8) with one warning line. VAD is on. `<State root>/asr.toml` holds the defaults (`model`, `model_dir`, `device`, `compute_type`, `language`, `beam_size`, `vad_filter`), read with `tomllib`. Command flags override the file.
+- **Defaults.** Language is fixed `fi`. `device=auto` tries CUDA (float16), then CPU (int8) with one warning line. VAD is on. `<State root>/asr.toml` holds the defaults (`model`, `model_dir`, `device`, `compute_type`, `language`, `languages`, `multilingual`, `beam_size`, `vad_filter`, `condition_on_previous_text`), read with `tomllib`. Command flags override the file.
 - **Storage.** Each Transcription is an entry in the Record's `transcriptions[]`, in the same Sidecar. Fields: `id`, `created_at`, `engine`, `engine_version`, `model`, `model_sha256`, `device`, `compute_type`, `settings`, `audio_sha256`, `elapsed_seconds`, `text`, `segments[]` (`start`, `end`, `text`, `avg_logprob`, `no_speech_prob`). There is no `confidence` field.
 - **Corrections.** `corrections[]` entries hold the full text: `id`, `created_at`, `based_on` (a Transcription or an earlier Correction), `text`, `note`. Segment timings are not corrected. Current text is the newest Correction, else the newest Transcription. A newer Transcription never replaces a Correction; `show` notes it.
 - **State.** `processing.transcription` is `pending`, `done` or `failed`. A failure sets `processing.transcription_error: {at, message, model}` and adds no entry. An interrupted run leaves the Record `pending`. Silence gives an entry with `text: ""` and `segments: []`, status `done`.
@@ -58,3 +58,9 @@ The owner ran `benchmark --language auto --languages fi,cs` on newly imported Ko
 - `multilingual` stays as an option, default off. It did not help on the owner's mixed clips.
 - With a limit, the report shows Whisper's raw probability of the chosen language (not rescaled). `cs (0.30)` can mean Whisper put `sk` or `pl` first. ASR.md must say so.
 - No `transcribe --pending` on the real archive before the M2 review and the merge of this branch.
+
+### Amendment 2026-11-17 (s2m): condition_on_previous_text
+
+- `asr.toml` has one more key, `condition_on_previous_text` (default `true`, the engine default). The engine always gets the value.
+- A new Transcription entry stores `condition_on_previous_text: false` in `settings` only when it is false. No key means true. No schema change.
+- `benchmark --no-condition-on-previous-text` runs the test. On the owner's 30-minute clip false was worse, so the default stays true.

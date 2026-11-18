@@ -259,7 +259,7 @@ def render(clips: list[Clip], configs: list[fw.AsrConfig], vads: list[bool], loa
                    f"{len(group) - len(ok)} | {_fmt(audio)} | {_fmt(after)} | {_fmt(asr_s)} | {_fmt(rtf, 2)} |")
     for clip in clips:
         out += ["", f"## {clip.record_id}", "",
-                f"Source file {clip.source or '-'}; recorded {clip.recorded_at or 'unknown'}.", "",
+                f"Original {clip.source or '-'}; recorded {clip.recorded_at or 'unknown'}.", "",
                 "| model | setup | VAD | device | ASR s | RTF | audio s | after VAD s | segments | mean avg_logprob |",
                 "|---|---|---|---|---|---|---|---|---|---|"]
         mine = [r for r in runs if r.record_id == clip.record_id]
