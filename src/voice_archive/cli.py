@@ -299,8 +299,19 @@ def cmd_correct(args: argparse.Namespace) -> int:
         except (OSError, ValueError) as exc:
             raise arch.ArchiveError(f"cannot read {args.from_file}: {exc}") from None
     else:
+        old_files = correct.old_edit_files()
+        if old_files:
+            print(f"note: {len(old_files)} old file(s) in {old_files[0].parent} may hold transcript text; "
+                  "delete them when you no longer need them", file=sys.stderr)
         new_text = correct.edit_in_editor(shown)
-    outcome = correct.add_correction(archive, args.id, based_on, shown, new_text, args.note or "")
+    try:
+        outcome = correct.add_correction(archive, args.id, based_on, shown, new_text, args.note or "")
+    except BaseException:
+        if not args.from_file:
+            saved = correct.rescue_copy(new_text)
+            print(f"your text is saved in {saved} (mode 600); add it later with: "
+                  f"voice-archive correct <id> --from-file {saved}", file=sys.stderr)
+        raise
     if outcome.status == "added":
         print(f"{args.id}  Correction {outcome.correction_id} added (based on {based_on})")
         print(backup_log.status_line(archive, backup.configured_repo()))

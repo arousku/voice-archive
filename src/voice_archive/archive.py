@@ -5,8 +5,10 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import time
 import uuid
 from pathlib import Path
+from typing import Callable
 
 ARCHIVE_SCHEMA = 1
 MARKER = "archive.json"
@@ -149,3 +151,25 @@ def writer_lock(archive: Archive):
         yield
     finally:
         handle.close()
+
+
+def lock_with_wait(archive: Archive, wait: float, sleep: Callable[[float], None],
+                   notice: Callable[[str], None]):
+    """Return an entered writer_lock context, retrying for `wait` seconds while another process holds it.
+
+    The caller must call `__exit__(None, None, None)` on the result.
+    """
+    deadline = time.monotonic() + wait
+    told = False
+    while True:
+        lock = writer_lock(archive)
+        try:
+            lock.__enter__()
+            return lock
+        except ArchiveError:
+            if time.monotonic() >= deadline:
+                raise
+            if not told:
+                notice("waiting for the archive lock (import or backup is running)")
+                told = True
+            sleep(1.0)

@@ -16,7 +16,7 @@ from typing import Callable
 
 from . import asr, migrate, store
 from . import records as rec
-from .archive import Archive, ArchiveError, append_change, atomic_write_bytes, dumps_json, writer_lock
+from .archive import Archive, ArchiveError, append_change, atomic_write_bytes, dumps_json, lock_with_wait
 
 LOCK_WAIT_SECONDS = 1800.0  # a backup can hold the lock for a long time; ASR work is too costly to drop
 
@@ -51,24 +51,6 @@ def select_pending(archive: Archive, retry_failed: bool = False, limit: int | No
 
 def select_all(archive: Archive) -> list[str]:
     return [path.stem for path in rec.record_files(archive)]
-
-
-def _lock_with_wait(archive: Archive, wait: float, sleep: Callable[[float], None], notice: Callable[[str], None]):
-    """Return an entered writer_lock context, retrying while another process holds it."""
-    deadline = time.monotonic() + wait
-    told = False
-    while True:
-        lock = writer_lock(archive)
-        try:
-            lock.__enter__()
-            return lock
-        except ArchiveError:
-            if time.monotonic() >= deadline:
-                raise
-            if not told:
-                notice("waiting for the archive lock (import or backup is running)")
-                told = True
-            sleep(1.0)
 
 
 def _entry(backend: asr.Backend, segments: list[asr.Segment], audio_sha256: str, elapsed: float) -> dict:
@@ -156,7 +138,7 @@ def _one(archive, backend, rec_id, again, notice, lock_wait, sleep) -> Outcome:
     entry = _entry(backend, segments, sha, elapsed)
 
     try:
-        lock = _lock_with_wait(archive, lock_wait, sleep, notice)
+        lock = lock_with_wait(archive, lock_wait, sleep, notice)
     except ArchiveError as exc:
         return Outcome(rec_id, "error", f"{exc}; result dropped, Record left as it was")
     try:
@@ -182,7 +164,7 @@ def _write_failure(archive, path, rec_id, backend, exc, elapsed, notice, lock_wa
     """Set `failed` on a Record with no Transcription. A `done` Record stays `done` (re-run failed)."""
     message = f"{type(exc).__name__}: {exc}"[:500]
     try:
-        lock = _lock_with_wait(archive, lock_wait, sleep, notice)
+        lock = lock_with_wait(archive, lock_wait, sleep, notice)
     except ArchiveError as lock_exc:
         return Outcome(rec_id, "error", f"ASR failed and {lock_exc}; Record left as it was")
     try:

@@ -14,7 +14,7 @@ Safety rule definition used for mutants: data loss, false OK, or transcript text
 
 ## Findings (most severe first)
 
-Status (2026-11-17, branch m2-6-review-fixes): F1, F4, F6 fixed in s2n. F2, F3, F5, F7, F8, F9 and the `correct` lock gap open.
+Status (2026-11-17, branch m2-6-review-fixes): F1, F4, F6 fixed in s2n. F2, F5 and the `correct` lock gap fixed in s2o. F3, F7, F8, F9 open.
 
 ### F1 — high, false OK in permanent entries: language codes are not checked
 `_checked` accepts any lowercase letters for `language` and `languages`. Its own rule says "a typo must not fall back to a default silently".

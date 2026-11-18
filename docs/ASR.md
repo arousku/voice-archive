@@ -70,6 +70,9 @@ voice-archive correct --archive "$VOICE_ARCHIVE_ROOT" <id> [--note "text"]
 ```
 
 `correct` opens `$EDITOR` on a temporary mode-600 file with the current text. Save your full text. An empty or unchanged file adds nothing.
+The editor must wait until you close the file. Use `EDITOR="code --wait"` for VS Code. If the editor returns within 2 seconds and the text is unchanged, `correct` says so.
+If `backup` or `import` holds the archive lock, `correct` waits up to 60 seconds. If the write still fails, your text is saved in `<State root>/tmp/correct-rescue-*.txt` (mode 600) and the path is printed. Add it later with `correct <id> --from-file <path>`.
+`correct` warns about old `correct-*.txt` files in `<State root>/tmp/`. They can hold transcript text. Delete them yourself when you no longer need them.
 Raw ASR text stays. The current text is the newest Correction, else the newest Transcription.
 
 ## Language

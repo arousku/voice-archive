@@ -144,7 +144,7 @@ MUTANTS = [
     ("tr-prints-text", "transcribe.py", "    entry = _entry(backend, segments, sha, elapsed)\n", '    entry = _entry(backend, segments, sha, elapsed)\n    notice(" ".join(s.text for s in segments))\n', False),
     ("tr-hash-mismatch-ignored", "transcribe.py", 'if sha != audio["sha256"] or size != audio["size_bytes"]:', "if False:", False),
     ("tr-no-reread", "transcribe.py", "        current = rec.load_record(path)  # read again", "        current = record  # read again", False),
-    ("tr-write-without-lock", "transcribe.py", "        lock = _lock_with_wait(archive, lock_wait, sleep, notice)\n    except ArchiveError as exc:\n        return Outcome(rec_id, \"error\", f\"{exc}; result dropped, Record left as it was\")", "        lock = type(\"L\", (), {\"__exit__\": lambda *a: None})()\n    except ArchiveError as exc:\n        return Outcome(rec_id, \"error\", f\"{exc}; result dropped, Record left as it was\")", False),
+    ("tr-write-without-lock", "transcribe.py", "        lock = lock_with_wait(archive, lock_wait, sleep, notice)\n    except ArchiveError as exc:\n        return Outcome(rec_id, \"error\", f\"{exc}; result dropped, Record left as it was\")", "        lock = type(\"L\", (), {\"__exit__\": lambda *a: None})()\n    except ArchiveError as exc:\n        return Outcome(rec_id, \"error\", f\"{exc}; result dropped, Record left as it was\")", False),
     ("co-unchanged-adds", "correct.py", "    if text == _clean(shown_text):", "    if False:", False),
     ("co-write-without-lock", "correct.py", "    with writer_lock(archive):\n        path, record = _load(archive, rec_id)\n        known", "    if True:\n        path, record = _load(archive, rec_id)\n        known", False),
 ]
