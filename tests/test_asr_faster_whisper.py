@@ -14,7 +14,7 @@ from voice_archive import asr_faster_whisper as fw
 from voice_archive import importer, records, transcribe
 from voice_archive.archive import ArchiveError
 
-from .base import SHA_HELLO, ArchiveTestCase
+from .base import SHA_HELLO, ArchiveTestCase, make_model_folder
 from .test_transcribe import HELLO, LATE, MARKER
 
 
@@ -68,8 +68,7 @@ class BackendBase(ArchiveTestCase):
         super().setUp()
         patch_language_codes(self)
         self.models = self.tmp / "models"
-        (self.models / "large-v3-turbo").mkdir(parents=True)
-        (self.models / "large-v3-turbo" / "model.bin").write_bytes(b"hello")
+        make_model_folder(self.models / "large-v3-turbo")
         self.lines: list[str] = []
 
     def backend(self, fake, **config):
@@ -98,9 +97,21 @@ class BackendLoadTests(BackendBase):
         self.assertIn(str(self.models / "large-v3"), str(ctx.exception))
         self.assertEqual(model.calls, [])
 
+    def test_model_without_tokenizer_or_preprocessor_stops_before_load(self):
+        """F3: a missing tokenizer.json makes faster-whisper ask the Hub (or use a cached other tokenizer)."""
+        for name in ("tokenizer.json", "preprocessor_config.json"):
+            with self.subTest(missing=name):
+                (self.models / "large-v3-turbo" / name).unlink()
+                model = fake_model()
+                with self.assertRaises(ArchiveError) as ctx:
+                    self.backend(model)
+                self.assertIn(name, str(ctx.exception))
+                self.assertIn("hf download", str(ctx.exception))
+                self.assertEqual(model.calls, [])
+                (self.models / "large-v3-turbo" / name).write_text("{}", encoding="utf-8")
+
     def test_default_model_dir_is_state_root(self):
-        (self.state / "models" / "large-v3-turbo").mkdir(parents=True)
-        (self.state / "models" / "large-v3-turbo" / "model.bin").write_bytes(b"hello")
+        make_model_folder(self.state / "models" / "large-v3-turbo")
         model = fake_model()
         fw.FasterWhisperBackend(fw.AsrConfig(device="cpu"), whisper_model=model)
         self.assertEqual(model.calls[0][0], str(self.state / "models" / "large-v3-turbo"))
@@ -352,9 +363,13 @@ def window_model(rows, window_starts=(0.0,)):
             warm_up = not isinstance(audio, str)
 
             def gen():
+                # faster-whisper 1.2.1: transcribe() detects once before decoding when language is None;
+                # generate_segments detects at every window, the first one too, when multilingual is on.
+                if not warm_up and kwargs["language"] is None:
+                    self.model.detect_language(None)
                 for i, start in enumerate([] if warm_up else window_starts):
-                    if kwargs["multilingual"] or (i == 0 and kwargs["language"] is None):
-                        self.model.detect_language(None)  # what faster-whisper does at a window start
+                    if kwargs["multilingual"]:
+                        self.model.detect_language(None)
                     yield Seg(start, start + 1.0, f"w{i}", -0.1, 0.1)
             return gen(), None
 
@@ -389,9 +404,10 @@ class TraceTests(BackendBase):
         self.assertEqual(w["top"][0][0], "sk")  # the trace still shows what the engine saw
         self.assertEqual(b.settings["languages"], ["fi", "cs"])
 
-    def test_multilingual_logs_one_decision_per_window_with_its_start(self):
+    def test_multilingual_logs_a_clip_decision_and_one_decision_per_window_with_its_start(self):
         b = self.run_trace(language="auto", multilingual=True, window_starts=(0.0, 31.5, 62.0))
-        self.assertEqual([w["start"] for w in b.last_trace], [0.0, 31.5, 62.0])
+        # faster-whisper detects once before decoding (no window yet: start None), then at every window
+        self.assertEqual([w["start"] for w in b.last_trace], [None, 0.0, 31.5, 62.0])
 
     def test_fixed_language_makes_no_decision(self):
         self.assertEqual(self.run_trace(language="fi").last_trace, [])

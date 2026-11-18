@@ -71,11 +71,12 @@ class TranscribeTests(TranscribeBase):
 
     def test_entry_stores_the_language_the_engine_reports_not_the_setting(self):
         backend = asr.DummyBackend(script={SHA_HELLO: SEGS, SHA_WORLD: []})
-        backend.last_language = ("cs", 0.91)  # the setting says fi; the engine used cs
+        backend.settings = {**backend.settings, "language": "auto"}
+        backend.last_language = ("cs", 0.91)  # the setting says auto; the engine detected cs
         self.pending(backend)
         [entry] = self.load(HELLO)["transcriptions"]
         self.assertEqual(entry["language"], "cs")
-        self.assertEqual(entry["settings"]["language"], "fi")
+        self.assertEqual(entry["settings"]["language"], "auto")
         self.assertNotIn("0.91", json.dumps(entry))  # no probability in the entry
 
     def test_entry_has_no_language_when_the_engine_reports_none(self):
@@ -310,7 +311,7 @@ class TranscribeCliTests(TranscribeBase):
     def test_no_model_stops_and_no_dummy_fallback(self):
         code, out, err = self.run_cli("transcribe", "--archive", str(self.root), "--pending")
         self.assertEqual(code, 2)
-        self.assertIn("model.bin missing", err)
+        self.assertIn("missing: model.bin", err)
         self.assertIn("hf download", err)
         self.assertEqual(self.load(HELLO)["transcriptions"], [])
 

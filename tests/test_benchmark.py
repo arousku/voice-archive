@@ -11,7 +11,7 @@ from voice_archive import asr_faster_whisper as fw
 from voice_archive import benchmark, importer, records
 from voice_archive.archive import ArchiveError
 
-from .base import ArchiveTestCase
+from .base import ArchiveTestCase, make_model_folder
 from .test_asr_faster_whisper import RANKING, Seg, fake_model, patch_language_codes, window_model
 from .test_transcribe import HELLO, LATE, MARKER, WORLD
 
@@ -27,8 +27,7 @@ class BenchmarkBase(ArchiveTestCase):
         importer.import_folder(self.archive, self.src, now=LATE)
         self.models = self.tmp / "models"
         for name in ("large-v3", "large-v3-turbo"):
-            (self.models / name).mkdir(parents=True)
-            (self.models / name / "model.bin").write_bytes(name.encode())
+            make_model_folder(self.models / name, name.encode())
         self.state.mkdir(parents=True, exist_ok=True)
         (self.state / "asr.toml").write_text(f'model_dir = "{self.models}"\n', encoding="utf-8")
         self.lines: list[str] = []
@@ -165,6 +164,18 @@ class RunTests(BenchmarkBase):
         self.assertIn("Systran/faster-whisper-large-v3", str(ctx.exception))
         self.assertEqual(model.calls, [])
         self.assertFalse((self.state / "benchmarks").exists())
+
+    def test_a_model_folder_without_tokenizer_or_preprocessor_stops_before_any_load(self):
+        """F3: the engine would ask the Hub for a tokenizer; the pre-check stops it first."""
+        for name in ("tokenizer.json", "preprocessor_config.json"):
+            with self.subTest(missing=name):
+                (self.models / "large-v3" / name).unlink()
+                model = fake_model(info=INFO)
+                with self.assertRaises(ArchiveError) as ctx:
+                    self.run_bm(model)
+                self.assertIn("Systran/faster-whisper-large-v3", str(ctx.exception))
+                self.assertEqual(model.calls, [])
+                (self.models / "large-v3" / name).write_text("{}", encoding="utf-8")
 
     def test_hash_mismatch_stops_before_any_asr(self):
         record = records.load_record(records.find_record_path(self.archive, HELLO))

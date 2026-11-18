@@ -27,6 +27,15 @@ HUB_REPOS = {"large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
              "large-v3": "Systran/faster-whisper-large-v3"}  # from faster_whisper/utils.py 1.2.1
 
 
+# faster-whisper 1.2.1 asks the Hub for a tokenizer when tokenizer.json is missing, and local_files_only does not
+# stop that call. A cached "openai/whisper-tiny" tokenizer would also load without a message (F3).
+MODEL_FILES = ("model.bin", "tokenizer.json", "preprocessor_config.json")
+
+
+def missing_model_files(path: Path) -> list[str]:
+    return [name for name in MODEL_FILES if not (path / name).is_file()]
+
+
 def download_hint(model: str, path: Path) -> str:
     repo = HUB_REPOS.get(model, "<huggingface repo of a CTranslate2 model>")
     return f"hf download {repo} --local-dir {path}"
@@ -200,9 +209,10 @@ class FasterWhisperBackend:
                  language_codes=None):
         model_path = config.model_path()
         weights = model_path / "model.bin"
-        if not weights.is_file():
-            raise ArchiveError(f"no model at {model_path} (model.bin missing). The code never downloads a "
-                               f"model. Download it by hand: {download_hint(config.model, model_path)}")
+        missing = missing_model_files(model_path)
+        if missing:
+            raise ArchiveError(f"no model at {model_path} (missing: {', '.join(missing)}). The code never "
+                               f"downloads a model. Download it by hand: {download_hint(config.model, model_path)}")
         if whisper_model is None:
             whisper_model, engine_version = _import_whisper_model()
             language_codes = known_language_codes()

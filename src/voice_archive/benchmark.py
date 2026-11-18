@@ -116,7 +116,7 @@ def prepare_clips(archive: Archive, ids: list[str]) -> list[Clip]:
 def check_models(configs: list[fw.AsrConfig]) -> None:
     """A missing model must stop the run before a long pass with another model."""
     missing = [f"{c.model}: {fw.download_hint(c.model, c.model_path())}"
-               for c in configs if not (c.model_path() / "model.bin").is_file()]
+               for c in configs if fw.missing_model_files(c.model_path())]
     if missing:
         raise ArchiveError("model not downloaded (the code never downloads a model). Download by hand: "
                            + "; ".join(missing))
