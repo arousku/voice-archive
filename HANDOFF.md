@@ -1,7 +1,7 @@
 # HANDOFF (max 40 lines; history goes to docs/LOG.md)
 
 Milestone: M2 Local Finnish transcription (owner-approved 2026-11-04). M1 closed (ADR 0003).
-Branch: m2-6-review-fixes (M2 review fixes; main holds M2 up to s2m). Commit per slice. Push only on owner approval.
+Branch: main (M2 review fixes merged 2026-11-18). Commit per slice. Push only on owner approval.
 
 ## Slices
 - M1 closed 2026-11-04 (s1a-s1j, F1-F7 fixed, F8 accepted). History: docs/LOG.md, docs/M1_END_REVIEW.md.
