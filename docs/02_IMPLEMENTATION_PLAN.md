@@ -69,6 +69,8 @@ Deliver:
 - Small local browser UI bound to `127.0.0.1` or an existing viewer *after a brief usability spike*. Day/timeline, player linked to source audio, recorded/imported times clearly distinguished, transcript editing/history, FTS search, failed/missing transcription visible, stable IDs, keyboard-friendly controls.
 - Benchmark Obsidian on 10–20 fictional clips: day view, audio, correction, tasks; if wiki-like friction persists, do **not** force it. UI choice does not affect archive format.
 
+- ADR 0005 (owner-approved 2026-11-19): the owner labels 30 clips from the audio during M3 (docs/research/labelled-test-plan.md); the same labels serve the M4 gate. Child-note timeline layout: throwaway prototype on synthetic data in the vault pilot.
+
 **Gate:** User can retrieve 10 known synthetic or locally generated test moments and play them quickly; no source editing required; an ASR failure doesn't hide the clip.
 
 ## M4 — Actions Inbox + calendar drafts (small product)
@@ -80,6 +82,8 @@ Deliver:
 - Each candidate cites original clip + span/transcript + provenance; mark ambiguous and missed-before-import deadlines; recorded time used only if trusted. Never auto-add deadlines on uncertain language.
 - Inbox: accept, dismiss, 'thought not task', edit. Approved calendar handoff via `.ics` or validated Google Calendar prefill; user confirms in calendar. For tasks, use one existing authoritative task app/list, not a second perpetual task database. Record handoff, not speculative completion.
 - Explicit states: recorded → arrived → preserved → transcribed → candidate → reviewed → handed-off; **no 'reminder scheduled' without scheduler acknowledgement.**
+
+- ADR 0005: task and child-note candidates with a passive summary line (local model, guard, quoted-span fallback), thought-or-task owner choice, `sync` command, `tasks.md` for manual paste into Keep.
 
 **Gate:** Hand-labelled Finnish clips show useful recall with tolerable false positives; import lag measured; no silent wrong due dates; review friction tolerable. Urgent reminders remain **unreliable until the phone delivery loop is actually validated**.
 

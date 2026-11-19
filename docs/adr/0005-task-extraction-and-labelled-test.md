@@ -1,0 +1,26 @@
+# Task and child-note extraction, labelled test, sync chain (M3-M4 design)
+
+Design only. No code is built by this ADR. The owner approved it on 2026-11-19 after a grilling (Q1-Q45, all recommendations accepted except the changes named below). AGENTS.md rules stand: no remote LLM, no cloud text without the owner seeing the exact text, no auto-created deadlines, all AI output is a suggestion with provenance.
+
+## Goals
+
+1. An extracted to-do list (exact need). 2. A growth timeline of the child from everyday notes (shape not yet known). 3. As automatic as possible from the Kodak to a place the owner can read on the phone.
+
+## Decisions
+
+- **One derived store.** Extraction writes items (task, thought, child note) to one rebuildable store. Each item has a type, a span, the time, a certainty, the owner's decision and a link to the Record. Views (list, timeline, later maps) are generated from it and are never the source. A dismissed item stays dismissed after a rerun. Duplicates across clips are shown separately with a "similar to" note.
+- **Tasks and thoughts.** A task is an explicit commitment or request. A vague idea is a thought. In review the owner can promote a thought to a task and back; the tool never promotes alone. A due date is kept only when said; a computed date ("on Friday") shows the phrase, is flagged "computed from recording time", and is dropped when the recorded time is not trusted.
+- **Candidate parts.** A short passive summary line in the clip's language, the quoted span, the audio link at that time, a "machine text" flag, and accept/dismiss/edit.
+- **Summary line.** Made by a local model, marked machine-written. Guard: a name, date or number in the line must appear in the quoted span (names compared on the first 5 letters), else the line is dropped and the span is shown. Models to try on the labelled test, in order: Gemma 3 12B QAT, Qwen3-14B, a hybrid (the model only picks the span and the type, a template writes the line), then spans only. Evidence and gaps: docs/research/local-llm-task-lines.md (no source shows fi or cs quality for these models). Poro is not tried.
+- **Child notes.** One type for daily notes and firsts; "milestone" is a flag. Tags start from: food, sleep, mood, kindergarten, health, words and skills, funny, other. The tool proposes actively; suggested notes show on the timeline as "suggested, not checked" and the owner confirms or dismisses them in bulk per day. A quote is "machine text" until corrected; nothing is called verified. The age axis needs `child.toml` in the Archive root (label, birth date; never in the repo). One child, with a `person` field on each note. An entry shows text, date and age, clip link, tag. No photos. A timeline layout is chosen by a throwaway prototype on synthetic data in the M3 vault pilot (3 layouts).
+- **Labelled test.** One set for M3 and M4: 30 clips (10 development, 20 frozen test), 5 without items, up to 2 hours of audio, picked by a seeded script from metadata only (ids printed, no text). If fewer than 10 clips hold a child note, the owner names more. The owner labels from the audio, not the transcript: items with type, time span, due date as said, explicit or vague, 1-2 key words, and child notes with a tag. Labels live in `<Archive root>/labels/` (JSONL, mode 600, backed up; verify and import ignore the folder, checked 2026-11-18). The scoring tool prints counts and ids only. Scored first: tasks (key word hit by first 5 letters, recall, precision, wrong or silent due dates, review time) and child notes (find rate, false finds); a hit is a time overlap of at least 50%, type reported separately. Proposed pass marks (owner may change): key word hit 85%, explicit task recall 70%, precision 50%, zero silent wrong dates, summary lines 90% faithful with zero changed dates or names. Child-note pass marks wait for the first labels. Rules run first; a local model is compared only if the rules fail.
+- **Chain.** `voice-archive sync` runs import, backup, transcribe and extract in order and continues where it stopped; a failed step is shown at the top of the output file. Later the same command starts by itself when the Kodak drive (D:) appears (Windows task calling WSL). It runs on the home PC only. The phone bridge (Kodak to phone to cloud) is a separate experiment: the Kodak-phone connection and background upload are unverified. Audio that passes through a cloud is encrypted first (rclone crypt); the crypt password goes into the recovery kit.
+- **Output.** The tool writes `tasks.md` with a "Suggested" section; the owner pastes it into Google Keep by hand (a pipe to `clip.exe` is untested). The Keep API does not support personal accounts, so nothing is automated. The PC proposes types and tags and the owner corrects them there.
+
+## Parked, not decided
+
+Mind map, flowchart and graph views; Obsidian vs a local page; links between items; per-clip summaries; phone delivery and Syncthing; what a suggestion does on the phone.
+
+## Order
+
+1. Sampling script. 2. Labels format and validator. 3. Counts-only scoring tool. A one-page labelling guide is written with the owner first. Extraction slices wait for the labels and the owner's transcription run. M3 and M4 stay separate milestones with their own owner approval.
