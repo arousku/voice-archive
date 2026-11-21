@@ -1,7 +1,7 @@
 # HANDOFF (max 40 lines; history goes to docs/LOG.md)
 
 Milestone: M2 Local Finnish transcription (owner-approved 2026-11-04). M1 closed (ADR 0003).
-Branch: m3-labels (docs slice, from m2-7-reading). m2-7-reading (s2r) merges into main after the owner's first good `reading` run. Commit per slice. Push only on owner approval.
+Branch: m3-labels (docs slice, from m2-7-reading). m2-7-reading (s2r) merged into main 2026-11-21 (d092701, not pushed) after the owner checked page, player, click-to-play, speed and keys in the Windows browser; which audio formats were in that sample is unknown. Commit per slice. Push only on owner approval.
 
 ## Slices
 - M1 closed 2026-11-04 (s1a-s1j, F1-F7 fixed, F8 accepted). History: docs/LOG.md, docs/M1_END_REVIEW.md.
