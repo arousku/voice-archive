@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# va: launcher for voice-archive (ADR 0005). Install: ln -s <repo>/scripts/va ~/.local/bin/va
+# Runs the venv's voice-archive with the Archive root set. `va help` lists the common commands.
+set -eu
+
+here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+repo="$(dirname "$here")"
+venv="$repo/.venv"
+
+if [ ! -x "$venv/bin/voice-archive" ]; then
+    echo "va: no voice-archive in $venv. Run: python3 -m venv .venv && .venv/bin/pip install -e '.[asr]'" >&2
+    exit 2
+fi
+
+# The Archive root comes from the environment; the default is the owner's folder.
+export VOICE_ARCHIVE_ROOT="${VOICE_ARCHIVE_ROOT:-$HOME/voice-archive-data}"
+export VIRTUAL_ENV="$venv"
+export PATH="$venv/bin:$PATH"
+
+if [ "$#" -eq 0 ] || [ "$1" = "help" ]; then
+    cat <<HELP
+va: voice-archive with the venv and the Archive root set.
+Archive root: $VOICE_ARCHIVE_ROOT
+
+  va list                    list Records
+  va import <folder>         copy audio into the Archive
+  va transcribe --pending    transcribe Records without a Transcription
+  va reading --sample 5      write HTML pages to read a Transcription
+  va show <id>               print the current text
+  va correct <id>            add a Correction
+  va path <id>               print the Original path
+  va verify                  check hashes and references
+  va backup                  restic Snapshot to pCloud
+  va restore-test            restore the latest Snapshot and check it
+
+Any other voice-archive command works too: va <command> --help.
+HELP
+    exit 0
+fi
+
+exec voice-archive "$@"
