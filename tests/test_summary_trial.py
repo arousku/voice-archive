@@ -31,8 +31,9 @@ GOOD_ITEM = {"type": "todo", "other_label": "", "quote": "soittaa Mikalle huomen
              "summary": "Soittaa Mikalle huomenna.", "unsure": False}
 
 
-def answer(items=(), quality="good", **extra):
-    response = {"message": {"role": "assistant", "content": json.dumps({"text_quality": quality, "items": list(items)})},
+def answer(items=(), quality="good", gist="A short gist.", **extra):
+    response = {"message": {"role": "assistant",
+                            "content": json.dumps({"text_quality": quality, "gist": gist, "items": list(items)})},
                 "prompt_eval_count": 300, "done_reason": "stop"}
     response.update(extra)
     return response
@@ -61,13 +62,14 @@ class TrialBase(ArchiveTestCase):
         self.rec_id = json.loads(self.path.read_text(encoding="utf-8"))["id"]
         self.set_text(TEXT)
 
-    def set_text(self, text, with_entry=True):
+    def set_text(self, text, with_entry=True, segments=()):
         record = json.loads(self.path.read_text(encoding="utf-8"))
         record["processing"] = {"transcription": "done" if with_entry else "pending"}
         record["transcriptions"] = [{
             "id": "tr-1", "created_at": "2026-11-20T12:00:00+02:00", "engine": "dummy", "engine_version": "0",
             "model": "m", "model_sha256": "0" * 64, "device": "cpu", "compute_type": "none", "settings": {},
-            "audio_sha256": record["audio"]["sha256"], "elapsed_seconds": 1.0, "text": text, "segments": []}] if with_entry else []
+            "audio_sha256": record["audio"]["sha256"], "elapsed_seconds": 1.0, "text": text,
+            "segments": [dict(s) for s in segments]}] if with_entry else []
         self.path.write_text(json.dumps(record), encoding="utf-8")
 
     def run_trial(self, client, *extra, archive=True, rec_id=None):
@@ -85,11 +87,12 @@ class ItemTests(TrialBase):
         code, out, _ = self.run_trial(FakeClient(answer([GOOD_ITEM])))
         self.assertEqual(code, 0)
         self.assertEqual(out[1:], [
+            "gist (machine-written): A short gist.",
             "1. [todo]",
             "   summary (machine-written): Soittaa Mikalle huomenna.",
             '   quote: "soittaa Mikalle huomenna"',
-            "items 1; unsure 0; quote not in text 0; summary dropped 0"])
-        self.assertTrue(out[0].startswith(f"{self.rec_id}  Transcription (machine caption) tr-1  model gemma3:12b-it-qat"))
+            "items 1; unsure 0; quote not in text 0; summary dropped 0; merged 0"])
+        self.assertTrue(out[0].startswith(f"{self.rec_id}  Transcription (machine caption) tr-1  model qwen3:14b"))
 
     def test_the_full_text_is_never_printed(self):
         _, out, _ = self.run_trial(FakeClient(answer([GOOD_ITEM])))
@@ -101,29 +104,29 @@ class ItemTests(TrialBase):
         self.assertIn('   quote: "soittaa Pekalle maanantaina"', out)
         self.assertIn("   CHECK: quote is NOT in the text (invented?)", out)
         self.assertFalse(any("summary (machine-written)" in line for line in out))
-        self.assertEqual(out[-1], "items 1; unsure 0; quote not in text 1; summary dropped 0")
+        self.assertEqual(out[-1], "items 1; unsure 0; quote not in text 1; summary dropped 0; merged 0")
 
     def test_a_quote_may_differ_from_the_text_in_white_space_only(self):
         item = {**GOOD_ITEM, "quote": "kaupasta. Muistan  kun", "summary": "Muisto."}
         _, out, _ = self.run_trial(FakeClient(answer([item])))  # the text has a newline there
-        self.assertEqual(out[-1], "items 1; unsure 0; quote not in text 0; summary dropped 0")
+        self.assertEqual(out[-1], "items 1; unsure 0; quote not in text 0; summary dropped 0; merged 0")
 
     def test_the_quote_is_case_sensitive(self):
         item = {**GOOD_ITEM, "quote": "SOITTAA MIKALLE"}
         _, out, _ = self.run_trial(FakeClient(answer([item])))
-        self.assertEqual(out[-1], "items 1; unsure 0; quote not in text 1; summary dropped 0")
+        self.assertEqual(out[-1], "items 1; unsure 0; quote not in text 1; summary dropped 0; merged 0")
 
     def test_an_empty_quote_is_a_failed_check(self):
         _, out, _ = self.run_trial(FakeClient(answer([{**GOOD_ITEM, "quote": "  "}])))
         self.assertIn("   CHECK: quote is empty", out)
 
     def test_a_number_in_the_summary_that_is_not_in_the_quote_drops_the_line_and_shows_the_quote(self):
-        item = {**GOOD_ITEM, "summary": "Soittaa Mikalle kello 5."}
+        item = {**GOOD_ITEM, "summary": "Soittaa Mikalle 5 kertaa."}
         _, out, _ = self.run_trial(FakeClient(answer([item])))
         self.assertIn('   quote: "soittaa Mikalle huomenna"', out)
         self.assertIn("   CHECK: summary line dropped: number 5 is not in the quote", out)
         self.assertFalse(any("summary (machine-written)" in line for line in out))
-        self.assertEqual(out[-1], "items 1; unsure 0; quote not in text 0; summary dropped 1")
+        self.assertEqual(out[-1], "items 1; unsure 0; quote not in text 0; summary dropped 1; merged 0")
 
     def test_a_number_in_the_summary_that_is_in_the_quote_passes(self):
         item = {"type": "memory", "other_label": "", "quote": "Prahassa vuonna 2019",
@@ -148,17 +151,19 @@ class ItemTests(TrialBase):
         item = {"type": "other", "other_label": "reseptti", "quote": "ostaa maitoa", "summary": "Maito.", "unsure": True}
         _, out, _ = self.run_trial(FakeClient(answer([item])))
         self.assertIn("1. [other: reseptti]  UNSURE", out)
-        self.assertEqual(out[-1], "items 1; unsure 1; quote not in text 0; summary dropped 0")
+        self.assertEqual(out[-1], "items 1; unsure 1; quote not in text 0; summary dropped 0; merged 0")
 
     def test_a_good_text_with_no_items_says_so(self):
         _, out, _ = self.run_trial(FakeClient(answer([])))
-        self.assertEqual(out[1], "no items (the model found nothing worth keeping)")
+        self.assertEqual(out[1:], ["gist (machine-written): A short gist.",
+                                   "no items (the model found nothing worth keeping)",
+                                   "items 0; unsure 0; quote not in text 0; summary dropped 0; merged 0"])
 
 
 class UnclearTests(TrialBase):
     def test_an_unclear_reply_prints_the_fixed_line_and_ignores_items(self):
         _, out, _ = self.run_trial(FakeClient(answer([GOOD_ITEM], quality="unclear")))
-        self.assertEqual(out[1:], ["text unclear, please listen", "(the model also returned 1 item(s); ignored)"])
+        self.assertEqual(out[1:], ["text unclear, please listen", "(the model also returned a gist or items; ignored)"])
 
     def test_a_record_without_a_transcription_does_not_call_the_model(self):
         self.set_text("", with_entry=False)
@@ -195,7 +200,7 @@ class SourceTests(TrialBase):
 class RequestTests(TrialBase):
     def test_payload_has_schema_temperature_zero_and_an_explicit_context(self):
         client = FakeClient(answer([]))
-        self.run_trial(client, "--num-ctx", "6000")
+        self.run_trial(client, "--num-ctx", "6000", "--model", "gemma3:12b-it-qat")
         [payload] = client.payloads
         self.assertEqual(payload["model"], "gemma3:12b-it-qat")
         self.assertIs(payload["stream"], False)
@@ -203,16 +208,21 @@ class RequestTests(TrialBase):
         self.assertEqual(payload["options"], {"temperature": 0, "num_ctx": 6000})
         self.assertEqual(payload["messages"][1], {"role": "user", "content": TEXT})
         system = payload["messages"][0]["content"]
-        self.assertIn("in Finnish", system)
+        self.assertIn("in English", system)
         self.assertIn('"text_quality"', system)  # the schema is in the prompt too
         self.assertNotIn("think", payload)
 
-    def test_qwen3_runs_without_thinking_and_lang_same_changes_the_prompt(self):
+    def test_the_default_model_is_qwen3_without_thinking_and_lang_fi_changes_the_prompt(self):
         client = FakeClient(answer([]))
-        self.run_trial(client, "--model", "qwen3:14b", "--lang", "same")
+        self.run_trial(client, "--lang", "fi")
         [payload] = client.payloads
+        self.assertEqual(payload["model"], "qwen3:14b")
         self.assertIs(payload["think"], False)
-        self.assertIn("in the language of the quote", payload["messages"][0]["content"])
+        self.assertIn("in Finnish", payload["messages"][0]["content"])
+
+    def test_the_old_lang_same_option_is_gone(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            trial.run([self.rec_id, "--archive", str(self.root), "--lang", "same"], client=never, out=print)
 
     def test_the_default_context_is_8192(self):
         client = FakeClient(answer([]))
@@ -250,16 +260,17 @@ class RequestTests(TrialBase):
 
 class AnswerChecks(TrialBase):
     def test_malformed_json_prints_an_error_and_no_items(self):
-        client = FakeClient({"message": {"content": '{"text_quality": "good", "items": [{"ty'}, "prompt_eval_count": 10})
+        client = FakeClient({"message": {"content": '{"text_quality": "good", "gist": "x", "items": [{"ty'}, "prompt_eval_count": 10})
         code, out, err = self.run_trial(client)
         self.assertEqual((code, out), (2, []))
         self.assertIn("not JSON", err)
 
     def test_an_answer_that_breaks_the_schema_prints_no_items(self):
         for content in ('{"text_quality": "good"}', '{"text_quality": "maybe", "items": []}', "[]",
-                        json.dumps({"text_quality": "good", "items": [{**GOOD_ITEM, "type": "event"}]}),
-                        json.dumps({"text_quality": "good", "items": [{**GOOD_ITEM, "unsure": "no"}]}),
-                        json.dumps({"text_quality": "good", "items": [{"type": "todo"}]})):
+                        json.dumps({"text_quality": "good", "gist": "x", "items": [{**GOOD_ITEM, "type": "event"}]}),
+                        json.dumps({"text_quality": "good", "gist": "x", "items": [{**GOOD_ITEM, "unsure": "no"}]}),
+                        json.dumps({"text_quality": "good", "gist": "x", "items": [{"type": "todo"}]}),
+                        json.dumps({"text_quality": "good", "items": []})):
             with self.subTest(content=content):
                 code, out, err = self.run_trial(FakeClient({"message": {"content": content}, "prompt_eval_count": 10}))
                 self.assertEqual((code, out), (2, []))
@@ -317,3 +328,263 @@ class WritesNothingTests(TrialBase):
         for call in (".write_text(", ".write_bytes(", "open(", "atomic_write", "writer_lock"):
             with self.subTest(call=call):
                 self.assertNotIn(call, source.replace("opener.open(", "").replace("response.open(", ""))
+
+
+def seg(start, end, logprob, silence, text="x"):
+    return {"start": start, "end": end, "text": text, "avg_logprob": logprob, "no_speech_prob": silence}
+
+
+class GistTests(TrialBase):
+    def test_a_gist_is_shown_marked_machine_written(self):
+        _, out, _ = self.run_trial(FakeClient(answer([], gist="The speaker plans a call.")))
+        self.assertEqual(out[1], "gist (machine-written): The speaker plans a call.")
+
+    def test_a_gist_with_a_number_that_is_not_in_the_text_is_dropped_with_the_reason(self):
+        _, out, _ = self.run_trial(FakeClient(answer([], gist="The speaker calls at 5.")))
+        self.assertEqual(out[1], "CHECK: gist line dropped: number 5 is not in the quote")
+
+    def test_a_gist_with_a_name_that_is_not_in_the_text_is_dropped(self):
+        _, out, _ = self.run_trial(FakeClient(answer([], gist="The speaker calls Pekka.")))
+        self.assertEqual(out[1], "CHECK: gist line dropped: name Pekka is not in the quote")
+
+    def test_a_gist_may_use_a_year_and_a_name_from_the_whole_text(self):
+        _, out, _ = self.run_trial(FakeClient(answer([], gist="A call to Mikalle and a trip to Prahassa in 2019.")))
+        self.assertEqual(out[1], "gist (machine-written): A call to Mikalle and a trip to Prahassa in 2019.")
+
+    def test_an_empty_gist_on_a_good_text_is_said(self):
+        _, out, _ = self.run_trial(FakeClient(answer([], gist=" ")))
+        self.assertEqual(out[1], "gist: (none)")
+
+
+class GuardTests(TrialBase):
+    def problems(self, summary, quote):
+        return trial.guard_problems(summary, quote)
+
+    def test_a_capital_after_a_full_stop_is_not_a_name(self):
+        self.assertEqual(self.problems("He plans a call. Yes, it will be fine.", "soittaa huomenna"), [])
+
+    def test_a_language_adjective_is_not_a_name(self):
+        self.assertEqual(self.problems("A Finnish note and a Czech note.", "puhe"), [])
+
+    def test_a_day_in_the_summary_needs_the_same_day_in_the_quote_in_either_language(self):
+        self.assertEqual(self.problems("Call Mika on Monday.", "soittaa Mikalle"), ["date Monday is not in the quote"])
+        self.assertEqual(self.problems("Call Mika on Monday.", "soita Mikalle maanantaina"), [])
+        self.assertEqual(self.problems("Call Mika on Monday.", "soita Mikalle tiistaina"), ["date Monday is not in the quote"])
+        self.assertEqual(self.problems("Soita maanantaina.", "call on Monday"), [])
+
+    def test_a_month_needs_the_same_month_and_the_verb_may_is_not_a_month(self):
+        self.assertEqual(self.problems("A trip in May.", "matka toukokuussa"), [])
+        self.assertEqual(self.problems("A trip in May.", "matka kesäkuussa"), ["date May is not in the quote"])
+        self.assertEqual(self.problems("He may call.", "soittaa"), [])
+
+    def test_a_time_word_needs_its_own_in_the_quote(self):
+        self.assertEqual(self.problems("He calls tomorrow.", "soittaa huomenna"), [])
+        self.assertEqual(self.problems("He calls tomorrow.", "soittaa"), ["time word tomorrow is not in the quote"])
+        self.assertEqual(self.problems("He calls today.", "soittaa huomenna"), ["time word today is not in the quote"])
+        self.assertEqual(self.problems("Menee kello viideltä.", "menee viideltä"), ["time word kello is not in the quote"])
+
+    def test_the_invented_o_clock_of_the_real_trial_is_caught_and_the_number_alone_passes(self):
+        self.assertEqual(self.problems("They go at eight o'clock.", "Mennäänpä kasiin."),
+                         ["time word clock is not in the quote"])
+        self.assertEqual(self.problems("They go at eight.", "Mennäänpä kasiin."), [])
+
+    def test_a_capital_in_the_middle_that_is_not_in_the_quote_is_a_name(self):
+        self.assertEqual(self.problems("He calls Pekka.", "soittaa Mikalle"), ["name Pekka is not in the quote"])
+
+    def test_a_single_capital_letter_is_not_a_name(self):
+        self.assertEqual(self.problems("Then I call.", "soittaa"), [])
+
+    def test_number_words_are_compared_by_value_across_the_languages(self):
+        self.assertEqual(self.problems("They go at eight.", "Mennäänpä kasiin."), [])
+        self.assertEqual(self.problems("They go at 8.", "Mennäänpä kasiin."), [])
+        self.assertEqual(self.problems("They go at eight.", "Mennään tuolla."), ["number eight is not in the quote"])
+        self.assertEqual(self.problems("He waits two days.", "odottaa kolme päivää"), ["number two is not in the quote"])
+
+    def test_a_finnish_number_word_in_the_summary_needs_its_value_in_the_quote(self):
+        self.assertEqual(self.problems("Tulee kahdeksalta.", "tulee kello 8"), [])
+        self.assertEqual(self.problems("Tulee kahdeksalta.", "tulee kello 9"), ["number kahdeksalta is not in the quote"])
+
+    def test_harbour_is_not_a_number(self):
+        self.assertEqual(self.problems("Menee satamaan.", "menee ulos"), [])
+
+    def test_the_word_one_is_not_checked(self):
+        self.assertEqual(self.problems("No one came.", "ei tullut ketään"), [])
+
+
+class DuplicateTests(TrialBase):
+    def run_items(self, *items):
+        _, out, _ = self.run_trial(FakeClient(answer(list(items))))
+        return out
+
+    def test_the_same_type_and_quote_is_merged_and_counted(self):
+        out = self.run_items(GOOD_ITEM, {**GOOD_ITEM, "summary": "Call Mika."})
+        self.assertEqual(sum(line.startswith("1. ") for line in out), 1)
+        self.assertFalse(any(line.startswith("2. ") for line in out))
+        self.assertEqual(out[-1], "items 1; unsure 0; quote not in text 0; summary dropped 0; merged 1")
+
+    def test_a_quote_inside_another_quote_of_the_same_type_is_merged_and_the_longer_one_stays(self):
+        longer = {**GOOD_ITEM, "quote": "Pitää soittaa Mikalle huomenna ja ostaa maitoa"}
+        out = self.run_items(GOOD_ITEM, longer)
+        self.assertIn('   quote: "Pitää soittaa Mikalle huomenna ja ostaa maitoa"', out)
+        self.assertNotIn('   quote: "soittaa Mikalle huomenna"', out)
+        self.assertEqual(out[-1], "items 1; unsure 0; quote not in text 0; summary dropped 0; merged 1")
+
+    def test_other_types_or_other_labels_are_not_merged(self):
+        memo = {**GOOD_ITEM, "type": "memo"}
+        out = self.run_items(GOOD_ITEM, memo)
+        self.assertEqual(out[-1], "items 2; unsure 0; quote not in text 0; summary dropped 0; merged 0")
+        a = {**GOOD_ITEM, "type": "other", "other_label": "a"}
+        b = {**GOOD_ITEM, "type": "other", "other_label": "b"}
+        self.assertEqual(self.run_items(a, b)[-1], "items 2; unsure 0; quote not in text 0; summary dropped 0; merged 0")
+
+    def test_an_item_with_a_quote_that_is_not_in_the_text_is_never_merged_away(self):
+        bad = {**GOOD_ITEM, "quote": "nothing like it"}
+        out = self.run_items(bad, bad)
+        self.assertEqual(out[-1], "items 2; unsure 0; quote not in text 2; summary dropped 0; merged 0")
+
+
+class GateTests(TrialBase):
+    WEAK = [seg(0, 5, -1.5, 0.1), seg(5, 12, -1.5, 0.4)]
+
+    def setUp(self):
+        super().setUp()
+        self.set_text(TEXT, segments=self.WEAK)
+
+    def gate(self, **values):
+        thresholds = {"min_mean_logprob": None, "max_no_speech": None, "max_compress": None, **values}
+        patcher = mock.patch.object(trial, "GATE", thresholds)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_without_thresholds_the_model_runs_and_the_header_says_gate_off(self):
+        _, out, _ = self.run_trial(FakeClient(answer([])))
+        self.assertTrue(out[0].endswith("gate off (no thresholds set)"))
+
+    def test_a_weak_mean_logprob_stops_the_run_before_the_model(self):
+        self.gate(min_mean_logprob=-1.0)
+        code, out, _ = self.run_trial(never)
+        self.assertEqual(code, 0)
+        self.assertEqual(out, [f"{self.rec_id}  Transcription (machine caption) tr-1  quality gate: "
+                               "mean avg_logprob -1.50 is below -1.0", "text unclear, please listen"])
+
+    def test_a_high_no_speech_probability_stops_the_run(self):
+        self.gate(max_no_speech=0.3)
+        _, out, _ = self.run_trial(never)
+        self.assertIn("no_speech_prob 0.40 is above 0.3", out[0])
+
+    def test_a_high_repeat_ratio_stops_the_run(self):
+        self.set_text("Pää" * 60, segments=self.WEAK)
+        self.gate(max_compress=3.0)
+        _, out, _ = self.run_trial(never)
+        self.assertIn("repeat ratio", out[0])
+
+    def test_one_threshold_alone_is_a_gate_that_is_on(self):
+        self.gate(max_no_speech=0.9)
+        _, out, _ = self.run_trial(FakeClient(answer([])))
+        self.assertTrue(out[0].endswith("gate passed"))
+
+    def test_a_text_above_all_thresholds_goes_to_the_model_and_the_header_says_passed(self):
+        self.gate(min_mean_logprob=-2.0, max_no_speech=0.9, max_compress=50.0)
+        _, out, _ = self.run_trial(FakeClient(answer([])))
+        self.assertTrue(out[0].endswith("gate passed"))
+
+    def test_a_correction_is_the_owners_text_and_skips_the_gate(self):
+        correct.add_correction(self.archive, self.rec_id, "tr-1", TEXT, "Korjattu teksti.")
+        self.gate(min_mean_logprob=-1.0)
+        _, out, _ = self.run_trial(FakeClient(answer([])))
+        self.assertIn("Correction co-", out[0])
+        self.assertNotIn("quality gate:", out[0])
+        self.assertTrue(out[0].endswith("gate skipped (Correction)"))
+
+    def test_a_missing_number_is_not_a_reason_to_stop(self):
+        self.set_text(TEXT, segments=[seg(0, 5, None, None)])
+        self.gate(min_mean_logprob=-1.0, max_no_speech=0.1)
+        _, out, _ = self.run_trial(FakeClient(answer([])))
+        self.assertNotIn("quality gate:", out[0])
+
+
+class NumbersModeTests(TrialBase):
+    def test_one_row_per_record_with_hand_computed_numbers_and_no_text(self):
+        self.set_text(TEXT, segments=[seg(0, 5, -0.5, 0.1), seg(5, 12, -1.5, 0.4)])
+        code, out, _ = self.run_trial(never, "--numbers")
+        self.assertEqual(code, 0)
+        self.assertEqual(out[0], "id                     seconds  segs  chars  c/s   lang  mean_lp  min_lp  lp<-1  mean_nsp  max_nsp  repeat")
+        row = out[1].split()
+        # seconds 12 (end of the last segment: the imported file has no duration), 2 segments, chars = len(TEXT)
+        self.assertEqual(row[:4], [self.rec_id, "12", "2", str(len(TEXT))])
+        self.assertEqual(row[4], f"{len(TEXT) / 12:.1f}")  # characters per second
+        self.assertEqual(row[5], "-")  # no language stored
+        self.assertEqual(row[6:11], ["-1.00", "-1.50", "0.50", "0.25", "0.40"])  # mean, min, share, mean nsp, max nsp
+        self.assertGreater(float(row[11]), 1.0)
+        self.assertNotIn("soittaa", "\n".join(out))
+
+    def test_the_stored_language_is_printed(self):
+        self.set_text(TEXT, segments=[seg(0, 5, -0.5, 0.1)])
+        record = json.loads(self.path.read_text(encoding="utf-8"))
+        record["transcriptions"][0]["language"] = "cs"
+        self.path.write_text(json.dumps(record), encoding="utf-8")
+        _, out, _ = self.run_trial(never, "--numbers")
+        self.assertEqual(out[1].split()[5], "cs")
+
+    def test_the_repeat_ratio_is_high_for_repeated_text_and_low_for_varied_text(self):
+        self.assertGreater(trial.compress_ratio("Pää" * 40), 4.0)
+        self.assertLess(trial.compress_ratio("Kuka tietää miksi kissa nukkuu vain illalla."), 1.5)
+        self.assertIsNone(trial.compress_ratio(""))
+
+    def test_a_record_without_a_transcription_gets_a_row_that_says_so(self):
+        self.set_text("", with_entry=False)
+        _, out, _ = self.run_trial(never, "--numbers")
+        self.assertEqual(out[1], f"{self.rec_id}  no Transcription")
+
+    def test_missing_numbers_print_a_dash(self):
+        self.set_text(TEXT, segments=[seg(0, 5, None, None)])
+        _, out, _ = self.run_trial(never, "--numbers")
+        self.assertEqual(out[1].split()[6:11], ["-", "-", "-", "-", "-"])
+
+    def test_the_numbers_come_from_the_last_transcription_in_the_list(self):
+        self.set_text(TEXT, segments=[seg(0, 5, -0.5, 0.1)])
+        record = json.loads(self.path.read_text(encoding="utf-8"))
+        newer = json.loads(json.dumps(record["transcriptions"][0]))
+        newer["id"], newer["text"], newer["segments"] = "tr-2", "Uusi.", [seg(0, 3, -0.2, 0.05)]
+        record["transcriptions"].append(newer)
+        self.path.write_text(json.dumps(record), encoding="utf-8")
+        _, out, _ = self.run_trial(never, "--numbers")
+        row = out[1].split()
+        self.assertEqual(row[:4] + row[6:8], [self.rec_id, "3", "1", "5", "-0.20", "-0.20"])
+
+    def test_the_numbers_come_from_the_newest_transcription_not_from_a_correction(self):
+        self.set_text(TEXT, segments=[seg(0, 5, -0.5, 0.1)])
+        correct.add_correction(self.archive, self.rec_id, "tr-1", TEXT, "Korjattu teksti.")
+        _, out, _ = self.run_trial(never, "--numbers")
+        self.assertEqual(out[1].split()[3], str(len(TEXT)))
+
+    def test_an_unknown_id_is_an_error_and_the_other_rows_stay(self):
+        self.set_text(TEXT, segments=[seg(0, 5, -0.5, 0.1)])
+        code, out, err = self.run_trial(never, "rec-0000000000000000", "--numbers")
+        self.assertEqual(code, 2)
+        self.assertEqual(len(out), 2)
+        self.assertIn("no such Record", err)
+
+    def test_numbers_mode_writes_nothing(self):
+        before = self.snapshot(self.root)
+        self.run_trial(never, "--numbers")
+        self.assertEqual(before, self.snapshot(self.root))
+
+
+class ManyIdsTests(TrialBase):
+    def test_several_ids_run_in_order_with_a_blank_line_between(self):
+        client = FakeClient(answer([]))
+        out = []
+        trial.run([self.rec_id, self.rec_id, "--archive", str(self.root)], client=client, out=out.append)
+        self.assertEqual(len(client.payloads), 2)
+        self.assertEqual(out.count(""), 1)
+
+    def test_an_unknown_id_does_not_stop_the_others(self):
+        client = FakeClient(answer([]))
+        out, err = [], io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = trial.run(["rec-0000000000000000", self.rec_id, "--archive", str(self.root)],
+                             client=client, out=out.append)
+        self.assertEqual(code, 2)
+        self.assertEqual(len(client.payloads), 1)
+        self.assertIn("no such Record", err.getvalue())

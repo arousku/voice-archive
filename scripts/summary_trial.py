@@ -1,21 +1,23 @@
-"""Trial: ask a local model which items (memory, todo, memo, other) one Record's text holds.
+"""Trial: ask a local model for a gist line and items (memory, todo, memo, other) from one Record's text.
 
-This is a trial script, not a product feature. It reads one Record, sends the newest text (Correction, else
+This is a trial script, not a product feature. It reads Records, sends the newest text (Correction, else
 Transcription) to a local Ollama server on this machine, checks the answer in code and prints the result.
-It writes nothing: no file, no Record, no log. It prints the quoted spans, not the full text.
+It writes nothing: no file, no Record, no log. It prints quoted spans and one gist line, not the full text.
 
 The owner runs it on the real archive. A coding agent never does. Tests use fictional text and a fake client.
 
-    ollama pull gemma3:12b-it-qat
     ollama pull qwen3:14b
-    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef
-    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --model qwen3:14b --lang same
+    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef [rec-... ...]
+    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --lang fi     # compare the summary language
+    .venv/bin/python scripts/summary_trial.py --numbers rec-0123... rec-4567...  # segment numbers, no model, no text
 
 Rules (ADR 0005 and AGENTS.md):
 - Text goes only to 127.0.0.1, localhost or ::1. Any other host is refused. OLLAMA_HOST is not read.
-- The model never decides alone. A quote that is not in the text, or a summary with a name, date or number
-  that is not in its quote, is shown with the reason. It is never dropped without a word.
-- A text the model calls unclear, or an empty text, gives "text unclear, please listen" and no summary.
+- The model never decides alone. A quote that is not in the text, or a summary or gist with a name, a date or a
+  number that is not in its source, is shown with the reason. It is never dropped without a word.
+- A text the quality gate or the model calls unclear, or an empty text, gives "text unclear, please listen"
+  and no summary. The gate runs in code before the model. Its thresholds are empty until the owner has the
+  number table (`--numbers`); while they are empty, every run says "gate off".
 """
 from __future__ import annotations
 
@@ -28,26 +30,31 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from pathlib import Path
 
 from voice_archive import archive as arch
 from voice_archive import correct, migrate
 from voice_archive import records as rec
 
-DEFAULT_MODEL = "gemma3:12b-it-qat"
+DEFAULT_MODEL = "qwen3:14b"
 DEFAULT_HOST = "http://127.0.0.1:11434"
 DEFAULT_NUM_CTX = 8192
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 TYPES = ("memory", "todo", "memo", "other")
 UNCLEAR_LINE = "text unclear, please listen"
-TIMEOUT_SECONDS = 600  # the first load of an 8 GB model is slow
+TIMEOUT_SECONDS = 600  # the first load of a 9 GB model is slow
 CONTEXT_WARN_FRACTION = 0.9
 GUARD_PREFIX = 5  # names are compared on their first 5 letters (ADR 0005)
+
+# The quality gate. None = not set. The owner sets the values after reading the `--numbers` table (slice A2b).
+GATE = {"min_mean_logprob": None, "max_no_speech": None, "max_compress": None}
 
 SCHEMA = {
     "type": "object",
     "properties": {
         "text_quality": {"type": "string", "enum": ["good", "unclear"]},
+        "gist": {"type": "string"},
         "items": {
             "type": "array",
             "items": {
@@ -63,29 +70,32 @@ SCHEMA = {
             },
         },
     },
-    "required": ["text_quality", "items"],
+    "required": ["text_quality", "gist", "items"],
 }
 
-LANGUAGES = {"fi": "Finnish", "same": "the language of the quote"}
+LANGUAGES = {"en": "English", "fi": "Finnish"}
 
 PROMPT = """You read one machine-made transcript (speech recognition) of a voice recording made by a Finnish family.
 The text may be in Finnish, in Czech or in both. It may contain recognition errors.
 
-List the items the speaker said. Item types:
+First write "gist": one line in {language} that says what the recording is about. Use only what the text says.
+Then list the items worth keeping. Item types:
 - memory: a short account of something that happened.
-- todo: something the speaker must do or wants to do.
-- memo: a thought, an idea or a note to keep.
+- todo: something the speaker intends or must do LATER (a future intention or an obligation). A present action
+  ("I am going there") is not a todo. A wish about the moment ("let us have a drink") is not a todo.
+- memo: a thought, an idea or a note the speaker would want to keep.
 - other: anything else worth keeping. Put a short label in other_label. For the other types, other_label is "".
 
 Rules:
 1. "quote" is copied exactly from the transcript, character by character, as one continuous span.
-2. "summary" is one line in {language}. It holds only facts that are in the quote. Do not add a name, a date,
-   a number or a deadline that is not in the quote.
-3. If a part is garbled or you are not sure, set "unsure" to true for that item.
-4. If the whole text is garbled or has no clear meaning, set "text_quality" to "unclear" and return no items.
-   Do not guess.
-5. If nothing is worth keeping, set "text_quality" to "good" and return no items.
-6. One recording can hold several items. Return one item for each.
+2. "summary" is one line in {language}. It holds only facts that are in the quote. Write names as they are in the
+   quote. Do not add a name, a date, a number, a time or a deadline that is not in the quote.
+3. Add an item only if the speaker would still care about it in a week. Skip small talk and trivia. Missing an
+   item is better than inventing one. Do not repeat an item.
+4. If a part is garbled or you are not sure, set "unsure" to true for that item.
+5. If the whole text is garbled or has no clear meaning, set "text_quality" to "unclear", "gist" to "" and
+   return no items. Do not guess.
+6. If nothing is worth keeping, set "text_quality" to "good", write the gist and return no items.
 
 Answer with JSON only. It must match this JSON schema:
 {schema}
@@ -96,26 +106,90 @@ class TrialError(Exception):
     """A clear failure for the owner: bad host, no server, bad answer."""
 
 
+class NoSuchRecord(TrialError):
+    """One id is unknown. The other ids still run."""
+
+
 # ---- read ---------------------------------------------------------------------------------------------------
 
-def load_text(archive: arch.Archive, rec_id: str) -> tuple[str, str] | None:
-    """(kind, text) of the newest Correction, else the newest Transcription. None if there is no text.
-
-    Reads only. Takes no lock, because nothing is written.
-    """
-    migrate.require_current_schema(archive, "summary_trial")
+def load_record(archive: arch.Archive, rec_id: str) -> dict:
+    """Reads only. Takes no lock, because nothing is written."""
     path = rec.find_record_path(archive, rec_id)
     if path is None:
-        raise TrialError(f"no such Record: {rec_id}")
+        raise NoSuchRecord(f"no such Record: {rec_id}")
     try:
-        record = rec.load_record(path)
+        return rec.load_record(path)
     except rec.RecordError as exc:
         raise TrialError(str(exc)) from None
+
+
+def newest_text(record: dict) -> tuple[str, str, bool] | None:
+    """(label, text, is_correction) of the newest Correction, else the newest Transcription. None = no text."""
     version = correct.current_version(record)
     if version is None or not version["text"].strip():
         return None
-    kind = "Correction" if record["corrections"] else "Transcription (machine caption)"
-    return f"{kind} {version['id']}", version["text"]
+    corrected = bool(record["corrections"])
+    kind = "Correction" if corrected else "Transcription (machine caption)"
+    return f"{kind} {version['id']}", version["text"], corrected
+
+
+def compress_ratio(text: str) -> float | None:
+    """Characters per compressed byte. Repeated text gives a high number ("Pääpääpää")."""
+    data = text.encode("utf-8")
+    return len(data) / len(zlib.compress(data)) if data else None
+
+
+def segment_numbers(record: dict) -> dict | None:
+    """Numbers of the newest Transcription. No text. None = no Transcription."""
+    if not record["transcriptions"]:
+        return None
+    entry = record["transcriptions"][-1]
+    segments = entry["segments"]
+    logprobs = [s["avg_logprob"] for s in segments if isinstance(s.get("avg_logprob"), (int, float))]
+    silence = [s["no_speech_prob"] for s in segments if isinstance(s.get("no_speech_prob"), (int, float))]
+    seconds = record["audio"].get("duration_seconds")
+    if seconds is None and segments:
+        seconds = segments[-1]["end"]
+    chars = len(entry["text"])
+    return {
+        "id": entry["id"], "seconds": seconds, "segments": len(segments), "chars": chars,
+        "chars_per_second": chars / seconds if seconds else None, "language": entry.get("language"),
+        "mean_no_speech": sum(silence) / len(silence) if silence else None,
+        "mean_logprob": sum(logprobs) / len(logprobs) if logprobs else None,
+        "min_logprob": min(logprobs) if logprobs else None,
+        "low_share": sum(lp < -1.0 for lp in logprobs) / len(logprobs) if logprobs else None,
+        "max_no_speech": max(silence) if silence else None,
+        "compress": compress_ratio(entry["text"]),
+    }
+
+
+def gate_reason(numbers: dict | None, gate: dict) -> str | None:
+    """Why the text is too weak for the model, or None. A threshold that is None is not applied."""
+    if numbers is None:
+        return None
+    mean, silence, ratio = numbers["mean_logprob"], numbers["max_no_speech"], numbers["compress"]
+    if gate["min_mean_logprob"] is not None and mean is not None and mean < gate["min_mean_logprob"]:
+        return f"mean avg_logprob {mean:.2f} is below {gate['min_mean_logprob']}"
+    if gate["max_no_speech"] is not None and silence is not None and silence > gate["max_no_speech"]:
+        return f"no_speech_prob {silence:.2f} is above {gate['max_no_speech']}"
+    if gate["max_compress"] is not None and ratio is not None and ratio > gate["max_compress"]:
+        return f"repeat ratio {ratio:.2f} is above {gate['max_compress']}"
+    return None
+
+
+def numbers_table(rows: list[tuple[str, dict | None]]) -> list[str]:
+    def f(value, spec):
+        return "-" if value is None else format(value, spec)
+    lines = ["id                     seconds  segs  chars  c/s   lang  mean_lp  min_lp  lp<-1  mean_nsp  max_nsp  repeat"]
+    for rec_id, n in rows:
+        if n is None:
+            lines.append(f"{rec_id}  no Transcription")
+            continue
+        lines.append(f"{rec_id}  {f(n['seconds'], '7.0f')}  {n['segments']:>4}  {n['chars']:>5}  "
+                     f"{f(n['chars_per_second'], '4.1f')}  {n['language'] or '-':>4}  "
+                     f"{f(n['mean_logprob'], '7.2f')}  {f(n['min_logprob'], '6.2f')}  {f(n['low_share'], '5.2f')}  "
+                     f"{f(n['mean_no_speech'], '8.2f')}  {f(n['max_no_speech'], '7.2f')}  {f(n['compress'], '6.2f')}")
+    return lines
 
 
 # ---- ask ----------------------------------------------------------------------------------------------------
@@ -139,7 +213,9 @@ def build_payload(text: str, model: str, lang: str, num_ctx: int) -> dict:
         "options": {"temperature": 0, "num_ctx": num_ctx},
     }
     if model.lower().startswith("qwen3"):
-        payload["think"] = False  # docs.ollama.com/capabilities/thinking; Gemma has no thinking metadata, so it gets no field
+        # docs.ollama.com/capabilities/thinking; `ollama show qwen3:14b` lists the levels false, true.
+        # Gemma has no thinking metadata, so it gets no field.
+        payload["think"] = False
     return payload
 
 
@@ -177,8 +253,8 @@ def parse_answer(content: str) -> dict:
     except ValueError as exc:
         raise TrialError(f"the model's answer is not JSON ({exc}); no items shown") from None
     if not isinstance(data, dict) or data.get("text_quality") not in ("good", "unclear") \
-            or not isinstance(data.get("items"), list):
-        raise TrialError("the model's answer does not match the schema (text_quality, items); no items shown")
+            or not isinstance(data.get("gist"), str) or not isinstance(data.get("items"), list):
+        raise TrialError("the model's answer does not match the schema (text_quality, gist, items); no items shown")
     for i, item in enumerate(data["items"], 1):
         ok = isinstance(item, dict) and item.get("type") in TYPES \
             and all(isinstance(item.get(k), str) for k in ("other_label", "quote", "summary")) \
@@ -192,33 +268,105 @@ def _squash(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _words(text: str) -> list[str]:
-    return re.findall(r"[^\W\d_]+|\d+", text)
+# Words that carry a checkable fact, as keys: ("number", 8), ("date", "mon"), ("time", "tomorrow"). A key in the
+# summary must also be in the source, in either language. Finnish words are stems (prefix match, including the
+# slang kasi, ysi, seiska); English words are whole words, days and months only when capitalised ("may" is a verb).
+# "one" is left out: too common in English ("no one"). Known gaps: other times in words ("next week", "tonight")
+# and a name at the start of a sentence.
+_NUMBER_STEMS = {
+    1: ("yksi", "yhden", "yhtä", "ykkö"), 2: ("kaksi", "kahden", "kahta", "kahdel", "kakko"),
+    3: ("kolme", "kolmo"), 4: ("neljä", "neljän", "nelon"), 5: ("viisi", "viiden", "vitonen"),
+    6: ("kuusi", "kuuden", "kutonen"), 7: ("seitsemä", "seiska"), 8: ("kahdeksa", "kahdeks", "kasi"),
+    9: ("yhdeksä", "yhdeks", "ysi"), 10: ("kymmen", "kymppi"), 100: ("sadan",),
+}
+_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+_FI_DAYS = ("maanantai", "tiistai", "keskiviikko", "torstai", "perjantai", "lauantai", "sunnuntai")
+_EN_DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_FI_MONTHS = ("tammikuu", "helmikuu", "maaliskuu", "huhtikuu", "toukokuu", "kesäkuu", "heinäkuu", "elokuu",
+              "syyskuu", "lokakuu", "marraskuu", "joulukuu")
+_EN_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+              "november", "december")
+_FI_TIME = {"huomen": "tomorrow", "huomis": "tomorrow", "tänään": "today", "eilen": "yesterday",
+            "eilis": "yesterday", "kello": "clock"}
+_EN_TIME = {"tomorrow": "tomorrow", "today": "today", "yesterday": "yesterday", "clock": "clock"}
+
+EN_WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+            "eleven": 11, "twelve": 12, "hundred": 100}
+FI_EXACT = {"sata": 100, "sataa": 100}  # whole words only: "satama" (harbour) is not a number
+EN_DATES = {**dict(zip(_EN_DAYS, _DAYS)), **dict(zip(_EN_MONTHS, _MONTHS))}
+_STEMS = sorted(
+    [(stem, ("number", value)) for value, stems in _NUMBER_STEMS.items() for stem in stems]
+    + [(stem, ("date", key)) for stem, key in zip(_FI_DAYS, _DAYS)]
+    + [(stem, ("date", key)) for stem, key in zip(_FI_MONTHS, _MONTHS)]
+    + [(stem, ("time", key)) for stem, key in _FI_TIME.items()],
+    key=lambda pair: -len(pair[0]))
+LABELS = {"number": "number", "date": "date", "time": "time word"}
+# Capitalised words that are not names: the language adjectives the prompt itself uses.
+NOT_NAMES = {"finnish", "czech", "english"}
 
 
-def guard_problems(summary: str, quote: str) -> list[str]:
-    """Numbers and names in the summary that are not in the quote. Empty list = the line passes.
+def _tokens(text: str) -> list[tuple[str, int]]:
+    return [(m.group(), m.start()) for m in re.finditer(r"[^\W\d_]+|\d+", text)]
 
-    A number is a run of digits. A name is a word with a capital first letter that is not the first word of the
-    line; it counts as found when its first 5 letters start a word of the quote. Spelled-out numbers and dates
-    (kolme, maanantaina) are not checked: a known gap.
+
+def _word_key(word: str) -> tuple[str, object] | None:
+    if word.isdigit():
+        return ("number", int(word))
+    lower = word.lower()
+    if lower in EN_WORDS:
+        return ("number", EN_WORDS[lower])
+    if lower in FI_EXACT:
+        return ("number", FI_EXACT[lower])
+    if word[0].isupper() and lower in EN_DATES:
+        return ("date", EN_DATES[lower])
+    if lower in _EN_TIME:
+        return ("time", _EN_TIME[lower])
+    for stem, key in _STEMS:
+        if lower.startswith(stem):
+            return key
+    return None
+
+
+def _keys(text: str) -> set:
+    return {key for word, _ in _tokens(text) if (key := _word_key(word)) is not None}
+
+
+def _sentence_start(text: str, position: int) -> bool:
+    before = text[:position].rstrip(" \t\n\"'“”(«")
+    return not before or before[-1] in ".!?:"
+
+
+def guard_problems(summary: str, source: str) -> list[str]:
+    """Numbers, dates, time words and names in the summary that are not in the source. Empty list = it passes.
+
+    A number, a date (day or month) or a time word (tomorrow, today, yesterday, clock) is compared by meaning
+    across Finnish and English. A name is a capitalised word that does not start a sentence, is not a language
+    adjective and has more than one letter; it counts as found when its first 5 letters start a word of the
+    source. A name at the start of a sentence is not checked: a known gap.
     """
-    quote_words = [w.lower() for w in _words(quote)]
+    source_words = [w.lower() for w, _ in _tokens(source)]
+    source_keys = _keys(source)
     problems = []
-    for number in re.findall(r"\d+", summary):
-        if number not in re.findall(r"\d+", quote):
-            problems.append(f"number {number} is not in the quote")
-    summary_words = _words(summary)
-    for word in summary_words[1:]:
-        if word[0].isupper() and word[0].isalpha():
+    for word, position in _tokens(summary):
+        key = _word_key(word)
+        if key is not None:
+            if key not in source_keys:
+                problems.append(f"{LABELS[key[0]]} {word} is not in the quote")
+        elif len(word) > 1 and word[0].isupper() and word.lower() not in NOT_NAMES \
+                and not _sentence_start(summary, position):
             prefix = word.lower()[:GUARD_PREFIX]
-            if not any(q.startswith(prefix) for q in quote_words):
+            if not any(w.startswith(prefix) for w in source_words):
                 problems.append(f"name {word} is not in the quote")
     return problems
 
 
-def check_items(items: list[dict], text: str) -> list[dict]:
-    """Add `problems` and `show_summary` to each item. Nothing is dropped."""
+def check_items(items: list[dict], text: str) -> tuple[list[dict], int]:
+    """Add `problems` and `show_summary` to each item, then merge duplicates. Returns (items, merged count).
+
+    Nothing is dropped without a word. A duplicate has the same type and label and a quote that equals, or is
+    inside, the quote of another item; the item with the longer quote stays.
+    """
     haystack = _squash(text)
     checked = []
     for item in items:
@@ -233,8 +381,25 @@ def check_items(items: list[dict], text: str) -> list[dict]:
         show_summary = quote_ok and not summary_problems
         if summary_problems:
             problems.append("summary line dropped: " + "; ".join(summary_problems))
-        checked.append({**item, "problems": problems, "show_summary": show_summary, "quote_ok": quote_ok})
-    return checked
+        checked.append({**item, "problems": problems, "show_summary": show_summary, "quote_ok": quote_ok,
+                        "squashed": quote})
+    kept, merged = [], 0
+    for i, item in enumerate(checked):
+        duplicate = False
+        for j, other in enumerate(checked):
+            if i == j or not item["quote_ok"] or not other["quote_ok"]:
+                continue
+            if (item["type"], item["other_label"]) != (other["type"], other["other_label"]):
+                continue
+            if item["squashed"] in other["squashed"] and \
+                    (item["squashed"] != other["squashed"] or i > j):
+                duplicate = True
+                break
+        if duplicate:
+            merged += 1
+        else:
+            kept.append(item)
+    return kept, merged
 
 
 # ---- print --------------------------------------------------------------------------------------------------
@@ -253,15 +418,25 @@ def context_warnings(response: dict, num_ctx: int) -> list[str]:
     return warnings
 
 
-def render(rec_id: str, source: str, model: str, lang: str, seconds: float, data: dict | None,
-           checked: list[dict], warnings: list[str]) -> list[str]:
-    lines = [f"{rec_id}  {source}  model {model}  summary language {lang}  {seconds:.1f} s"]
+def gate_state(gate: dict) -> str:
+    return "off (no thresholds set)" if all(v is None for v in gate.values()) else "passed"
+
+
+def render(rec_id: str, source: str, model: str, lang: str, seconds: float, gate: str, data: dict | None,
+           gist_problems: list[str], checked: list[dict], merged: int, warnings: list[str]) -> list[str]:
+    lines = [f"{rec_id}  {source}  model {model}  summary language {lang}  {seconds:.1f} s  gate {gate}"]
     lines += warnings
     if data is None or data["text_quality"] == "unclear":
         lines.append(UNCLEAR_LINE)
-        if data is not None and data["items"]:
-            lines.append(f"(the model also returned {len(data['items'])} item(s); ignored)")
+        if data is not None and (data["items"] or data["gist"]):
+            lines.append("(the model also returned a gist or items; ignored)")
         return lines
+    if not data["gist"].strip():
+        lines.append("gist: (none)")
+    elif gist_problems:
+        lines.append("CHECK: gist line dropped: " + "; ".join(gist_problems))
+    else:
+        lines.append(f"gist (machine-written): {data['gist']}")
     if not checked:
         lines.append("no items (the model found nothing worth keeping)")
     for n, item in enumerate(checked, 1):
@@ -275,48 +450,87 @@ def render(rec_id: str, source: str, model: str, lang: str, seconds: float, data
     bad_quote = sum(not i["quote_ok"] for i in checked)
     dropped = sum(any(p.startswith("summary line dropped") for p in i["problems"]) for i in checked)
     unsure = sum(i["unsure"] for i in checked)
-    lines.append(f"items {len(checked)}; unsure {unsure}; quote not in text {bad_quote}; summary dropped {dropped}")
+    lines.append(f"items {len(checked)}; unsure {unsure}; quote not in text {bad_quote}; "
+                 f"summary dropped {dropped}; merged {merged}")
     return lines
 
 
 # ---- run ----------------------------------------------------------------------------------------------------
 
+def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> None:
+    record = load_record(archive, rec_id)
+    loaded = newest_text(record)
+    if loaded is None:
+        out(f"{rec_id}  no text yet")
+        out(UNCLEAR_LINE)
+        return
+    source, text, corrected = loaded
+    gate = gate_state(GATE)
+    if corrected:
+        gate = "skipped (Correction)"  # a Correction is the owner's own text: the gate judges only machine text
+    else:
+        reason = gate_reason(segment_numbers(record), GATE)
+        if reason:
+            out(f"{rec_id}  {source}  quality gate: {reason}")
+            out(UNCLEAR_LINE)
+            return
+    payload = build_payload(text, args.model, args.lang, args.num_ctx)
+    started = clock()
+    response = (client or ollama_client(host))(payload)
+    seconds = clock() - started
+    message = response.get("message") if isinstance(response, dict) else None
+    if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+        raise TrialError("Ollama's answer has no message content")
+    data = parse_answer(message["content"])
+    good = data["text_quality"] == "good"
+    checked, merged = check_items(data["items"], text) if good else ([], 0)
+    gist_problems = guard_problems(data["gist"], text) if good and data["gist"].strip() else []
+    for line in render(rec_id, source, args.model, args.lang, seconds, gate, data, gist_problems, checked, merged,
+                       context_warnings(response, args.num_ctx)):
+        out(line)
+
+
 def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
-    parser = argparse.ArgumentParser(description="Trial: items in one Record's text, from a local model.")
-    parser.add_argument("id", help="Record id, for example rec-0123456789abcdef")
+    parser = argparse.ArgumentParser(description="Trial: gist and items in Records' text, from a local model.")
+    parser.add_argument("ids", nargs="+", help="Record ids, for example rec-0123456789abcdef")
     parser.add_argument("--archive", default=os.environ.get("VOICE_ARCHIVE_ROOT"),
                         help="archive root (or set VOICE_ARCHIVE_ROOT)")
+    parser.add_argument("--numbers", action="store_true",
+                        help="print segment numbers per Record (no text, no model) for the quality gate")
     parser.add_argument("--model", default=DEFAULT_MODEL, help=f"Ollama model tag (default {DEFAULT_MODEL})")
-    parser.add_argument("--lang", choices=sorted(LANGUAGES), default="fi",
-                        help="summary language: fi, or same as the quote (default fi)")
+    parser.add_argument("--lang", choices=sorted(LANGUAGES), default="en",
+                        help="language of the gist and the summary lines: en or fi (default en)")
     parser.add_argument("--host", default=DEFAULT_HOST, help="local Ollama URL (loopback only)")
     parser.add_argument("--num-ctx", type=int, default=DEFAULT_NUM_CTX,
                         help=f"context tokens (default {DEFAULT_NUM_CTX}; Ollama's own default is 4k below 24 GiB VRAM)")
     args = parser.parse_args(argv)
+    failed = False
     try:
         host = check_host(args.host)
         if not args.archive:
             raise TrialError("no archive root: use --archive or VOICE_ARCHIVE_ROOT")
         archive = arch.open_archive(Path(args.archive))
-        loaded = load_text(archive, args.id)
-        if loaded is None:
-            out(f"{args.id}  no text yet")
-            out(UNCLEAR_LINE)
-            return 0
-        source, text = loaded
-        payload = build_payload(text, args.model, args.lang, args.num_ctx)
-        started = clock()
-        response = (client or ollama_client(host))(payload)
-        seconds = clock() - started
-        message = response.get("message") if isinstance(response, dict) else None
-        if not isinstance(message, dict) or not isinstance(message.get("content"), str):
-            raise TrialError("Ollama's answer has no message content")
-        data = parse_answer(message["content"])
-        checked = check_items(data["items"], text) if data["text_quality"] == "good" else []
-        for line in render(args.id, source, args.model, args.lang, seconds, data, checked,
-                           context_warnings(response, args.num_ctx)):
-            out(line)
-        return 0
+        migrate.require_current_schema(archive, "summary_trial")
+        if args.numbers:
+            rows = []
+            for rec_id in args.ids:
+                try:
+                    rows.append((rec_id, segment_numbers(load_record(archive, rec_id))))
+                except NoSuchRecord as exc:
+                    print(f"error: {exc}", file=sys.stderr)
+                    failed = True
+            for line in numbers_table(rows):
+                out(line)
+            return 2 if failed else 0
+        for number, rec_id in enumerate(args.ids):
+            if number:
+                out("")
+            try:
+                run_one(archive, rec_id, args, host, client, out, clock)
+            except NoSuchRecord as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                failed = True
+        return 2 if failed else 0
     except (TrialError, arch.ArchiveError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
