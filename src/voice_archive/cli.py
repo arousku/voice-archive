@@ -1,4 +1,4 @@
-"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show, benchmark."""
+"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show, path, benchmark, reading."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 from . import archive as arch
 from . import records as rec
 from .records import RECORD_SCHEMA, RecordError
-from . import asr, backup, backup_log, benchmark, correct, importer, migrate, restore_test, timeline, transcribe, verify as verifier
+from . import asr, backup, backup_log, benchmark, correct, importer, migrate, reading, restore_test, timeline, transcribe, verify as verifier
 
 
 def _language_list(text: str | None) -> list[str] | None:
@@ -363,6 +363,33 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_reading(args: argparse.Namespace) -> int:
+    """Writes private HTML pages (text and audio copies) in the State root; prints counts and paths only."""
+    if args.clean:
+        if args.ids or args.all or args.sample is not None:
+            raise arch.ArchiveError("--clean takes no Record ids, --all or --sample")
+        folder = reading.clean()
+        print(f"deleted {folder}" if folder else "no reading folder")
+        return 0
+    archive = arch.open_archive(_require_root(args))
+    ids = reading.select(archive, args.ids, args.all, args.sample, args.seed)
+    if not ids:
+        raise arch.ArchiveError("no Records selected")
+    try:
+        result = reading.run_reading(archive, ids, notice=lambda line: print(line, flush=True))
+    except KeyboardInterrupt:
+        return 130
+    except OSError as exc:
+        print(f"error: pages not written: {exc.strerror or type(exc).__name__}", file=sys.stderr)
+        return 1
+    if not result.pages:
+        print("No page written.")
+        return 1
+    for line in reading.closing_lines(result):
+        print(line)
+    return 1 if result.problems else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voice-archive", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -462,6 +489,17 @@ def build_parser() -> argparse.ArgumentParser:
                          "across windows; default from asr.toml (on)")
     _language_args(bm, many=True)
     bm.set_defaults(func=cmd_benchmark)
+
+    rd = sub.add_parser("reading", help="write local HTML pages: transcript segments that play the audio from "
+                                        "a click (private: text and audio copies in the State root)")
+    _archive_arg(rd)
+    rd.add_argument("ids", nargs="*", help="Record ids")
+    rd.add_argument("--all", action="store_true", help="every Record")
+    rd.add_argument("--sample", type=_positive_int, metavar="N",
+                    help="N Records that have a Transcription, picked by --seed")
+    rd.add_argument("--seed", type=int, default=0, help="seed for --sample (default 0; same seed, same Records)")
+    rd.add_argument("--clean", action="store_true", help="delete the reading folder and its audio copies")
+    rd.set_defaults(func=cmd_reading)
     return parser
 
 
