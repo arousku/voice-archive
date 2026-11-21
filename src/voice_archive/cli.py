@@ -1,4 +1,4 @@
-"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show, path, benchmark, reading."""
+"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show, path, benchmark, reading, sample."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 from . import archive as arch
 from . import records as rec
 from .records import RECORD_SCHEMA, RecordError
-from . import asr, backup, backup_log, benchmark, correct, importer, migrate, reading, restore_test, timeline, transcribe, verify as verifier
+from . import asr, backup, backup_log, benchmark, correct, importer, migrate, reading, restore_test, sampling, timeline, transcribe, verify as verifier
 
 
 def _language_list(text: str | None) -> list[str] | None:
@@ -390,6 +390,20 @@ def cmd_reading(args: argparse.Namespace) -> int:
     return 1 if result.problems else 0
 
 
+def cmd_sample(args: argparse.Namespace) -> int:
+    """Picks the 30 clips of the labelled test from Record metadata; prints counts and ids only."""
+    archive = arch.open_archive(_require_root(args))
+    plan = sampling.build_plan(archive, args.seed)
+    for line in sampling.report_lines(plan):
+        print(line)
+    if args.dry_run:
+        print("Dry run: nothing written.")
+        return 0
+    path = sampling.write_plan(archive, plan, force=args.force)
+    print(f"written: {path} (mode 600). The sample is frozen.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voice-archive", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -500,6 +514,15 @@ def build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--seed", type=int, default=0, help="seed for --sample (default 0; same seed, same Records)")
     rd.add_argument("--clean", action="store_true", help="delete the reading folder and its audio copies")
     rd.set_defaults(func=cmd_reading)
+
+    sm = sub.add_parser("sample", help="pick the 30 clips of the labelled test from Record metadata and freeze "
+                                       "them in <Archive root>/labels/sample.jsonl (counts and ids only)")
+    _archive_arg(sm)
+    sm.add_argument("--seed", type=int, default=0, help="seed (default 0; same seed, same clips)")
+    sm.add_argument("--dry-run", action="store_true", help="show the choice and the counts, write nothing")
+    sm.add_argument("--force", action="store_true",
+                    help="replace an existing sample.jsonl (refused while other label files exist)")
+    sm.set_defaults(func=cmd_sample)
     return parser
 
 

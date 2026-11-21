@@ -207,7 +207,7 @@ class ImportTests(ArchiveTestCase):
         from voice_archive import cli
 
         choices = cli.build_parser()._subparsers._group_actions[0].choices
-        self.assertEqual(sorted(choices), ["backup", "benchmark", "clock-check", "correct", "import", "init", "list", "migrate", "path", "reading", "restore-test", "show", "timeline", "transcribe", "verify"])
+        self.assertEqual(sorted(choices), ["backup", "benchmark", "clock-check", "correct", "import", "init", "list", "migrate", "path", "reading", "restore-test", "sample", "show", "timeline", "transcribe", "verify"])
 
     def test_dry_run_writes_nothing(self):
         self.make("a.wav", b"abc")
