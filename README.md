@@ -95,6 +95,15 @@ voice-archive restore-test    # restic check, full restore to a temporary folder
 
 Options for both: `--repo` (or `RESTIC_REPOSITORY`) and `--password-file` (default `~/.config/voice-archive/restic-password`). `backup` takes the archive lock and stops if an import runs. Any failure prints `NOT REMOTELY PROTECTED` (`backup`) or `RESTORE TEST FAILED` (`restore-test`) and exits non-zero. `list` and `import` print "Last good backup: …; N Records imported since". It counts only backups of this Archive root to the configured repository (`RESTIC_REPOSITORY` or the default). `restore-test` restores the latest Snapshot of this Archive root and fails if there is none. The log is in the State root (`VOICE_ARCHIVE_STATE`, default `~/.local/state/voice-archive`). A successful `backup` alone does not prove recovery: run `restore-test` after the first backup and now and then after that.
 
+### Reading pages (M2)
+
+```bash
+voice-archive reading <id>...            # or: --all, or --sample N [--seed S]
+voice-archive reading --clean            # delete the pages and the audio copies
+```
+
+Writes local HTML pages to `<State root>/reading/` (folder mode 700, files mode 600): `index.html`, one page per Record and a copy of each Original. A click on a segment plays the audio from its start time. The pages show the newest Transcription with its timings, not Correction text. The pages hold transcript text and audio: open them locally, never paste them into a coding assistant. The command prints counts, ids and paths only. A Record without a Transcription, or an Original that fails its hash, is skipped and reported, and the exit code is 1. Each run replaces the pages of the earlier run. It changes no Record.
+
 ### Tests
 
 ```bash
