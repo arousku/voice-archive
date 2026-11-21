@@ -32,6 +32,10 @@ _Avoid_: Recording, entry, item
 The JSON file that stores a Record on disk.
 _Avoid_: Metadata file, manifest
 
+**Label**:
+One thing the owner wrote down while listening to a clip of the labelled test: a task, a thought or a child note, with its fields. A Label comes from the audio, never from the transcript, and lives in `<Archive root>/labels/` (ADR 0005).
+_Avoid_: Annotation, ground truth
+
 **Import occurrence**:
 One event of importing an Original from a source file. A Record lists many occurrences when the same bytes arrive more than once.
 _Avoid_: Source, import, copy

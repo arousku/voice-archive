@@ -69,7 +69,7 @@ Deliver:
 - Small local browser UI bound to `127.0.0.1` or an existing viewer *after a brief usability spike*. Day/timeline, player linked to source audio, recorded/imported times clearly distinguished, transcript editing/history, FTS search, failed/missing transcription visible, stable IDs, keyboard-friendly controls.
 - Benchmark Obsidian on 10–20 fictional clips: day view, audio, correction, tasks; if wiki-like friction persists, do **not** force it. UI choice does not affect archive format.
 
-- ADR 0005 (owner-approved 2026-11-19): the owner labels 30 clips from the audio during M3 (docs/research/labelled-test-plan.md); the same labels serve the M4 gate. Child-note timeline layout: throwaway prototype on synthetic data in the vault pilot.
+- ADR 0005 (owner-approved 2026-11-19): the owner labels 30 clips from the audio during M3 (docs/research/labelled-test-plan.md); the same labels serve the M4 gate. Amendment 2026-11-21: M3 is approved for the labelled-test tools only (`va`, sampling script, label format and validator, `label` page, scoring tool; branch `m3-labels`), no extraction code. Child-note timeline layout: throwaway prototype on synthetic data in the vault pilot.
 
 **Gate:** User can retrieve 10 known synthetic or locally generated test moments and play them quickly; no source editing required; an ASR failure doesn't hide the clip.
 
