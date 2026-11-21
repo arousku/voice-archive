@@ -26,7 +26,7 @@ _Avoid_: edit, fix, final
 
 **Record**:
 The one portable description of one unique Original, identified by its SHA-256. It holds all provenance, transcripts and corrections for that Original.
-_Avoid_: Recording, entry, item
+_Avoid_: Recording, entry. A Record is never an Item (see Items).
 
 **Sidecar**:
 The JSON file that stores a Record on disk.
@@ -39,6 +39,48 @@ _Avoid_: Annotation, ground truth
 **Import occurrence**:
 One event of importing an Original from a source file. A Record lists many occurrences when the same bytes arrive more than once.
 _Avoid_: Source, import, copy
+
+### Items
+
+**Item**:
+One thing a model suggests from the text of a Record: a Memory, a Todo or a Memo, with a Span, a Summary line, a certainty and the owner's decision (open, accepted, edited or dismissed). It is a suggestion until the owner decides, never a fact. Not built yet (ADR 0005); a trial script makes them.
+_Avoid_: Candidate, annotation, task (alone)
+
+**Memory**:
+An Item type: a short account of something that happened. A child note is a tag on a Memory, not a type.
+_Avoid_: Child note (as a type), event
+
+**Todo**:
+An Item type: something the speaker intends or must do later. A present action or a wish of the moment is not a Todo.
+_Avoid_: Task, reminder
+
+**Memo**:
+An Item type: a thought, an idea or a note the speaker wants to keep.
+_Avoid_: Thought, note
+
+**Span**:
+The piece of machine text an Item comes from, shown exactly as it is in the Transcription or Correction. It is never a verified quotation.
+_Avoid_: Quote, excerpt
+
+**Summary line**:
+One machine-written line for one Item. A name, date, number or time in it must also be in its Span; if not, the line is dropped and the Span is shown.
+_Avoid_: Description, caption
+
+**Gist**:
+One machine-written line for a whole Record, checked in the same way against the whole text.
+_Avoid_: Summary (alone), abstract
+
+**Quality gate**:
+A check in code on the numbers of a Transcription that decides **Unclear** before any model runs. It does not apply to a Correction, which is the owner's own text.
+_Avoid_: Filter, threshold
+
+**Unclear**:
+The state of a Record whose text the quality gate or the model refuses to summarise. The tool shows "text unclear, please listen" and gives the audio link.
+_Avoid_: Bad, garbled, low quality
+
+**Stale**:
+An open Item that came from a text version a newer Correction has replaced. An accepted or edited Item is never Stale.
+_Avoid_: Outdated, expired
 
 ### Time
 

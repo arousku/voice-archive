@@ -1,7 +1,7 @@
 # HANDOFF (max 40 lines; history goes to docs/LOG.md)
 
 Milestone: M2 Local Finnish transcription (owner-approved 2026-11-04). M1 closed (ADR 0003).
-Branch: m3-labels (docs slice, from m2-7-reading). m2-7-reading (s2r) merged into main 2026-11-21 (d092701, not pushed) after the owner checked page, player, click-to-play, speed and keys in the Windows browser; which audio formats were in that sample is unknown. Commit per slice. Push only on owner approval. Plan: A summary trial script DONE, A2a done, 460 tests pass (gist, guard fixes, `--numbers`, gate code with empty thresholds; LOG 2026-11-22). Next A2b: owner runs `scripts/summary_trial.py --numbers <16 ids>` and pastes the table, then thresholds, then B WER, C ADR amendment (summary language en default).
+Branch: m3-labels (docs slice, from m2-7-reading). m2-7-reading (s2r) merged into main 2026-11-21 (d092701, not pushed) after the owner checked page, player, click-to-play, speed and keys in the Windows browser; which audio formats were in that sample is unknown. Commit per slice. Push only on owner approval. Plan: A summary trial script DONE, A2a done, 460 tests pass (gist, guard fixes, `--numbers`, gate code with empty thresholds; LOG 2026-11-22). A2b done, 470 tests pass (gate set: mean no_speech > 0.30, chars/s < 1.0, logprob < -1.0; `--numbers --all`; quote is span; LOG 2026-11-22). Next: OWNER runs `summary_trial.py --numbers --all` and re-runs the 5 clips (en, then `--lang fi`); then B WER, C ADR amendment (types, Stale, en default).
 
 ## Slices
 - M1 closed 2026-11-04 (s1a-s1j, F1-F7 fixed, F8 accepted). History: docs/LOG.md, docs/M1_END_REVIEW.md.

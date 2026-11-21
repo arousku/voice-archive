@@ -2,7 +2,7 @@
 
 This is a trial script, not a product feature. It reads Records, sends the newest text (Correction, else
 Transcription) to a local Ollama server on this machine, checks the answer in code and prints the result.
-It writes nothing: no file, no Record, no log. It prints quoted spans and one gist line, not the full text.
+It writes nothing: no file, no Record, no log. It prints spans and one gist line, not the full text.
 
 The owner runs it on the real archive. A coding agent never does. Tests use fictional text and a fake client.
 
@@ -10,14 +10,15 @@ The owner runs it on the real archive. A coding agent never does. Tests use fict
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef [rec-... ...]
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --lang fi     # compare the summary language
     .venv/bin/python scripts/summary_trial.py --numbers rec-0123... rec-4567...  # segment numbers, no model, no text
+    .venv/bin/python scripts/summary_trial.py --numbers --all                    # the same for every Record with a Transcription
 
 Rules (ADR 0005 and AGENTS.md):
 - Text goes only to 127.0.0.1, localhost or ::1. Any other host is refused. OLLAMA_HOST is not read.
-- The model never decides alone. A quote that is not in the text, or a summary or gist with a name, a date or a
+- The model never decides alone. A span that is not in the text, or a summary or gist with a name, a date or a
   number that is not in its source, is shown with the reason. It is never dropped without a word.
 - A text the quality gate or the model calls unclear, or an empty text, gives "text unclear, please listen"
-  and no summary. The gate runs in code before the model. Its thresholds are empty until the owner has the
-  number table (`--numbers`); while they are empty, every run says "gate off".
+  and no summary. The gate runs in code before the model and judges only machine text (a Correction is the
+  owner's own). Its thresholds come from the owner's table (see GATE); `--numbers --all` shows what it would stop.
 """
 from __future__ import annotations
 
@@ -47,8 +48,13 @@ TIMEOUT_SECONDS = 600  # the first load of a 9 GB model is slow
 CONTEXT_WARN_FRACTION = 0.9
 GUARD_PREFIX = 5  # names are compared on their first 5 letters (ADR 0005)
 
-# The quality gate. None = not set. The owner sets the values after reading the `--numbers` table (slice A2b).
-GATE = {"min_mean_logprob": None, "max_no_speech": None, "max_compress": None}
+# The quality gate (slice A2b). None = that check is off. Values come from the owner's table of 16 clips (2026-11-22):
+# the two clips that were silence or child noise had a mean no_speech_prob of 0.47 and 0.58 and all 14 others 0.01 to 0.13; the clips that were
+# mostly child speech had 0.4 and 0.5 characters per second and the good clips 2.3 or more. avg_logprob overlapped
+# (a good clip had -0.66, a garbled one -0.63), so -1.0 (the level where Whisper itself retries) is only a safety net.
+# The repeat ratio and the language did not separate the clips and are not used. The segment numbers are per 30 s
+# window: all segments of one window share them.
+GATE = {"max_mean_no_speech": 0.30, "min_chars_per_second": 1.0, "min_mean_logprob": -1.0}
 
 SCHEMA = {
     "type": "object",
@@ -61,12 +67,12 @@ SCHEMA = {
                 "type": "object",
                 "properties": {
                     "type": {"type": "string", "enum": list(TYPES)},
-                    "other_label": {"type": "string"},
-                    "quote": {"type": "string"},
+                    "other_name": {"type": "string"},
+                    "span": {"type": "string"},
                     "summary": {"type": "string"},
                     "unsure": {"type": "boolean"},
                 },
-                "required": ["type", "other_label", "quote", "summary", "unsure"],
+                "required": ["type", "other_name", "span", "summary", "unsure"],
             },
         },
     },
@@ -84,12 +90,12 @@ Then list the items worth keeping. Item types:
 - todo: something the speaker intends or must do LATER (a future intention or an obligation). A present action
   ("I am going there") is not a todo. A wish about the moment ("let us have a drink") is not a todo.
 - memo: a thought, an idea or a note the speaker would want to keep.
-- other: anything else worth keeping. Put a short label in other_label. For the other types, other_label is "".
+- other: anything else worth keeping. Put a short label in other_name. For the other types, other_name is "".
 
 Rules:
-1. "quote" is copied exactly from the transcript, character by character, as one continuous span.
-2. "summary" is one line in {language}. It holds only facts that are in the quote. Write names as they are in the
-   quote. Do not add a name, a date, a number, a time or a deadline that is not in the quote.
+1. "span" is copied exactly from the transcript, character by character, as one continuous span.
+2. "summary" is one line in {language}. It holds only facts that are in the span. Write names as they are in the
+   span. Do not add a name, a date, a number, a time or a deadline that is not in the span.
 3. Add an item only if the speaker would still care about it in a week. Skip small talk and trivia. Missing an
    item is better than inventing one. Do not repeat an item.
 4. If a part is garbled or you are not sure, set "unsure" to true for that item.
@@ -160,35 +166,67 @@ def segment_numbers(record: dict) -> dict | None:
         "low_share": sum(lp < -1.0 for lp in logprobs) / len(logprobs) if logprobs else None,
         "max_no_speech": max(silence) if silence else None,
         "compress": compress_ratio(entry["text"]),
+        "corrected": bool(record["corrections"]),  # the gate skips a Correction: the owner's own text
     }
 
 
 def gate_reason(numbers: dict | None, gate: dict) -> str | None:
-    """Why the text is too weak for the model, or None. A threshold that is None is not applied."""
+    """Why the text is too weak for the model, or None. A threshold that is None is not applied.
+
+    A number that is missing never stops a clip: only a number that is there and weak does.
+    """
     if numbers is None:
         return None
-    mean, silence, ratio = numbers["mean_logprob"], numbers["max_no_speech"], numbers["compress"]
+    silence, rate, mean = numbers["mean_no_speech"], numbers["chars_per_second"], numbers["mean_logprob"]
+    if gate["max_mean_no_speech"] is not None and silence is not None and silence > gate["max_mean_no_speech"]:
+        return f"mean no_speech_prob {silence:.2f} is above {gate['max_mean_no_speech']}"
+    if gate["min_chars_per_second"] is not None and rate is not None and rate < gate["min_chars_per_second"]:
+        return f"{rate:.1f} characters per second is below {gate['min_chars_per_second']}"
     if gate["min_mean_logprob"] is not None and mean is not None and mean < gate["min_mean_logprob"]:
         return f"mean avg_logprob {mean:.2f} is below {gate['min_mean_logprob']}"
-    if gate["max_no_speech"] is not None and silence is not None and silence > gate["max_no_speech"]:
-        return f"no_speech_prob {silence:.2f} is above {gate['max_no_speech']}"
-    if gate["max_compress"] is not None and ratio is not None and ratio > gate["max_compress"]:
-        return f"repeat ratio {ratio:.2f} is above {gate['max_compress']}"
     return None
 
 
-def numbers_table(rows: list[tuple[str, dict | None]]) -> list[str]:
+def transcribed_ids(archive: arch.Archive) -> list[str]:
+    """Ids of every Record that has a Transcription, sorted. Reads only."""
+    ids = []
+    for path in rec.record_files(archive):
+        try:
+            if rec.load_record(path)["transcriptions"]:
+                ids.append(path.stem)
+        except rec.RecordError:
+            continue  # `verify` reports it
+    return sorted(ids)
+
+
+def numbers_table(rows: list[tuple[str, dict | None]], gate: dict) -> list[str]:
+    """Header, one row per Record, and a closing line that counts the Records the gate would stop."""
     def f(value, spec):
         return "-" if value is None else format(value, spec)
-    lines = ["id                     seconds  segs  chars  c/s   lang  mean_lp  min_lp  lp<-1  mean_nsp  max_nsp  repeat"]
+    lines = ["id                     seconds  segs  chars  c/s   lang  mean_lp  min_lp  lp<-1  mean_nsp  max_nsp  repeat  gate"]
+    stopped = judged = skipped = 0
     for rec_id, n in rows:
         if n is None:
             lines.append(f"{rec_id}  no Transcription")
             continue
+        if n["corrected"]:  # the real run skips the gate for a Correction, so it is not judged here
+            skipped += 1
+            mark = "skip"
+        else:
+            judged += 1
+            stop = gate_reason(n, gate) is not None
+            stopped += stop
+            mark = "STOP" if stop else "-"
         lines.append(f"{rec_id}  {f(n['seconds'], '7.0f')}  {n['segments']:>4}  {n['chars']:>5}  "
                      f"{f(n['chars_per_second'], '4.1f')}  {n['language'] or '-':>4}  "
                      f"{f(n['mean_logprob'], '7.2f')}  {f(n['min_logprob'], '6.2f')}  {f(n['low_share'], '5.2f')}  "
-                     f"{f(n['mean_no_speech'], '8.2f')}  {f(n['max_no_speech'], '7.2f')}  {f(n['compress'], '6.2f')}")
+                     f"{f(n['mean_no_speech'], '8.2f')}  {f(n['max_no_speech'], '7.2f')}  "
+                     f"{f(n['compress'], '6.2f')}  {mark}")
+    if all(v is None for v in gate.values()):
+        lines.append("gate off (no thresholds set)")
+    else:
+        lines.append(f"gate would stop {stopped} of {judged} Record(s) with machine text"
+                     + (f"; {skipped} with a Correction skipped" if skipped else ""))
     return lines
 
 
@@ -257,7 +295,7 @@ def parse_answer(content: str) -> dict:
         raise TrialError("the model's answer does not match the schema (text_quality, gist, items); no items shown")
     for i, item in enumerate(data["items"], 1):
         ok = isinstance(item, dict) and item.get("type") in TYPES \
-            and all(isinstance(item.get(k), str) for k in ("other_label", "quote", "summary")) \
+            and all(isinstance(item.get(k), str) for k in ("other_name", "span", "summary")) \
             and isinstance(item.get("unsure"), bool)
         if not ok:
             raise TrialError(f"item {i} does not match the schema; no items shown")
@@ -337,13 +375,14 @@ def _sentence_start(text: str, position: int) -> bool:
     return not before or before[-1] in ".!?:"
 
 
-def guard_problems(summary: str, source: str) -> list[str]:
+def guard_problems(summary: str, source: str, where: str = "span") -> list[str]:
     """Numbers, dates, time words and names in the summary that are not in the source. Empty list = it passes.
 
     A number, a date (day or month) or a time word (tomorrow, today, yesterday, clock) is compared by meaning
     across Finnish and English. A name is a capitalised word that does not start a sentence, is not a language
     adjective and has more than one letter; it counts as found when its first 5 letters start a word of the
-    source. A name at the start of a sentence is not checked: a known gap.
+    source. A name at the start of a sentence is not checked: a known gap. `where` names the source in the
+    message: "span" for an Item, "text" for the gist (a Span belongs to an Item).
     """
     source_words = [w.lower() for w, _ in _tokens(source)]
     source_keys = _keys(source)
@@ -352,44 +391,44 @@ def guard_problems(summary: str, source: str) -> list[str]:
         key = _word_key(word)
         if key is not None:
             if key not in source_keys:
-                problems.append(f"{LABELS[key[0]]} {word} is not in the quote")
+                problems.append(f"{LABELS[key[0]]} {word} is not in the {where}")
         elif len(word) > 1 and word[0].isupper() and word.lower() not in NOT_NAMES \
                 and not _sentence_start(summary, position):
             prefix = word.lower()[:GUARD_PREFIX]
             if not any(w.startswith(prefix) for w in source_words):
-                problems.append(f"name {word} is not in the quote")
+                problems.append(f"name {word} is not in the {where}")
     return problems
 
 
 def check_items(items: list[dict], text: str) -> tuple[list[dict], int]:
     """Add `problems` and `show_summary` to each item, then merge duplicates. Returns (items, merged count).
 
-    Nothing is dropped without a word. A duplicate has the same type and label and a quote that equals, or is
-    inside, the quote of another item; the item with the longer quote stays.
+    Nothing is dropped without a word. A duplicate has the same type and label and a span that equals, or is
+    inside, the span of another item; the item with the longer span stays.
     """
     haystack = _squash(text)
     checked = []
     for item in items:
         problems = []
-        quote = _squash(item["quote"])
-        if not quote:
-            problems.append("quote is empty")
-        elif quote not in haystack:
-            problems.append("quote is NOT in the text (invented?)")
-        quote_ok = not problems
-        summary_problems = guard_problems(item["summary"], item["quote"]) if quote_ok else []
-        show_summary = quote_ok and not summary_problems
+        span = _squash(item["span"])
+        if not span:
+            problems.append("span is empty")
+        elif span not in haystack:
+            problems.append("span is NOT in the text (invented?)")
+        span_ok = not problems
+        summary_problems = guard_problems(item["summary"], item["span"]) if span_ok else []
+        show_summary = span_ok and not summary_problems
         if summary_problems:
             problems.append("summary line dropped: " + "; ".join(summary_problems))
-        checked.append({**item, "problems": problems, "show_summary": show_summary, "quote_ok": quote_ok,
-                        "squashed": quote})
+        checked.append({**item, "problems": problems, "show_summary": show_summary, "span_ok": span_ok,
+                        "squashed": span})
     kept, merged = [], 0
     for i, item in enumerate(checked):
         duplicate = False
         for j, other in enumerate(checked):
-            if i == j or not item["quote_ok"] or not other["quote_ok"]:
+            if i == j or not item["span_ok"] or not other["span_ok"]:
                 continue
-            if (item["type"], item["other_label"]) != (other["type"], other["other_label"]):
+            if (item["type"], item["other_name"]) != (other["type"], other["other_name"]):
                 continue
             if item["squashed"] in other["squashed"] and \
                     (item["squashed"] != other["squashed"] or i > j):
@@ -440,17 +479,17 @@ def render(rec_id: str, source: str, model: str, lang: str, seconds: float, gate
     if not checked:
         lines.append("no items (the model found nothing worth keeping)")
     for n, item in enumerate(checked, 1):
-        label = item["type"] + (f": {item['other_label']}" if item["type"] == "other" else "")
+        label = item["type"] + (f": {item['other_name']}" if item["type"] == "other" else "")
         lines.append(f"{n}. [{label}]" + ("  UNSURE" if item["unsure"] else ""))
         if item["show_summary"]:
             lines.append(f"   summary (machine-written): {item['summary']}")
-        lines.append(f"   quote: \"{item['quote']}\"")
+        lines.append(f"   span: \"{item['span']}\"")
         for problem in item["problems"]:
             lines.append(f"   CHECK: {problem}")
-    bad_quote = sum(not i["quote_ok"] for i in checked)
+    bad_span = sum(not i["span_ok"] for i in checked)
     dropped = sum(any(p.startswith("summary line dropped") for p in i["problems"]) for i in checked)
     unsure = sum(i["unsure"] for i in checked)
-    lines.append(f"items {len(checked)}; unsure {unsure}; quote not in text {bad_quote}; "
+    lines.append(f"items {len(checked)}; unsure {unsure}; span not in text {bad_span}; "
                  f"summary dropped {dropped}; merged {merged}")
     return lines
 
@@ -469,11 +508,15 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> None:
     if corrected:
         gate = "skipped (Correction)"  # a Correction is the owner's own text: the gate judges only machine text
     else:
-        reason = gate_reason(segment_numbers(record), GATE)
+        numbers = segment_numbers(record)
+        reason = gate_reason(numbers, GATE)
         if reason:
             out(f"{rec_id}  {source}  quality gate: {reason}")
             out(UNCLEAR_LINE)
             return
+        if gate != "off (no thresholds set)" and not any(
+                numbers and numbers[k] is not None for k in ("mean_no_speech", "chars_per_second", "mean_logprob")):
+            gate = "not applied (no numbers)"  # nothing was checked: say so, never "passed"
     payload = build_payload(text, args.model, args.lang, args.num_ctx)
     started = clock()
     response = (client or ollama_client(host))(payload)
@@ -484,7 +527,7 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> None:
     data = parse_answer(message["content"])
     good = data["text_quality"] == "good"
     checked, merged = check_items(data["items"], text) if good else ([], 0)
-    gist_problems = guard_problems(data["gist"], text) if good and data["gist"].strip() else []
+    gist_problems = guard_problems(data["gist"], text, "text") if good and data["gist"].strip() else []
     for line in render(rec_id, source, args.model, args.lang, seconds, gate, data, gist_problems, checked, merged,
                        context_warnings(response, args.num_ctx)):
         out(line)
@@ -492,7 +535,9 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> None:
 
 def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
     parser = argparse.ArgumentParser(description="Trial: gist and items in Records' text, from a local model.")
-    parser.add_argument("ids", nargs="+", help="Record ids, for example rec-0123456789abcdef")
+    parser.add_argument("ids", nargs="*", help="Record ids, for example rec-0123456789abcdef")
+    parser.add_argument("--all", action="store_true",
+                        help="with --numbers: every Record that has a Transcription, instead of ids")
     parser.add_argument("--archive", default=os.environ.get("VOICE_ARCHIVE_ROOT"),
                         help="archive root (or set VOICE_ARCHIVE_ROOT)")
     parser.add_argument("--numbers", action="store_true",
@@ -504,6 +549,10 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
     parser.add_argument("--num-ctx", type=int, default=DEFAULT_NUM_CTX,
                         help=f"context tokens (default {DEFAULT_NUM_CTX}; Ollama's own default is 4k below 24 GiB VRAM)")
     args = parser.parse_args(argv)
+    if args.all and (args.ids or not args.numbers):
+        parser.error("--all works only with --numbers and no ids")
+    if not args.all and not args.ids:
+        parser.error("give Record ids (or --numbers --all)")
     failed = False
     try:
         host = check_host(args.host)
@@ -513,13 +562,14 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
         migrate.require_current_schema(archive, "summary_trial")
         if args.numbers:
             rows = []
-            for rec_id in args.ids:
+            ids = transcribed_ids(archive) if args.all else args.ids
+            for rec_id in ids:
                 try:
                     rows.append((rec_id, segment_numbers(load_record(archive, rec_id))))
                 except NoSuchRecord as exc:
                     print(f"error: {exc}", file=sys.stderr)
                     failed = True
-            for line in numbers_table(rows):
+            for line in numbers_table(rows, GATE):
                 out(line)
             return 2 if failed else 0
         for number, rec_id in enumerate(args.ids):
