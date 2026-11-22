@@ -8,7 +8,6 @@ The owner runs it on the real archive. A coding agent never does. Tests use fict
 
     ollama pull qwen3:14b
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef [rec-... ...]
-    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --lang fi     # compare the summary language
     .venv/bin/python scripts/summary_trial.py --numbers rec-0123... rec-4567...  # segment numbers, no model, no text
     .venv/bin/python scripts/summary_trial.py --numbers --all                    # the same for every Record with a Transcription
 
@@ -79,26 +78,26 @@ SCHEMA = {
     "required": ["text_quality", "gist", "items"],
 }
 
-LANGUAGES = {"en": "English", "fi": "Finnish"}
-
 PROMPT = """You read one machine-made transcript (speech recognition) of a voice recording made by a Finnish family.
 The text may be in Finnish, in Czech or in both. It may contain recognition errors.
 
-First write "gist": one line in {language} that says what the recording is about. Use only what the text says.
+First write "gist": one line in English that says what the recording is about. Use only what the text says.
 Then list the items worth keeping. Item types:
-- memory: a short account of something that happened.
+- memory: a short account of something that happened. A statement about an event is a memory, not a memo.
 - todo: something the speaker intends or must do LATER (a future intention or an obligation). A present action
-  ("I am going there") is not a todo. A wish about the moment ("let us have a drink") is not a todo.
-- memo: a thought, an idea or a note the speaker would want to keep.
+  ("I am going there") is not a todo. A wish about the moment ("let us have a drink") is not a todo. A question is never a todo.
+- memo: a thought, an idea or a note the speaker clearly wants to keep and find again. Small talk, a remark about
+  the moment, a description of what is in the room, a question and a request to a person present are not memos.
 - other: anything else worth keeping. Put a short label in other_name. For the other types, other_name is "".
 
 Rules:
 1. "span" is copied exactly from the transcript, character by character, as one continuous span.
-2. "summary" is one line in {language}. It holds only facts that are in the span. Write names as they are in the
+2. "summary" is one line in English. It holds only facts that are in the span. Write names as they are in the
    span. Do not add a name, a date, a number, a time or a deadline that is not in the span.
 3. Add an item only if the speaker would still care about it in a week. Skip small talk and trivia. Missing an
    item is better than inventing one. Do not repeat an item.
-4. If a part is garbled or you are not sure, set "unsure" to true for that item.
+4. If a part of the span is garbled, or you are not sure what a word means, set "unsure" to true for that item.
+   Do not guess the meaning of a word you do not know: leave it out of the summary, or set "unsure" to true.
 5. If the whole text is garbled or has no clear meaning, set "text_quality" to "unclear", "gist" to "" and
    return no items. Do not guess.
 6. If nothing is worth keeping, set "text_quality" to "good", write the gist and return no items.
@@ -241,8 +240,8 @@ def check_host(host: str) -> str:
     return host.rstrip("/")
 
 
-def build_payload(text: str, model: str, lang: str, num_ctx: int) -> dict:
-    prompt = PROMPT.format(language=LANGUAGES[lang], schema=json.dumps(SCHEMA))
+def build_payload(text: str, model: str, num_ctx: int) -> dict:
+    prompt = PROMPT.format(schema=json.dumps(SCHEMA))
     payload = {
         "model": model,
         "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": text}],
@@ -461,9 +460,9 @@ def gate_state(gate: dict) -> str:
     return "off (no thresholds set)" if all(v is None for v in gate.values()) else "passed"
 
 
-def render(rec_id: str, source: str, model: str, lang: str, seconds: float, gate: str, data: dict | None,
+def render(rec_id: str, source: str, model: str, seconds: float, gate: str, data: dict | None,
            gist_problems: list[str], checked: list[dict], merged: int, warnings: list[str]) -> list[str]:
-    lines = [f"{rec_id}  {source}  model {model}  summary language {lang}  {seconds:.1f} s  gate {gate}"]
+    lines = [f"{rec_id}  {source}  model {model}  {seconds:.1f} s  gate {gate}"]
     lines += warnings
     if data is None or data["text_quality"] == "unclear":
         lines.append(UNCLEAR_LINE)
@@ -517,7 +516,7 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> None:
         if gate != "off (no thresholds set)" and not any(
                 numbers and numbers[k] is not None for k in ("mean_no_speech", "chars_per_second", "mean_logprob")):
             gate = "not applied (no numbers)"  # nothing was checked: say so, never "passed"
-    payload = build_payload(text, args.model, args.lang, args.num_ctx)
+    payload = build_payload(text, args.model, args.num_ctx)
     started = clock()
     response = (client or ollama_client(host))(payload)
     seconds = clock() - started
@@ -528,7 +527,7 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> None:
     good = data["text_quality"] == "good"
     checked, merged = check_items(data["items"], text) if good else ([], 0)
     gist_problems = guard_problems(data["gist"], text, "text") if good and data["gist"].strip() else []
-    for line in render(rec_id, source, args.model, args.lang, seconds, gate, data, gist_problems, checked, merged,
+    for line in render(rec_id, source, args.model, seconds, gate, data, gist_problems, checked, merged,
                        context_warnings(response, args.num_ctx)):
         out(line)
 
@@ -543,8 +542,6 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
     parser.add_argument("--numbers", action="store_true",
                         help="print segment numbers per Record (no text, no model) for the quality gate")
     parser.add_argument("--model", default=DEFAULT_MODEL, help=f"Ollama model tag (default {DEFAULT_MODEL})")
-    parser.add_argument("--lang", choices=sorted(LANGUAGES), default="en",
-                        help="language of the gist and the summary lines: en or fi (default en)")
     parser.add_argument("--host", default=DEFAULT_HOST, help="local Ollama URL (loopback only)")
     parser.add_argument("--num-ctx", type=int, default=DEFAULT_NUM_CTX,
                         help=f"context tokens (default {DEFAULT_NUM_CTX}; Ollama's own default is 4k below 24 GiB VRAM)")

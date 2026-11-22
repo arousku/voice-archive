@@ -212,17 +212,33 @@ class RequestTests(TrialBase):
         self.assertIn('"text_quality"', system)  # the schema is in the prompt too
         self.assertNotIn("think", payload)
 
-    def test_the_default_model_is_qwen3_without_thinking_and_lang_fi_changes_the_prompt(self):
+    def test_the_default_model_is_qwen3_without_thinking(self):
         client = FakeClient(answer([]))
-        self.run_trial(client, "--lang", "fi")
+        self.run_trial(client)
         [payload] = client.payloads
         self.assertEqual(payload["model"], "qwen3:14b")
         self.assertIs(payload["think"], False)
-        self.assertIn("in Finnish", payload["messages"][0]["content"])
 
-    def test_the_old_lang_same_option_is_gone(self):
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            trial.run([self.rec_id, "--archive", str(self.root), "--lang", "same"], client=never, out=print)
+    def test_the_lang_option_is_gone_for_every_value(self):
+        for value in ("fi", "en", "same"):
+            with self.subTest(value=value), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                trial.run([self.rec_id, "--archive", str(self.root), "--lang", value], client=never, out=print)
+
+    def test_the_header_names_no_language_and_the_prompt_asks_for_english(self):
+        client = FakeClient(answer([]))
+        _, out, _ = self.run_trial(client)
+        self.assertNotIn("summary language", out[0])
+        system = client.payloads[0]["messages"][0]["content"]
+        self.assertIn("one line in English", system)
+        self.assertNotIn("Finnish.", system.split("Rules:")[1])  # no instruction to write in Finnish
+
+    def test_the_prompt_holds_the_a3_type_rules(self):
+        system = trial.build_payload(TEXT, "qwen3:14b", 8192)["messages"][0]["content"]
+        self.assertIn("A statement about an event is a memory, not a memo.", system)
+        self.assertIn("Small talk", system)
+        self.assertIn("a question and a request to a person present are not memos", system.replace("\n  ", " "))
+        self.assertIn("A question is never a todo.", system)
+        self.assertIn("Do not guess the meaning of a word you do not know", system)
 
     def test_the_default_context_is_8192(self):
         client = FakeClient(answer([]))
