@@ -232,13 +232,15 @@ class RequestTests(TrialBase):
         self.assertIn("one line in English", system)
         self.assertNotIn("Finnish.", system.split("Rules:")[1])  # no instruction to write in Finnish
 
-    def test_the_prompt_holds_the_a3_type_rules(self):
+    def test_the_prompt_is_the_a2b_prompt_with_english_fixed(self):
+        # A3 added rules for memo, memory, todo and unsure; the re-run was worse (22 against 14 items on the hard
+        # clips). The prompt went back. A change needs a new test set (Correction text), not a guess on 10 clips.
         system = trial.build_payload(TEXT, "qwen3:14b", 8192)["messages"][0]["content"]
-        self.assertIn("A statement about an event is a memory, not a memo.", system)
-        self.assertIn("Small talk", system)
-        self.assertIn("a question and a request to a person present are not memos", system.replace("\n  ", " "))
-        self.assertIn("A question is never a todo.", system)
-        self.assertIn("Do not guess the meaning of a word you do not know", system)
+        self.assertIn("one line in English", system)
+        self.assertIn("Missing an\n   item is better than inventing one.", system)
+        self.assertIn('4. If a part is garbled or you are not sure, set "unsure" to true for that item.', system)
+        self.assertNotIn("A question is never a todo", system)  # code enforces it (see QuestionTodoTests)
+        self.assertNotIn("Do not guess the meaning", system)
 
     def test_the_default_context_is_8192(self):
         client = FakeClient(answer([]))
@@ -425,6 +427,46 @@ class GuardTests(TrialBase):
 
     def test_the_word_one_is_not_checked(self):
         self.assertEqual(self.problems("No one came.", "ei tullut ketään"), [])
+
+
+class QuestionTodoTests(TrialBase):
+    ASK = "Pitääkö soittaa Mikalle huomenna?"
+
+    def question_item(self, **extra):
+        return {"type": "todo", "other_name": "", "span": "Pitääkö soittaa Mikalle huomenna?",
+                "summary": "Soittaa Mikalle huomenna.", "unsure": False, **extra}
+
+    def test_a_todo_whose_span_has_a_question_mark_is_shown_as_not_a_todo_with_the_reason(self):
+        self.set_text(self.ASK)
+        _, out, _ = self.run_trial(FakeClient(answer([self.question_item()])))
+        self.assertIn("1. [NOT a todo: question]", out)
+        self.assertIn("   CHECK: todo from a question: a question is not a todo", out)
+        self.assertIn('   span: "Pitääkö soittaa Mikalle huomenna?"', out)  # shown, not dropped
+        self.assertNotIn("1. [todo]", out)
+        self.assertEqual(out[-1], "items 1; unsure 0; span not in text 0; summary dropped 0; merged 0; "
+                                  "todo from a question 1")
+
+    def test_a_question_mark_anywhere_in_the_span_counts_and_the_full_width_mark_too(self):
+        self.set_text("Ostetaan maitoa. Mitähän? Soitetaan Mikalle.")
+        item = self.question_item(span="Ostetaan maitoa. Mitähän?", summary="Ostetaan maitoa.")
+        _, out, _ = self.run_trial(FakeClient(answer([item])))
+        self.assertIn("1. [NOT a todo: question]", out)
+        self.set_text("Mitä？ Soitetaan Mikalle.")
+        item = self.question_item(span="Mitä？ Soitetaan Mikalle.", summary="Soitetaan Mikalle.")
+        _, out, _ = self.run_trial(FakeClient(answer([item])))
+        self.assertIn("1. [NOT a todo: question]", out)
+
+    def test_a_memo_or_memory_with_a_question_mark_is_not_touched(self):
+        self.set_text(self.ASK)
+        for kind in ("memo", "memory"):
+            _, out, _ = self.run_trial(FakeClient(answer([self.question_item(type=kind)])))
+            self.assertIn(f"1. [{kind}]", out)
+            self.assertFalse(any("todo from a question" in line for line in out))
+
+    def test_a_todo_without_a_question_mark_is_unchanged_and_the_footer_has_no_question_count(self):
+        _, out, _ = self.run_trial(FakeClient(answer([GOOD_ITEM])))
+        self.assertIn("1. [todo]", out)
+        self.assertEqual(out[-1], "items 1; unsure 0; span not in text 0; summary dropped 0; merged 0")
 
 
 class DuplicateTests(TrialBase):

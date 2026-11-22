@@ -83,11 +83,10 @@ The text may be in Finnish, in Czech or in both. It may contain recognition erro
 
 First write "gist": one line in English that says what the recording is about. Use only what the text says.
 Then list the items worth keeping. Item types:
-- memory: a short account of something that happened. A statement about an event is a memory, not a memo.
+- memory: a short account of something that happened.
 - todo: something the speaker intends or must do LATER (a future intention or an obligation). A present action
-  ("I am going there") is not a todo. A wish about the moment ("let us have a drink") is not a todo. A question is never a todo.
-- memo: a thought, an idea or a note the speaker clearly wants to keep and find again. Small talk, a remark about
-  the moment, a description of what is in the room, a question and a request to a person present are not memos.
+  ("I am going there") is not a todo. A wish about the moment ("let us have a drink") is not a todo.
+- memo: a thought, an idea or a note the speaker would want to keep.
 - other: anything else worth keeping. Put a short label in other_name. For the other types, other_name is "".
 
 Rules:
@@ -96,8 +95,7 @@ Rules:
    span. Do not add a name, a date, a number, a time or a deadline that is not in the span.
 3. Add an item only if the speaker would still care about it in a week. Skip small talk and trivia. Missing an
    item is better than inventing one. Do not repeat an item.
-4. If a part of the span is garbled, or you are not sure what a word means, set "unsure" to true for that item.
-   Do not guess the meaning of a word you do not know: leave it out of the summary, or set "unsure" to true.
+4. If a part is garbled or you are not sure, set "unsure" to true for that item.
 5. If the whole text is garbled or has no clear meaning, set "text_quality" to "unclear", "gist" to "" and
    return no items. Do not guess.
 6. If nothing is worth keeping, set "text_quality" to "good", write the gist and return no items.
@@ -415,12 +413,16 @@ def check_items(items: list[dict], text: str) -> tuple[list[dict], int]:
         elif span not in haystack:
             problems.append("span is NOT in the text (invented?)")
         span_ok = not problems
+        # The model ignored the prompt rule "a question is never a todo" (A3 re-run), so code enforces it.
+        question_todo = item["type"] == "todo" and ("?" in item["span"] or "？" in item["span"])
+        if question_todo:
+            problems.append("todo from a question: a question is not a todo")
         summary_problems = guard_problems(item["summary"], item["span"]) if span_ok else []
         show_summary = span_ok and not summary_problems
         if summary_problems:
             problems.append("summary line dropped: " + "; ".join(summary_problems))
         checked.append({**item, "problems": problems, "show_summary": show_summary, "span_ok": span_ok,
-                        "squashed": span})
+                        "question_todo": question_todo, "squashed": span})
     kept, merged = [], 0
     for i, item in enumerate(checked):
         duplicate = False
@@ -479,6 +481,8 @@ def render(rec_id: str, source: str, model: str, seconds: float, gate: str, data
         lines.append("no items (the model found nothing worth keeping)")
     for n, item in enumerate(checked, 1):
         label = item["type"] + (f": {item['other_name']}" if item["type"] == "other" else "")
+        if item["question_todo"]:
+            label = "NOT a todo: question"
         lines.append(f"{n}. [{label}]" + ("  UNSURE" if item["unsure"] else ""))
         if item["show_summary"]:
             lines.append(f"   summary (machine-written): {item['summary']}")
@@ -488,8 +492,9 @@ def render(rec_id: str, source: str, model: str, seconds: float, gate: str, data
     bad_span = sum(not i["span_ok"] for i in checked)
     dropped = sum(any(p.startswith("summary line dropped") for p in i["problems"]) for i in checked)
     unsure = sum(i["unsure"] for i in checked)
+    questions = sum(i["question_todo"] for i in checked)
     lines.append(f"items {len(checked)}; unsure {unsure}; span not in text {bad_span}; "
-                 f"summary dropped {dropped}; merged {merged}")
+                 f"summary dropped {dropped}; merged {merged}" + (f"; todo from a question {questions}" if questions else ""))
     return lines
 
 
