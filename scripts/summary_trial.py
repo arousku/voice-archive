@@ -8,6 +8,8 @@ The owner runs it on the real archive. A coding agent never does. Tests use fict
 
     ollama pull qwen3:14b
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef [rec-... ...]
+    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --think       # thinking on (the thinking text is never printed)
+    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped  # one topic is one item
     .venv/bin/python scripts/summary_trial.py --numbers rec-0123... rec-4567...  # segment numbers, no model, no text
     .venv/bin/python scripts/summary_trial.py --numbers --all                    # the same for every Record with a Transcription
 
@@ -104,13 +106,30 @@ Answer with JSON only. It must match this JSON schema:
 {schema}
 """
 
+# A variant is a named whole prompt, never a patch on one clip. "a2b" is the default. "grouped" adds one rule in
+# positive wording only (owner rule 2026-11-22: one account is one Memory): the A3 negative rules did not hold.
+_GROUP_OLD = '1. "span" is copied exactly from the transcript, character by character, as one continuous span.\n'
+_GROUP_NEW = (_GROUP_OLD + "   One story or one topic is one item: put all its sentences in one item, with one span that holds\n"
+              "   them all.\n")
+assert _GROUP_OLD in PROMPT
+PROMPTS = {"a2b": PROMPT, "grouped": PROMPT.replace(_GROUP_OLD, _GROUP_NEW)}
+DEFAULT_PROMPT = "a2b"
+
 
 class TrialError(Exception):
     """A clear failure for the owner: bad host, no server, bad answer."""
 
 
-class NoSuchRecord(TrialError):
-    """One id is unknown. The other ids still run."""
+class ClipError(TrialError):
+    """One clip failed. The other ids still run; the exit code is 2."""
+
+
+class NoSuchRecord(ClipError):
+    """One id is unknown."""
+
+
+class BadAnswer(ClipError):
+    """The model's answer for one clip is not usable (cut JSON, wrong schema)."""
 
 
 # ---- read ---------------------------------------------------------------------------------------------------
@@ -238,8 +257,8 @@ def check_host(host: str) -> str:
     return host.rstrip("/")
 
 
-def build_payload(text: str, model: str, num_ctx: int) -> dict:
-    prompt = PROMPT.format(schema=json.dumps(SCHEMA))
+def build_payload(text: str, model: str, num_ctx: int, think: bool = False, prompt_name: str = DEFAULT_PROMPT) -> dict:
+    prompt = PROMPTS[prompt_name].format(schema=json.dumps(SCHEMA))
     payload = {
         "model": model,
         "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": text}],
@@ -250,7 +269,9 @@ def build_payload(text: str, model: str, num_ctx: int) -> dict:
     if model.lower().startswith("qwen3"):
         # docs.ollama.com/capabilities/thinking; `ollama show qwen3:14b` lists the levels false, true.
         # Gemma has no thinking metadata, so it gets no field.
-        payload["think"] = False
+        payload["think"] = think
+    elif think:
+        raise TrialError("--think works only with a qwen3 model (the other models have no thinking switch here)")
     return payload
 
 
@@ -286,16 +307,16 @@ def parse_answer(content: str) -> dict:
     try:
         data = json.loads(content)
     except ValueError as exc:
-        raise TrialError(f"the model's answer is not JSON ({exc}); no items shown") from None
+        raise BadAnswer(f"the model's answer is not JSON ({exc}); no items shown") from None
     if not isinstance(data, dict) or data.get("text_quality") not in ("good", "unclear") \
             or not isinstance(data.get("gist"), str) or not isinstance(data.get("items"), list):
-        raise TrialError("the model's answer does not match the schema (text_quality, gist, items); no items shown")
+        raise BadAnswer("the model's answer does not match the schema (text_quality, gist, items); no items shown")
     for i, item in enumerate(data["items"], 1):
         ok = isinstance(item, dict) and item.get("type") in TYPES \
             and all(isinstance(item.get(k), str) for k in ("other_name", "span", "summary")) \
             and isinstance(item.get("unsure"), bool)
         if not ok:
-            raise TrialError(f"item {i} does not match the schema; no items shown")
+            raise BadAnswer(f"item {i} does not match the schema; no items shown")
     return data
 
 
@@ -326,6 +347,11 @@ _FI_TIME = {"huomen": "tomorrow", "huomis": "tomorrow", "tänään": "today", "e
             "eilis": "yesterday", "kello": "clock"}
 _EN_TIME = {"tomorrow": "tomorrow", "today": "today", "yesterday": "yesterday", "clock": "clock"}
 
+# Holiday names are written with a capital letter in English and without one in Finnish: compared by meaning, so a
+# right translation passes and an invented holiday is still flagged. Known gap: "Eve" (jouluaatto) is read as a name.
+_FI_HOLIDAYS = {"joulu": "christmas", "pääsiäi": "easter", "juhannu": "midsummer", "halloween": "halloween"}
+_EN_HOLIDAYS = {"christmas": "christmas", "easter": "easter", "midsummer": "midsummer", "halloween": "halloween"}
+
 EN_WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
             "eleven": 11, "twelve": 12, "hundred": 100}
 FI_EXACT = {"sata": 100, "sataa": 100}  # whole words only: "satama" (harbour) is not a number
@@ -334,9 +360,10 @@ _STEMS = sorted(
     [(stem, ("number", value)) for value, stems in _NUMBER_STEMS.items() for stem in stems]
     + [(stem, ("date", key)) for stem, key in zip(_FI_DAYS, _DAYS)]
     + [(stem, ("date", key)) for stem, key in zip(_FI_MONTHS, _MONTHS)]
-    + [(stem, ("time", key)) for stem, key in _FI_TIME.items()],
+    + [(stem, ("time", key)) for stem, key in _FI_TIME.items()]
+    + [(stem, ("holiday", key)) for stem, key in _FI_HOLIDAYS.items()],
     key=lambda pair: -len(pair[0]))
-LABELS = {"number": "number", "date": "date", "time": "time word"}
+LABELS = {"number": "number", "date": "date", "time": "time word", "holiday": "holiday name"}
 # Capitalised words that are not names: the language adjectives the prompt itself uses.
 NOT_NAMES = {"finnish", "czech", "english"}
 
@@ -357,6 +384,8 @@ def _word_key(word: str) -> tuple[str, object] | None:
         return ("date", EN_DATES[lower])
     if lower in _EN_TIME:
         return ("time", _EN_TIME[lower])
+    if lower in _EN_HOLIDAYS:
+        return ("holiday", _EN_HOLIDAYS[lower])
     for stem, key in _STEMS:
         if lower.startswith(stem):
             return key
@@ -375,7 +404,7 @@ def _sentence_start(text: str, position: int) -> bool:
 def guard_problems(summary: str, source: str, where: str = "span") -> list[str]:
     """Numbers, dates, time words and names in the summary that are not in the source. Empty list = it passes.
 
-    A number, a date (day or month) or a time word (tomorrow, today, yesterday, clock) is compared by meaning
+    A number, a date (day or month), a time word (tomorrow, today, yesterday, clock) or a holiday name is compared by meaning
     across Finnish and English. A name is a capitalised word that does not start a sentence, is not a language
     adjective and has more than one letter; it counts as found when its first 5 letters start a word of the
     source. A name at the start of a sentence is not checked: a known gap. `where` names the source in the
@@ -463,8 +492,9 @@ def gate_state(gate: dict) -> str:
 
 
 def render(rec_id: str, source: str, model: str, seconds: float, gate: str, data: dict | None,
-           gist_problems: list[str], checked: list[dict], merged: int, warnings: list[str]) -> list[str]:
-    lines = [f"{rec_id}  {source}  model {model}  {seconds:.1f} s  gate {gate}"]
+           gist_problems: list[str], checked: list[dict], merged: int, warnings: list[str],
+           tags: tuple[str, ...] = ()) -> list[str]:
+    lines = [f"{rec_id}  {source}  model {model}  {seconds:.1f} s  gate {gate}" + "".join(f"  {t}" for t in tags)]
     lines += warnings
     if data is None or data["text_quality"] == "unclear":
         lines.append(UNCLEAR_LINE)
@@ -521,19 +551,33 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> None:
         if gate != "off (no thresholds set)" and not any(
                 numbers and numbers[k] is not None for k in ("mean_no_speech", "chars_per_second", "mean_logprob")):
             gate = "not applied (no numbers)"  # nothing was checked: say so, never "passed"
-    payload = build_payload(text, args.model, args.num_ctx)
+    payload = build_payload(text, args.model, args.num_ctx, args.think, args.prompt)
     started = clock()
     response = (client or ollama_client(host))(payload)
     seconds = clock() - started
     message = response.get("message") if isinstance(response, dict) else None
     if not isinstance(message, dict) or not isinstance(message.get("content"), str):
         raise TrialError("Ollama's answer has no message content")
-    data = parse_answer(message["content"])
+    try:
+        data = parse_answer(message["content"])
+    except BadAnswer as exc:
+        # A cut answer is likely when thinking fills the context: say why, with no content.
+        for line in context_warnings(response, args.num_ctx):
+            out(line)
+        raise BadAnswer(f"{rec_id}: {exc}") from None
+    tags = ()
+    if args.prompt != DEFAULT_PROMPT:
+        tags += (f"prompt {args.prompt}",)
+    if args.think:
+        # Only the length of the thinking text is shown, never the text itself.
+        thinking = message.get("thinking")
+        size = len(thinking) if isinstance(thinking, str) else 0
+        tags += (f"think on, {size} thinking chars" if size else "think on, NO thinking returned",)
     good = data["text_quality"] == "good"
     checked, merged = check_items(data["items"], text) if good else ([], 0)
     gist_problems = guard_problems(data["gist"], text, "text") if good and data["gist"].strip() else []
     for line in render(rec_id, source, args.model, seconds, gate, data, gist_problems, checked, merged,
-                       context_warnings(response, args.num_ctx)):
+                       context_warnings(response, args.num_ctx), tags):
         out(line)
 
 
@@ -547,6 +591,10 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
     parser.add_argument("--numbers", action="store_true",
                         help="print segment numbers per Record (no text, no model) for the quality gate")
     parser.add_argument("--model", default=DEFAULT_MODEL, help=f"Ollama model tag (default {DEFAULT_MODEL})")
+    parser.add_argument("--think", action="store_true",
+                        help="ask the model to think first (qwen3 only). The thinking text is never printed")
+    parser.add_argument("--prompt", choices=sorted(PROMPTS), default=DEFAULT_PROMPT,
+                        help=f"named prompt variant (default {DEFAULT_PROMPT})")
     parser.add_argument("--host", default=DEFAULT_HOST, help="local Ollama URL (loopback only)")
     parser.add_argument("--num-ctx", type=int, default=DEFAULT_NUM_CTX,
                         help=f"context tokens (default {DEFAULT_NUM_CTX}; Ollama's own default is 4k below 24 GiB VRAM)")
@@ -579,7 +627,7 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
                 out("")
             try:
                 run_one(archive, rec_id, args, host, client, out, clock)
-            except NoSuchRecord as exc:
+            except ClipError as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 failed = True
         return 2 if failed else 0

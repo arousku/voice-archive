@@ -384,6 +384,20 @@ class GuardTests(TrialBase):
     def test_a_language_adjective_is_not_a_name(self):
         self.assertEqual(self.problems("A Finnish note and a Czech note.", "puhe"), [])
 
+    def test_a_translated_holiday_name_is_compared_by_meaning(self):
+        self.assertEqual(self.problems("A plan for Christmas.", "tehdä suunnitelma jouluksi"), [])
+        self.assertEqual(self.problems("Christmas gifts.", "joululahjat"), [])
+        self.assertEqual(self.problems("Easter and Midsummer.", "pääsiäisenä ja juhannuksena"), [])
+        self.assertEqual(self.problems("Visit on Halloween.", "halloween on pian"), [])
+
+    def test_an_invented_or_wrong_holiday_is_still_flagged(self):
+        self.assertEqual(self.problems("A plan for Christmas.", "tehdä suunnitelma"), ["holiday name Christmas is not in the span"])
+        self.assertEqual(self.problems("A plan for Easter.", "tehdä suunnitelma jouluksi"), ["holiday name Easter is not in the span"])
+
+    def test_the_month_joulukuu_is_a_month_and_not_the_holiday(self):
+        self.assertEqual(self.problems("Meeting in December.", "tapaaminen joulukuussa"), [])
+        self.assertEqual(self.problems("A plan for Christmas.", "tapaaminen joulukuussa"), ["holiday name Christmas is not in the span"])
+
     def test_a_day_in_the_summary_needs_the_same_day_in_the_span_in_either_language(self):
         self.assertEqual(self.problems("Call Mika on Monday.", "soittaa Mikalle"), ["date Monday is not in the span"])
         self.assertEqual(self.problems("Call Mika on Monday.", "soita Mikalle maanantaina"), [])
@@ -427,6 +441,102 @@ class GuardTests(TrialBase):
 
     def test_the_word_one_is_not_checked(self):
         self.assertEqual(self.problems("No one came.", "ei tullut ketään"), [])
+
+
+class ThinkAndPromptTests(TrialBase):
+    def thinking_answer(self, thinking="SECRET-THOUGHT about the plan"):
+        response = answer([GOOD_ITEM])
+        response["message"]["thinking"] = thinking
+        return response
+
+    def test_think_is_off_by_default_and_the_default_header_has_no_extra_tags(self):
+        client = FakeClient(answer([GOOD_ITEM]))
+        _, out, _ = self.run_trial(client)
+        self.assertIs(client.payloads[0]["think"], False)
+        self.assertTrue(out[0].endswith("gate not applied (no numbers)"))
+
+    def test_think_sends_think_true_and_shows_only_the_length_of_the_thinking(self):
+        client = FakeClient(self.thinking_answer())
+        _, out, err = self.run_trial(client, "--think")
+        self.assertIs(client.payloads[0]["think"], True)
+        self.assertTrue(out[0].endswith(f"gate not applied (no numbers)  think on, {len('SECRET-THOUGHT about the plan')} thinking chars"))
+        self.assertNotIn("SECRET-THOUGHT", "\n".join(out) + err)
+
+    def test_the_thinking_text_is_never_printed_even_when_the_answer_is_bad(self):
+        response = self.thinking_answer()
+        response["message"]["content"] = "not json SECRET-THOUGHT"
+        out, err = [], io.StringIO()
+        with contextlib.redirect_stderr(err):
+            trial.run([self.rec_id, "--archive", str(self.root), "--think"], client=FakeClient(response), out=out.append)
+        self.assertNotIn("SECRET-THOUGHT", "\n".join(out) + err.getvalue())
+
+    def test_think_with_no_thinking_returned_says_so(self):
+        client = FakeClient(answer([GOOD_ITEM]))
+        _, out, _ = self.run_trial(client, "--think")
+        self.assertTrue(out[0].endswith("think on, NO thinking returned"))
+
+    def test_think_is_refused_for_a_model_without_the_switch_before_anything_is_sent(self):
+        _, out, err = self.run_trial(never, "--think", "--model", "gemma3:12b-it-qat")
+        self.assertIn("--think works only with a qwen3 model", err)
+
+    def test_the_grouped_prompt_adds_one_positive_rule_and_nothing_else_changes(self):
+        default = trial.build_payload(TEXT, "qwen3:14b", 8192)["messages"][0]["content"]
+        grouped = trial.build_payload(TEXT, "qwen3:14b", 8192, prompt_name="grouped")["messages"][0]["content"]
+        self.assertIn("One story or one topic is one item", grouped)
+        self.assertNotIn("One story or one topic", default)
+        self.assertEqual(grouped.replace("   One story or one topic is one item: put all its sentences in one item, with one span that holds\n"
+                                         "   them all.\n", ""), default)
+        self.assertNotIn("Do not", grouped.split("One story or one topic")[1].split("\n")[1])  # positive wording only
+
+    def test_the_prompt_option_picks_the_variant_and_the_header_names_it(self):
+        client = FakeClient(answer([GOOD_ITEM]))
+        _, out, _ = self.run_trial(client, "--prompt", "grouped")
+        self.assertIn("One story or one topic is one item", client.payloads[0]["messages"][0]["content"])
+        self.assertTrue(out[0].endswith("gate not applied (no numbers)  prompt grouped"))
+
+    def test_an_unknown_prompt_variant_is_refused(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            trial.run([self.rec_id, "--archive", str(self.root), "--prompt", "nope"], client=never, out=print)
+
+    def test_think_and_grouped_together_show_both_tags_in_a_fixed_order(self):
+        _, out, _ = self.run_trial(FakeClient(self.thinking_answer("abc")), "--think", "--prompt", "grouped")
+        self.assertTrue(out[0].endswith("gate not applied (no numbers)  prompt grouped  think on, 3 thinking chars"))
+
+
+class BadAnswerTests(TrialBase):
+    def second_record(self):
+        self.make("u.mp3", b"second template")
+        importer.import_folder(self.archive, self.src, now=LATE)
+        paths = [p for p in records.record_files(self.archive) if p != self.path]
+        other = json.loads(paths[0].read_text(encoding="utf-8"))["id"]
+        return paths[0], other
+
+    def test_a_cut_answer_on_one_clip_does_not_stop_the_next_clip_and_the_exit_code_is_2(self):
+        path, other = self.second_record()
+        record = json.loads(path.read_text(encoding="utf-8"))
+        record["processing"] = {"transcription": "done"}
+        record["transcriptions"] = [{
+            "id": "tr-2", "created_at": "2026-11-20T12:00:00+02:00", "engine": "dummy", "engine_version": "0",
+            "model": "m", "model_sha256": "0" * 64, "device": "cpu", "compute_type": "none", "settings": {},
+            "audio_sha256": record["audio"]["sha256"], "elapsed_seconds": 1.0, "text": TEXT, "segments": []}]
+        path.write_text(json.dumps(record), encoding="utf-8")
+        cut = {"message": {"role": "assistant", "content": '{"text_quality": "good", "gist": "A gi'},
+               "prompt_eval_count": 8000, "done_reason": "length"}
+        responses = [cut, answer([GOOD_ITEM])]
+
+        class Seq:
+            def __call__(self, payload):
+                return responses.pop(0)
+
+        out, err = [], io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = trial.run([self.rec_id, other, "--archive", str(self.root), "--think"], client=Seq(), out=out.append)
+        self.assertEqual(code, 2)
+        self.assertIn(f"{self.rec_id}: the model's answer is not JSON", err.getvalue())
+        self.assertTrue(any("the answer stopped at the length limit" in line for line in out))
+        self.assertTrue(any("the prompt used 8000 of 8192 tokens" in line for line in out))
+        self.assertTrue(any(line.startswith(other) for line in out))  # the second clip ran
+        self.assertNotIn("A gi", "\n".join(out) + err.getvalue())  # no model content is printed
 
 
 class QuestionTodoTests(TrialBase):
