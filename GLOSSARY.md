@@ -47,7 +47,7 @@ One thing a model suggests from the text of a Record: a Memory, a Todo or a Memo
 _Avoid_: Candidate, annotation, task (alone)
 
 **Memory**:
-An Item type: a short account of something that happened. A child note is a tag on a Memory, not a type.
+An Item type: a short account of something that happened. One account is one Memory, however many sentences it has. A child note is a tag on a Memory, not a type.
 _Avoid_: Child note (as a type), event
 
 **Todo**:
