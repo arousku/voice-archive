@@ -24,6 +24,10 @@ _Avoid_: transcript (alone), result, ASR text
 The owner's full replacement text, based on one Transcription or one earlier Correction. It is not a Verified transcript.
 _Avoid_: edit, fix, final
 
+**Name list**:
+The words the family uses for one specific person, place or thing (a first name, an app, mummi, vaari), each with a short note on who or what it is. Private, like the recordings.
+_Avoid_: Glossary, dictionary, vocabulary, hotwords, contacts
+
 **Record**:
 The one portable description of one unique Original, identified by its SHA-256. It holds all provenance, transcripts and corrections for that Original.
 _Avoid_: Recording, entry. A Record is never an Item (see Items).
