@@ -2,15 +2,14 @@
 
 Milestone: M2 Local Finnish transcription (owner-approved 2026-11-04). M3 is approved for the labelling tools only. M1 closed (ADR 0003).
 Branch: m3-labels (not pushed). main = origin/main = d092701. Commit per slice. Push only on owner approval.
-Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B (WER in `benchmark`) done. Default prompt a2b, English only. `--think` and `--prompt grouped` are test options.
+Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B (WER in `benchmark`) done. WER baseline (asr.toml defaults): norm 27.8% (101/363). Default prompt a2b, English only. `--think` and `--prompt grouped` are test options.
 Tests: an empty `/tmp/.git` exists (owner may `rmdir /tmp/.git`), so run `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. OWNER: run `va benchmark` on the 9 clips (ids: LOG slice B); paste only the `total` and WER lines. Optional first: re-check the 4 item-test Corrections (2026-11-22) for standard Finnish forms; correct S2-4.
-2. Names slice (LOG 2026-11-28 Q1-Q9): Name list in the Archive root, `hotwords` on/off by WER; then the prompt use, tuning clips only.
-3. Holdout run, once, with the best variant (AGENTS.md holdout rule).
-4. A written decision on a remote ceiling test. Then slice C: ADR 0005 amendment (item types and Stale, English only, decisions below, a question is not a todo).
-5. Later: a test that checks CLI flags in the docs against the parser.
+1. Names slice (LOG 2026-11-28 Q1-Q9), fresh session, Opus 5.5 medium. First grill: which clips hold names for the `hotwords` WER test. Then the Name list in the Archive root, `hotwords` on/off by WER; then the prompt use, tuning clips only. Optional: owner corrects S2-4.
+2. Holdout run, once, with the best variant (AGENTS.md holdout rule).
+3. A written decision on a remote ceiling test. Then slice C: ADR 0005 amendment (item types and Stale, English only, decisions below, a question is not a todo).
+4. Later: a test that checks CLI flags in the docs against the parser.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6: docs/LOG.md, GLOSSARY.md, docs/adr/0001. 2026-11-03 M1 grilling: docs/adr/0002, 0003, docs/02 M1 section.
