@@ -6,7 +6,7 @@ Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Default 
 Tests: an empty `/tmp/.git` exists (owner may `rmdir /tmp/.git`), so run `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. OWNER corrects holdout clip 3 (LOG 2026-11-28); clips 1 and 2 are corrected. The agent never reads clip text.
+1. OWNER corrects holdout clip 4 and picks clip 5, a 30-60 s account (LOG 2026-11-28). The agent never reads clip text.
 2. Slice B: WER in `benchmark` against the newest Correction, also `large-v3` against `large-v3-turbo`. The owner corrects 2 more hard clips (for example S2-4 rec-6dcc2b7789b15b5e). Sonnet 5.5, medium, advisor before the commit.
 3. Holdout run, once, with the best variant (AGENTS.md holdout rule).
 4. A written decision on a remote ceiling test. Then slice C: ADR 0005 amendment (item types and Stale, English only, the 2026-11-22 decisions below, a question is not a todo).
