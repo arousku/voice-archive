@@ -6,7 +6,7 @@ Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Default 
 Tests: an empty `/tmp/.git` exists (owner may `rmdir /tmp/.git`), so run `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. OWNER picks and corrects holdout clip 5, a 30-60 s account (LOG 2026-11-28); clips 1-4 are corrected.
+1. OWNER corrects holdout clip 5 (LOG 2026-11-28); clips 1-4 are corrected.
 2. Slice B: WER in `benchmark` against the newest Correction (no Name list), `large-v3` against `large-v3-turbo`. Optional: owner corrects S2-4. Sonnet 5.5, medium, advisor before the commit.
 3. Names slice (LOG 2026-11-28 Q1-Q9): Name list in the Archive root, `hotwords` on/off by WER; then the prompt use, tuning clips only.
 4. Holdout run, once, with the best variant (AGENTS.md holdout rule).
