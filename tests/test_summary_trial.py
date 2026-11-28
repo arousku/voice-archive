@@ -579,6 +579,135 @@ class QuestionTodoTests(TrialBase):
         self.assertEqual(out[-1], "items 1; unsure 0; span not in text 0; summary dropped 0; merged 0")
 
 
+# Slice A6: plant one known fault in an otherwise clean, realistic answer and check that the guards flag exactly
+# that item. A clean run alone can mean a blind rule. Fictional text; the summaries are in English as the prompt asks.
+PLANT_TEXT = ("Huomenna kello kuusi pitää viedä Ainon pyörä korjaamoon.\n"
+              "Muistan kun juhannuksena 2021 kävimme Tampereella mökillä kolmen päivän ajan.\n"
+              "Ehkä voisin kirjoittaa pienen tarinan siitä talvesta.")
+PLANT_ITEMS = (
+    {"type": "todo", "other_name": "", "unsure": False,
+     "span": "Huomenna kello kuusi pitää viedä Ainon pyörä korjaamoon.",
+     "summary": "Take Aino's bike to the repair shop tomorrow at six o'clock."},
+    {"type": "memory", "other_name": "", "unsure": False,
+     "span": "Muistan kun juhannuksena 2021 kävimme Tampereella mökillä kolmen päivän ajan.",
+     "summary": "Three days at a cottage near Tampere at Midsummer 2021."},
+    {"type": "memo", "other_name": "", "unsure": False,
+     "span": "Ehkä voisin kirjoittaa pienen tarinan siitä talvesta.",
+     "summary": "An idea to write a short story about that winter."},
+)
+PLANT_GIST = "A bike repair, a Midsummer memory and a story idea."
+
+
+class PlantedFaultTests(TrialBase):
+    def problems_after(self, index, **change):
+        items = [dict(item) for item in PLANT_ITEMS]
+        items[index].update(change)
+        kept, merged = trial.check_items(items, PLANT_TEXT)
+        self.assertEqual((len(kept), merged), (3, 0))
+        return [item["problems"] for item in kept]
+
+    def assert_only(self, index, expected, **change):
+        problems = self.problems_after(index, **change)
+        self.assertEqual(problems[index], expected)
+        self.assertEqual([p for i, p in enumerate(problems) if i != index], [[], []])
+
+    def test_the_clean_answer_passes_every_guard(self):
+        self.assertEqual(self.problems_after(0), [[], [], []])
+        self.assertEqual(trial.guard_problems(PLANT_GIST, PLANT_TEXT, where="text"), [])
+
+    def test_the_clean_answer_end_to_end_shows_every_summary(self):
+        self.set_text(PLANT_TEXT)
+        _, out, _ = self.run_trial(FakeClient(answer(PLANT_ITEMS, gist=PLANT_GIST)))
+        self.assertEqual(out[1], f"gist (machine-written): {PLANT_GIST}")
+        self.assertEqual(out[-1], "items 3; unsure 0; span not in text 0; summary dropped 0; merged 0")
+
+    def test_a_span_with_dropped_words_is_flagged(self):
+        self.assert_only(0, ["span is NOT in the text (invented?)"],
+                         span="Huomenna pitää viedä Ainon pyörä korjaamoon.")
+
+    def test_a_span_in_other_words_is_flagged(self):
+        self.assert_only(2, ["span is NOT in the text (invented?)"],
+                         span="Voisin kirjoittaa tarinan talvesta.")
+
+    def test_a_wrong_hour_is_flagged(self):
+        self.assert_only(0, ["summary line dropped: number seven is not in the span"],
+                         summary="Take Aino's bike to the repair shop tomorrow at seven o'clock.")
+
+    def test_a_wrong_time_word_is_flagged(self):
+        self.assert_only(0, ["summary line dropped: time word today is not in the span"],
+                         summary="Take Aino's bike to the repair shop today at six o'clock.")
+
+    def test_an_invented_day_is_flagged(self):
+        self.assert_only(0, ["summary line dropped: date Friday is not in the span"],
+                         summary="Take Aino's bike to the repair shop on Friday at six o'clock.")
+
+    def test_a_wrong_person_is_flagged(self):
+        self.assert_only(0, ["summary line dropped: name Eino is not in the span"],
+                         summary="Take Eino's bike to the repair shop tomorrow at six o'clock.")
+
+    def test_a_wrong_year_is_flagged(self):
+        self.assert_only(1, ["summary line dropped: number 2012 is not in the span"],
+                         summary="Three days at a cottage near Tampere at Midsummer 2012.")
+
+    def test_a_wrong_count_is_flagged(self):
+        self.assert_only(1, ["summary line dropped: number Four is not in the span"],
+                         summary="Four days at a cottage near Tampere at Midsummer 2021.")
+
+    def test_a_wrong_holiday_is_flagged(self):
+        self.assert_only(1, ["summary line dropped: holiday name Easter is not in the span"],
+                         summary="Three days at a cottage near Tampere at Easter 2021.")
+
+    def test_a_wrong_place_is_flagged(self):
+        self.assert_only(1, ["summary line dropped: name Turku is not in the span"],
+                         summary="Three days at a cottage near Turku at Midsummer 2021.")
+
+    def test_a_fact_from_another_item_is_flagged_because_each_summary_is_checked_against_its_own_span(self):
+        self.assert_only(2, ["summary line dropped: name Tampere is not in the span"],
+                         summary="An idea to write a short story about the Tampere winter.")
+
+    def test_a_gist_with_an_invented_place_is_flagged(self):
+        self.assertEqual(trial.guard_problems("A bike repair and a Midsummer memory from Oulu.", PLANT_TEXT, where="text"),
+                         ["name Oulu is not in the text"])
+
+    def test_every_fault_at_once_is_counted_end_to_end(self):
+        items = [dict(item) for item in PLANT_ITEMS]
+        items[0]["summary"] = "Take Aino's bike to the repair shop today at six o'clock."
+        items[1]["summary"] = "Three days at a cottage near Turku at Midsummer 2021."
+        items[2]["span"] = "Voisin kirjoittaa tarinan talvesta."
+        self.set_text(PLANT_TEXT)
+        _, out, _ = self.run_trial(FakeClient(answer(items, gist="A memory from Oulu.")))
+        self.assertEqual(out[1], "CHECK: gist line dropped: name Oulu is not in the text")
+        self.assertEqual(out[-1], "items 3; unsure 0; span not in text 1; summary dropped 2; merged 0")
+        self.assertFalse(any("summary (machine-written)" in line for line in out))
+
+    # Known gaps, pinned so that a change in the guards is noticed. Each of these is wrong but passes (or, for
+    # "Eve", is right but flagged). If a guard starts to catch one, move it above as a flagged fault.
+
+    def test_known_gap_a_wrong_common_noun_passes(self):
+        # pyörä is a bike, not a car: no guard compares common nouns (the A5 wrongly translated noun).
+        self.assertEqual(self.problems_after(0, summary="Take Aino's car to the repair shop tomorrow at six o'clock."),
+                         [[], [], []])
+
+    def test_known_gap_a_reversed_meaning_passes(self):
+        self.assertEqual(self.problems_after(0, summary="Do not take Aino's bike to the repair shop tomorrow at six o'clock."),
+                         [[], [], []])
+
+    def test_known_gap_a_wrong_name_at_the_start_of_a_sentence_passes(self):
+        self.assertEqual(self.problems_after(0, summary="Eino takes the bike to the repair shop tomorrow at six o'clock."),
+                         [[], [], []])
+
+    def test_known_gap_a_wrong_time_phrase_without_a_time_word_passes(self):
+        self.assertEqual(self.problems_after(0, summary="Take Aino's bike to the repair shop next week."), [[], [], []])
+
+    def test_known_gap_a_wrong_type_passes(self):
+        # The memo is a maybe, not a task: the guards check facts, not the type (only a question in a todo is caught).
+        self.assertEqual(self.problems_after(2, type="todo"), [[], [], []])
+
+    def test_known_gap_eve_is_read_as_a_name(self):
+        self.assertEqual(self.problems_after(1, summary="Three days at a cottage near Tampere on Midsummer Eve 2021."),
+                         [[], ["summary line dropped: name Eve is not in the span"], []])
+
+
 class DuplicateTests(TrialBase):
     def run_items(self, *items):
         _, out, _ = self.run_trial(FakeClient(answer(list(items))))
