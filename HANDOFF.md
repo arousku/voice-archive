@@ -6,7 +6,7 @@ Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Default 
 Tests: an empty `/tmp/.git` exists (owner may `rmdir /tmp/.git`), so run `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. OWNER picks a holdout of at least 2 more corrected clips (ids and expected types only, memory item-test-clip-ids). The agent never reads clip text.
+1. OWNER corrects the 2 holdout clips (LOG 2026-11-28); a third clip with one item is optional. The agent never reads clip text.
 2. Slice B: WER in `benchmark` against the newest Correction, also `large-v3` against `large-v3-turbo`. The owner corrects 2 more hard clips (for example S2-4 rec-6dcc2b7789b15b5e). Sonnet 5.5, medium, advisor before the commit.
 3. Holdout run, once, with the best variant (AGENTS.md holdout rule).
 4. A written decision on a remote ceiling test. Then slice C: ADR 0005 amendment (item types and Stale, English only, the 2026-11-22 decisions below, a question is not a todo).
@@ -24,6 +24,7 @@ Tests: an empty `/tmp/.git` exists (owner may `rmdir /tmp/.git`), so run `mkdir 
   - processing.preservation stays unused; remove at next schema change.
   - s1c: password file not mode 600 (group/other bits) = hard stop. Owner confirmed 2026-11-03: keep the hard stop.
 - 2026-11-22 (goes into ADR 0005 in slice C): machine text gets the gist (a pointer, labelled machine-written) and the listen line; items only from a Correction; one account is one Memory (GLOSSARY); every Item is a proposal until accepted, no auto todo list yet (reopen after todo precision on machine text is measured; a future auto list shows the span, not the English summary); no remote LLM and no cloud ASR (AGENTS.md privacy defaults) until a written decision.
+- 2026-11-28: a Correction keeps the words as said (colloquial, not standard Finnish). Slice B reports strict WER and WER without case and punctuation.
 
 ## Open gaps
 - Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
