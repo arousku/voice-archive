@@ -13,6 +13,7 @@ from . import archive as arch
 from . import records as rec
 from .records import RECORD_SCHEMA, RecordError
 from . import asr, backup, backup_log, benchmark, correct, importer, migrate, reading, restore_test, sampling, timeline, transcribe, verify as verifier
+from . import name_list as names
 
 
 def _language_list(text: str | None) -> list[str] | None:
@@ -207,6 +208,17 @@ def cmd_backup(args: argparse.Namespace) -> int:
     return 0
 
 
+def restore_test_name_list_line(state: str) -> str:
+    """One line on the Name list since the Snapshot. No state fails the restore-test."""
+    return {
+        "unchanged": "Name list: unchanged since the Snapshot",
+        "changed": "Name list: changed since the Snapshot (run backup)",
+        "added": "Name list: added since the Snapshot (run backup)",
+        "missing": f"warning: Name list: in the Snapshot, but {names.FILE} is missing from the Archive root",
+        "none": "Name list: none in the Snapshot or the Archive root",
+    }[state]
+
+
 def cmd_restore_test(args: argparse.Namespace) -> int:
     """Exit 0 only when the Snapshot restored, every hash matched and the folder was deleted."""
     try:
@@ -230,6 +242,7 @@ def cmd_restore_test(args: argparse.Namespace) -> int:
             print(f"  {label}: {rec_id}")
     if report.missing:
         print("warning: Records in the Snapshot are missing from the Archive root. Run verify.")
+    print(restore_test_name_list_line(report.name_list))
     if report.cleanup_error:
         print(restore_test.FAILED)
         return 1
@@ -237,14 +250,31 @@ def cmd_restore_test(args: argparse.Namespace) -> int:
     return 0
 
 
-def _make_backend(args: argparse.Namespace) -> asr.Backend:
-    """faster-whisper only. Never fall back to the dummy: its entries would be permanent."""
+def _make_backend(args: argparse.Namespace, archive: arch.Archive) -> asr.Backend:
+    """faster-whisper only. Never fall back to the dummy: its entries would be permanent.
+
+    With `name_list` on, the Name list must exist and parse before the slow model load.
+    Only counts and a hash prefix are printed, never a word of the list.
+    """
     from . import asr_faster_whisper as fw
 
     config = fw.load_config({"model": args.model, "device": args.device, "language": args.language,
-                             "multilingual": args.multilingual, "languages": _language_list(args.languages)})
+                             "multilingual": args.multilingual, "languages": _language_list(args.languages),
+                             "name_list": args.name_list})
+    name_list = None
+    if config.name_list:
+        name_list = names.load(archive.root, notice=lambda line: print(line, flush=True))
+        if name_list is None:
+            raise arch.ArchiveError(f"name_list is on, but {names.path_in(archive.root)} does not exist "
+                                    f"(use --no-name-list, or set name_list = false in asr.toml)")
     print(f"loading {config.model} (device {config.device})", flush=True)
-    return fw.FasterWhisperBackend(config, notice=lambda line: print(line, flush=True))
+    backend = fw.FasterWhisperBackend(config, notice=lambda line: print(line, flush=True),
+                                      hotwords=names.hotwords(name_list) if name_list else None,
+                                      name_list_sha256=name_list.sha256 if name_list else None)
+    if name_list:
+        for line in names.status_lines(name_list, backend.hotwords_tokens):
+            print(line, flush=True)
+    return backend
 
 
 def cmd_transcribe(args: argparse.Namespace) -> int:
@@ -269,7 +299,7 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
         print("0 Record(s) to transcribe")
         print(backup_log.status_line(archive, backup.configured_repo()))
         return 0
-    backend = _make_backend(args)
+    backend = _make_backend(args, archive)
     print(f"{len(ids)} Record(s) to transcribe with {backend.model} on {backend.device}/{backend.compute_type}",
           flush=True)
     try:
@@ -347,7 +377,7 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
     archive = arch.open_archive(_require_root(args))
     configs = benchmark.configs_for(benchmark.parse_list(args.models, "models"), args.device,
                                     _language_list(args.languages), args.condition_on_previous_text)
-    setups = benchmark.parse_setups(args.language, args.multilingual, configs[0])
+    setups = benchmark.parse_setups(args.language, args.multilingual, configs[0], args.name_list)
     vads = benchmark.parse_vads(args.vad)
     try:
         path = benchmark.run_benchmark(archive, args.ids, configs, vads,
@@ -471,6 +501,9 @@ def build_parser() -> argparse.ArgumentParser:
     trn.add_argument("--model", help="model folder name under model_dir (default from asr.toml)")
     trn.add_argument("--device", choices=("auto", "cuda", "cpu"), help="default from asr.toml (auto)")
     _language_args(trn)
+    trn.add_argument("--name-list", action=argparse.BooleanOptionalAction, default=None,
+                     help=f"give the words of <Archive root>/{names.FILE} to the engine as hotwords; "
+                          f"default from asr.toml (off)")
     trn.set_defaults(func=cmd_transcribe)
     cor = sub.add_parser("correct", help="add a Correction (your full text); the Transcription is kept")
     _archive_arg(cor)
@@ -502,6 +535,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="--no-condition-on-previous-text: less repetition looping, text less consistent "
                          "across windows; default from asr.toml (on)")
     _language_args(bm, many=True)
+    bm.add_argument("--name-list", help=f"on, off or on,off: the words of <Archive root>/{names.FILE} as "
+                                        f"hotwords; default from asr.toml (off)")
     bm.set_defaults(func=cmd_benchmark)
 
     rd = sub.add_parser("reading", help="write local HTML pages: transcript segments that play the audio from "

@@ -64,3 +64,22 @@ The owner ran `benchmark --language auto --languages fi,cs` on newly imported Ko
 - `asr.toml` has one more key, `condition_on_previous_text` (default `true`, the engine default). The engine always gets the value.
 - A new Transcription entry stores `condition_on_previous_text: false` in `settings` only when it is false. No key means true. No schema change.
 - `benchmark --no-condition-on-previous-text` runs the test. On the owner's 30-minute clip false was worse, so the default stays true.
+
+### Amendment 2026-11-28: Name list and hotwords (names slice, part 1)
+
+The ASR wrote a wife's name and an app name as common Finnish words. The owner grilling on proper nouns (docs/LOG.md 2026-11-28, Q1-Q9) and the names slice grilling decided this. Decisions copied from the LOG:
+- (proper-noun grilling Q3) It lives in the Archive root, so Snapshots back it up; check first that import, verify and restore-test accept the extra file.
+- (proper-noun grilling Q6) No automatic re-run; the list and its use go into the Transcription settings; a re-run is the owner's choice per Record.
+- (proper-noun grilling Q7) Same privacy class as recordings: local model only; never to a remote service, the repo, tests, LOG or memory.
+- Result of the Q3 check: `import`, `verify`, `backup` and `restore-test` accept the file without a code change (tests/test_name_list.py, tests/test_restic_real.py).
+
+Names slice decisions (owner-confirmed; names-slice grilling, LOG 2026-11-28 "Names slice part 1"):
+- **File.** `<Archive root>/name-list.txt`, UTF-8, one entry per line: `word: note`. Lines that start with `#` and blank lines are skipped. A word is one token (letters and digits, inner hyphens or apostrophes); the note is required. A bad line stops the run with its line number and reason, never its text. A file over 64 KB stops before the read. A file that group or other users can read gives a warning (`chmod 600`), not a stop.
+- **Hotwords.** The words only, in file order, each once, joined by `, `. The notes are for the later LLM step. faster-whisper 1.2.1 puts `hotwords` in the prompt slot of every window, where the earlier text goes (`get_prompt`), and cuts it at 223 tokens without a message. The backend counts the tokens with the model's own tokenizer after the load. Each run prints `name list: N words, T of 223 tokens (sha …)`; at 180 tokens or more it also prints a warning; over 223 the run stops before any clip.
+- **On or off.** `asr.toml` key `name_list`, code default `false`; `transcribe --name-list/--no-name-list`. With the list on and no file, the run stops before the model load. The owner switches it on only after the benchmark shows a gain.
+- **Settings.** A Transcription made with the list on stores `hotwords` (the exact string) and `name_list_sha256` (of the file) in `settings`. No key means the list was off. No schema change.
+- **Benchmark.** `--name-list on,off` makes a `+names` setup (like `+multi`); a model loads once. If the file exists, every run with a Correction gets `names k/n`: of the n Name list words in the Correction, the run has k (a normalised word that starts with a list word, case ignored; the longest list word wins; per word, the smaller count). The totals line sums it over the WER clips.
+- **Privacy of output.** Stdout, the report header and error messages show counts and a hash prefix, never a word of the list. The report still holds run text, which can hold names; it stays mode 600.
+- **restore-test** reports the Name list as unchanged, changed, added or missing since the Snapshot, by bytes. No state fails the restore-test; missing is a warning.
+- **Test set.** The 9 corrected clips; 4 hold 10 Name list occurrences, 5 hold none. The 5 clips with no names show names that Whisper adds from the prompt slot. The `off` group must give the slice B baseline again (large-v3, VAD on, auto fi/cs: norm 101/363); if not, compare `on` with the `off` group of the same run. More corrected clips with names (WER only) only if the result is unclear.
+- Not in part 1: the Name list in the LLM prompt (ADR 0005, tuning clips only), multi-word entries, a per-entry hotwords marker for a list over the cap, and any bulk `transcribe --again`.

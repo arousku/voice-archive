@@ -102,6 +102,20 @@ class RealAsrTests(ArchiveTestCase):
         self.assertIsInstance(code, str)
         self.assertIsInstance(probability, float)
 
+    def test_hotwords_are_accepted_and_counted_with_the_model_tokenizer(self):
+        import tokenizers  # comes with faster-whisper
+
+        hints = "Aino, Väinö, Pikku-Myy"  # fictional
+        tokenizer = tokenizers.Tokenizer.from_file(str(MODEL_DIR / MODEL / "tokenizer.json"))
+        expected = len(tokenizer.encode(" " + hints, add_special_tokens=False).ids)
+        backend = fw.FasterWhisperBackend(fw.AsrConfig(model=MODEL, model_dir=MODEL_DIR), notice=self.warnings.append,
+                                          hotwords=hints, name_list_sha256="ab" * 32)
+        self.assertEqual(backend.hotwords_tokens, expected)
+        out, _lines = self.run_ids(backend, [self.ids["fi"]])
+        self.assertEqual(out[0].status, "done", out[0].detail)
+        settings = self.load(self.ids["fi"])["transcriptions"][0]["settings"]
+        self.assertEqual((settings["hotwords"], settings["name_list_sha256"]), (hints, "ab" * 32))
+
     def test_detection_limited_to_fi_and_cs_picks_the_right_one_for_clips_of_known_language(self):
         """Fixtures where the language is known (espeak voices fi and cs); the engine must agree."""
         czech = self.tmp / "cs.wav"
@@ -169,7 +183,8 @@ class RealAsrTests(ArchiveTestCase):
         for vad in ("on", "off"):
             row = next(line for line in report.splitlines() if line.startswith(f"| {MODEL} | fi | {vad} | "))
             self.assertRegex(row, r"\| 1 \| 0 \|")  # runs ok, errors
-            self.assertNotIn("| - |", row)  # audio and after-VAD seconds come from the engine
+            cells = [c.strip() for c in row.split("|")]
+            self.assertNotIn("-", (cells[7], cells[8]))  # audio and after-VAD seconds come from the engine
         spoken = [line for line in report.splitlines() if line.startswith("- `")]
         self.assertTrue(spoken)
         self.assert_no_text_in("\n".join(lines), " ".join(spoken))

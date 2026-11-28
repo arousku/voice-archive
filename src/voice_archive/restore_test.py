@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import archive as arch
 from . import backup
+from . import name_list as names
 from . import records as rec
 from . import store
 from . import verify as verifier
@@ -42,6 +43,7 @@ class RestoreReport:
     added: list[str] = field(default_factory=list)      # Records in the Archive root, not in the Snapshot
     changed: list[str] = field(default_factory=list)    # sidecar bytes differ
     missing: list[str] = field(default_factory=list)    # in the Snapshot, not in the Archive root
+    name_list: str = ""  # one of NAME_LIST_STATES; never a failure (older Snapshots have no list)
     cleanup_error: str = ""
 
 
@@ -105,6 +107,28 @@ def compare_records(live: arch.Archive, restored_root: Path, report: RestoreRepo
                             if now[r].read_bytes() != then[r].read_bytes())
 
 
+NAME_LIST_STATES = ("unchanged", "changed", "added", "missing", "none")
+
+
+def compare_name_list(live: arch.Archive, restored_root: Path, report: RestoreReport) -> None:
+    """The Name list in the Archive root against the Snapshot, by bytes only (it is private text)."""
+    def read(root: Path) -> bytes | None:
+        try:
+            return names.path_in(root).read_bytes()
+        except FileNotFoundError:
+            return None
+
+    now, then = read(live.root), read(restored_root)
+    if now is None and then is None:
+        report.name_list = "none"
+    elif then is None:
+        report.name_list = "added"
+    elif now is None:
+        report.name_list = "missing"
+    else:
+        report.name_list = "unchanged" if now == then else "changed"
+
+
 def make_restore_dir(live_root: Path) -> Path:
     """A new folder with mode 700, not in a sync folder or git repository, not near the Archive root."""
     parent = arch.check_location(Path(tempfile.gettempdir()), "restore folder")
@@ -158,6 +182,7 @@ def run_restore_test(root: Path, repo: str, password_file: Path,
             raise RestoreTestFailed(f"restic restore exit {result.returncode}{backup.stderr_tail(result.stderr)}")
         check_restored(folder, report)
         compare_records(live, folder, report)
+        compare_name_list(live, folder, report)
     finally:
         try:
             remove_tree(folder)

@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import asr, backup_log, store
+from . import name_list as names
 from .archive import ArchiveError
 
 CONFIG_NAME = "asr.toml"
@@ -53,6 +54,7 @@ class AsrConfig:
     beam_size: int = 5
     vad_filter: bool = True
     condition_on_previous_text: bool = True  # False: less prone to repetition loops, text less consistent across windows
+    name_list: bool = False  # True: <Archive root>/name-list.txt goes to the engine as hotwords (off until measured)
 
     def model_path(self) -> Path:
         base = self.model_dir if self.model_dir is not None else backup_log.state_root() / "models"
@@ -61,7 +63,7 @@ class AsrConfig:
 
 _TYPES = {"model": str, "model_dir": str, "device": str, "compute_type": str, "language": str,
           "multilingual": bool, "languages": list, "beam_size": int, "vad_filter": bool,
-          "condition_on_previous_text": bool}
+          "condition_on_previous_text": bool, "name_list": bool}
 
 
 def _checked(values: dict, source: str) -> dict:
@@ -143,6 +145,14 @@ def _number(value) -> float | None:
     return value if math.isfinite(value) else None
 
 
+def _hotwords_tokens(model, text: str) -> int:
+    """Tokens of the hotwords as faster-whisper 1.2.1 encodes them (`get_prompt`: " " + text.strip())."""
+    tokenizer = getattr(model, "hf_tokenizer", None)
+    if tokenizer is None:  # never skip the check: the engine would cut a long list without a message
+        raise ArchiveError("cannot count the hotwords tokens: the model has no tokenizer")
+    return len(tokenizer.encode(" " + text.strip(), add_special_tokens=False).ids)
+
+
 def _import_whisper_model():
     os.environ["HF_HUB_OFFLINE"] = "1"  # second guard; the local folder path is the first
     try:
@@ -206,7 +216,14 @@ class FasterWhisperBackend:
 
     def __init__(self, config: AsrConfig, notice: Callable[[str], None] = print,
                  whisper_model=None, engine_version: str | None = None, trace: bool = False,
-                 language_codes=None):
+                 language_codes=None, hotwords: str | None = None, name_list_sha256: str | None = None):
+        """`hotwords` is the string built from the Name list, with the sha256 of the list file.
+
+        The backend never reads the Archive. With hotwords, the token count is checked after the
+        load with the model's own tokenizer; over the cap the backend raises `HotwordsTooLong`.
+        """
+        if bool(hotwords) != bool(name_list_sha256):
+            raise ValueError("hotwords and name_list_sha256 go together")
         model_path = config.model_path()
         weights = model_path / "model.bin"
         missing = missing_model_files(model_path)
@@ -227,6 +244,11 @@ class FasterWhisperBackend:
             self.settings["languages"] = list(config.languages)
         if not config.condition_on_previous_text:  # stored only when it differs from the engine default (on)
             self.settings["condition_on_previous_text"] = False
+        if hotwords:  # stored only when on: no key means the Name list was not used
+            self.settings["hotwords"] = hotwords
+            self.settings["name_list_sha256"] = name_list_sha256
+        self._hotwords = hotwords or None
+        self.hotwords_tokens: int | None = None
         self._trace = trace
         self._proxy: _DetectionProxy | None = None
         self._config = config
@@ -252,6 +274,9 @@ class FasterWhisperBackend:
                 cpu_type = DEFAULT_COMPUTE["cpu"] if config.compute_type == "auto" else config.compute_type
                 notice(f"warning: CUDA not usable ({reason}); using CPU {cpu_type}, which is much slower")
                 continue
+            if self._hotwords:
+                self.hotwords_tokens = _hotwords_tokens(model, self._hotwords)
+                names.check_tokens(self.hotwords_tokens)
             if (config.languages or trace) and hasattr(model, "model"):
                 self._proxy = _DetectionProxy(model.model, config.languages)
                 model.model = self._proxy
@@ -269,11 +294,11 @@ class FasterWhisperBackend:
         return None if self._config.language == "auto" else self._config.language
 
     def transcribe(self, audio: Path, *, vad_filter: bool | None = None, language: str | None = None,
-                   multilingual: bool | None = None) -> list[asr.Segment]:
+                   multilingual: bool | None = None, hotwords: bool | None = None) -> list[asr.Segment]:
         """Builds the full list here: decode and CUDA errors appear while the generator runs.
 
-        `vad_filter`, `language` and `multilingual` are for `benchmark` only. `transcribe` never
-        passes them, so `settings` (copied into permanent entries) always matches the run.
+        `vad_filter`, `language`, `multilingual` and `hotwords` (on or off) are for `benchmark` only.
+        `transcribe` never passes them, so `settings` (copied into permanent entries) always matches the run.
         `last_durations` holds (audio seconds, seconds after VAD) of the last call, None when unknown.
         `last_trace` lists the language decisions of the last call (empty unless the proxy is installed):
         {"used", "top": [(code, probability) x3], "start": first segment time of that window}.
@@ -284,12 +309,16 @@ class FasterWhisperBackend:
         vad = self._config.vad_filter if vad_filter is None else vad_filter
         lang = self._language() if language is None else (None if language == "auto" else language)
         multi = self._config.multilingual if multilingual is None else multilingual
+        if hotwords and not self._hotwords:
+            raise ValueError("hotwords on, but this backend was loaded without a Name list")
+        hints = self._hotwords if hotwords is None or hotwords else None
         proxy = self._proxy
         if proxy is not None:
             proxy.log.clear()  # for language="auto" the detection runs inside this call, before the first segment
         segments, info = self._model.transcribe(str(audio), language=lang, multilingual=multi,
                                                 beam_size=self._config.beam_size, vad_filter=vad,
-                                                condition_on_previous_text=self._config.condition_on_previous_text)
+                                                condition_on_previous_text=self._config.condition_on_previous_text,
+                                                hotwords=hints)
         out, seen = [], 0
         for s in segments:
             if proxy is not None and len(proxy.log) > seen:

@@ -40,9 +40,10 @@ multilingual = false       # true: detect the language again for every 30 s wind
 beam_size = 5
 vad_filter = true
 condition_on_previous_text = true  # false: less repetition looping, text less consistent across windows
+name_list = false          # true: <Archive root>/name-list.txt as hotwords (see "Name list and hotwords")
 ```
 
-`--model`, `--device`, `--language`, `--multilingual` and `--languages` on the command override the file. `condition_on_previous_text` has a flag on `benchmark` only (below). A new entry stores it in `settings` only when it is `false`; a missing key means `true`, the faster-whisper default.
+`--model`, `--device`, `--language`, `--multilingual` and `--languages` on the command override the file. `condition_on_previous_text` has a flag on `benchmark` only (below). `name_list` has `--name-list/--no-name-list` on `transcribe` and `--name-list on,off` on `benchmark`. A new entry stores it in `settings` only when it is `false`; a missing key means `true`, the faster-whisper default.
 With `device = "auto"` the code tries CUDA first. If CUDA fails, it prints one warning line and uses the CPU with int8. The CPU runs about 2 times real time, so one hour of audio takes about 2 hours.
 
 ## Transcribe
@@ -145,6 +146,38 @@ No rule removes these WER sources: digits against number words (`2` / `kaksi`), 
 Bias: each Correction started from one model's text. An error that you did not hear counts as correct for that model. Each clip in the report shows the model that its Correction chain starts from, and the date of the Correction. A Correction from before 2026-11-28 can hold standard Finnish forms. Compare the WER of those clips with the newer clips before you trust a small difference between models.
 
 MP3 input through `faster-whisper` is first tested at this gate. The automated tests use WAV only.
+
+### Name list and hotwords
+
+The Name list holds the words that your family uses for one person, place or thing (GLOSSARY). `transcribe` and `benchmark` can give these words to Whisper as `hotwords`. Decisions: ADR 0004, amendment 2026-11-28.
+
+Write the file by hand: `<Archive root>/name-list.txt`, mode 600.
+
+```text
+# word: short note on who or what it is
+Aino: the eldest child
+Pikku-Myy: the cat
+```
+
+- One entry per line. A word is one token: letters and digits, with inner hyphens or apostrophes. Use base forms only.
+- The note is required. `hotwords` does not use it; the later LLM step does.
+- An error names the line number and the reason, never the text. A file over 64 KB stops the run.
+- The file is as private as the recordings. It is in the Snapshot. Never paste it into a coding assistant, an issue or a log.
+
+Compare with and without the list on your corrected clips:
+
+```bash
+voice-archive benchmark --archive "$VOICE_ARCHIVE_ROOT" <id>... --models large-v3 --vad on --name-list on,off
+```
+
+- `+names` in the setup label means the list was on. The model loads once.
+- `names k/n`: the Correction has n Name list words (an inflected form counts for its base form), and the run has k of them. The totals line sums it.
+- Stdout and the report header show the word count, the token count and a hash prefix, never a word.
+- Whisper reads `hotwords` as earlier speech, not as a word bonus. It can write a name in a clip where nobody said one, mainly in short or silent clips. Check the WER of the clips with no names in both groups.
+- The `off` group must give the same WER as a run without the flag. If it does not, compare `on` with the `off` group of the same report.
+- At most 223 tokens fit (about 50 names). Each run prints the count. At 180 tokens it warns; over 223 it stops, because the engine would cut the list without a message.
+
+Only after the benchmark shows a gain, switch it on for `transcribe`: add `name_list = true` to `asr.toml`, or use `transcribe --name-list`. A new Transcription then stores the exact `hotwords` string and `name_list_sha256` in its `settings`. Older Transcriptions do not change. A re-run with `transcribe --again` is your choice per Record.
 
 ## Troubleshooting
 
