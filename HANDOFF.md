@@ -2,11 +2,11 @@
 
 Milestone: M2 Local Finnish transcription (approved 2026-11-04); M3 approved for labelling tools only; M1 closed (ADR 0003).
 Branch: m3-labels (not pushed); names part 1 on names-1 (owner fast-forwards). main = origin/main = d092701. Commit per slice. Push only on owner approval.
-Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B (WER) done; baseline (asr.toml defaults) norm 27.8% (101/363). Names part 1 (`hotwords`) built, not measured. Default prompt a2b, English only. `--think` and `--prompt grouped` are test options.
+Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B (WER) done; baseline (asr.toml defaults) norm 27.8% (101/363). Names part 1: `hotwords` off (strict +19, LOG). Default prompt a2b, English only. `--think` and `--prompt grouped` are test options.
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. OWNER: write `<Archive root>/name-list.txt` (mode 600; docs/ASR.md), run `va benchmark <9 ids of LOG slice B> --models large-v3 --vad on --name-list on,off`, report counts only. OWNER to decide: an extra-names count. Then names part 2: prompt use, tuning clips only (ADR 0005). Optional: owner corrects S2-4.
+1. Slice R3: extra-names count (`names k/n +x`) in `benchmark`. Then OWNER: one run with a short list (names in the 9 clips only), counts only; strict still >5 words worse closes `hotwords` (LOG R2). Then names part 2: prompt use, tuning clips only (ADR 0005). Optional: owner corrects S2-4.
 2. Holdout run, once, with the best variant (AGENTS.md holdout rule).
 3. A written decision on a remote ceiling test. Then slice C: ADR 0005 amendment (item types and Stale, English only, decisions below, a question is not a todo).
 4. Later: a test of the CLI flags in the docs against the parser.
