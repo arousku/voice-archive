@@ -1,15 +1,15 @@
 # HANDOFF (max 40 lines, 4 000 bytes; history in docs/LOG.md)
 
 Milestone: M2 Local Finnish transcription (approved 2026-11-04); M3 approved for labelling tools only; M1 closed (ADR 0003).
-Branch: m3-labels (not pushed); R2 result on r2-result (owner fast-forwards). main = origin/main = d092701. Commit per slice. Push only on owner approval.
-Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B (WER) done; baseline (asr.toml defaults) norm 27.8% (101/363). `hotwords` closed (R2: strict +8 with 5 names, LOG). Default prompt a2b, English only. `--think` and `--prompt grouped` are test options.
+Branch: m3-labels (not pushed); names part 2 on names-2 (owner fast-forwards). main = origin/main = d092701. Commit per slice; push only on owner approval.
+Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B (WER) done; baseline norm 27.8% (101/363). `hotwords` closed (R2, LOG). Default prompt a2b, English only. `--think`, `--prompt grouped`: test options. `--name-list on,off` built (ADR 0005 2026-11-29), not yet run.
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. Names part 2: the Name list in the LLM prompt, tuning clips only (ADR 0005). Optional: owner corrects S2-4.
+1. Owner first corrects rec-295756ad1464bf1e, rec-a87a637765a84f79, rec-a6921f8b5eb07d72; then runs `--prompt grouped --name-list on,off` on these + 4 tuning clips, with the full Name list (not the R2 5-word one), counts name errors in the report, and applies the stop rule (ADR 0005; fixed, no prompt change to pass).
 2. Holdout run, once, with the best variant (AGENTS.md holdout rule).
-3. A written decision on a remote ceiling test. Then slice C: ADR 0005 amendment (item types and Stale, English only, decisions below, a question is not a todo).
-4. Later: a test of the CLI flags in the docs against the parser.
+3. Decide in writing on a remote ceiling test. Then slice C: ADR 0005 amendment (item types and Stale, English only, decisions below, a question is not a todo).
+4. Later: test the docs' CLI flags against the parser.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6: docs/LOG.md, GLOSSARY.md, docs/adr/0001. 2026-11-03 M1 grilling: docs/adr/0002, 0003, docs/02 M1 section.
@@ -26,11 +26,11 @@ Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.gi
 - 2026-11-28: a Correction keeps the words as said (colloquial, not standard Finnish). Slice B reports strict WER and WER without case and punctuation. WER method: LOG slice B. Names slice: ADR 0004 amendment 2026-11-28.
 
 ## Open gaps
-- Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
+- Removal slice: align AGENTS.md "Keep original audio authoritative" with ADR 0002.
 - `restore-test` logs nothing: no record of the last good one.
 - Windows lock (msvcrt) and Windows paths untested. `backup` shows no live progress.
 - The entry records the faster-whisper version, not ctranslate2.
 - OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes since s2e; the note has the 7 185-byte copy).
 - OWNER to confirm (agent choices): Bitwarden 2FA recovery code outside Bitwarden (advice in RECOVERY.md); `--again` failing on a `done` Record writes nothing (ADR 0004 gap, s2d); empty text adds no Correction (s2e).
 - `sample` not yet run on the real archive: owner runs `va sample --dry-run` first. OWNER to confirm the agent choices in LOG 2026-11-21 (M3 slice 2).
-- M3 slices 3-5 (label format, `label` page, scoring tool) are parked since the 2026-11-21 grilling.
+- M3 slices 3-5 (label format, `label` page, scoring tool): parked since 2026-11-21.

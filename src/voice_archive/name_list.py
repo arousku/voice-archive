@@ -170,3 +170,35 @@ def count_names(correction: str, text: str, name_list: NameList) -> tuple[int, i
     ref, hyp = counts(correction), counts(text)
     return (sum(min(n, hyp.get(k, 0)) for k, n in ref.items()), sum(ref.values()),
             sum(max(0, n - ref.get(k, 0)) for k, n in hyp.items()))
+
+
+# ---- matching for the LLM step (ADR 0005 amendment 2026-11-29); the benchmark count above does not use it ------
+
+def _stems(list_word: str) -> list[str]:
+    """The list word, and for its last `kk`, `pp` or `tt` the form with one letter (Pekka: Pekan)."""
+    folded = list_word.casefold()
+    at = max(folded.rfind(double) for double in ("kk", "pp", "tt"))
+    return [folded] if at < 0 else [folded, folded[:at] + folded[at + 1:]]
+
+
+def present(text: str, list_words: list[str]) -> set[str]:
+    """The list words (casefolded) that a word of `text` is a form of.
+
+    A text word matches when it starts with the list word or its one-letter form. The longest match wins;
+    equal lengths all count.
+    """
+    stems = [(stem, word.casefold()) for word in list_words for stem in _stems(word)]
+    out: set[str] = set()
+    for text_word in wer.words(text, normalised=True):
+        hits = [(len(stem), word) for stem, word in stems if text_word.startswith(stem)]
+        if hits:
+            longest = max(length for length, _ in hits)
+            out.update(word for length, word in hits if length == longest)
+    return out
+
+
+def matching_entries(text: str, name_list: NameList) -> list[Entry]:
+    """The entries whose word occurs in `text`, in file order."""
+    found = present(text, name_list.words())
+    return [e for e in name_list.entries if e.word.casefold() in found]
+

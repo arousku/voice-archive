@@ -438,10 +438,10 @@ def report_folder(report_dir: Path | None = None) -> Path:
     return folder
 
 
-def write_report(text: str, report_dir: Path | None = None) -> Path:
+def write_report(text: str, report_dir: Path | None = None, prefix: str = "benchmark") -> Path:
     """A new mode-600 file every run; an older report is never overwritten."""
     folder = report_folder(report_dir)
-    stem = "benchmark-" + datetime.now().strftime("%Y%m%d-%H%M%S")
+    stem = prefix + "-" + datetime.now().strftime("%Y%m%d-%H%M%S")
     for n in range(1, 1000):
         path = folder / (stem + (f"-{n}" if n > 1 else "") + ".md")
         try:

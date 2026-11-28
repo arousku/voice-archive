@@ -2,7 +2,9 @@
 
 This is a trial script, not a product feature. It reads Records, sends the newest text (Correction, else
 Transcription) to a local Ollama server on this machine, checks the answer in code and prints the result.
-It writes nothing: no file, no Record, no log. It prints spans and one gist line, not the full text.
+Without --name-list it writes nothing: no file, no Record, no log. It prints spans and one gist line, not the
+full text. With --name-list it prints counts and ids only, and writes one private report (mode 600) with the
+lines to <State root>/summary-trials/. It never writes into the Archive root (ADR 0005 amendment 2026-11-29).
 
 The owner runs it on the real archive. A coding agent never does. Tests use fictional text and a fake client.
 
@@ -10,6 +12,7 @@ The owner runs it on the real archive. A coding agent never does. Tests use fict
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef [rec-... ...]
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --think       # thinking on (the thinking text is never printed)
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped  # one topic is one item
+    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped --name-list on,off  # Name list test
     .venv/bin/python scripts/summary_trial.py --numbers rec-0123... rec-4567...  # segment numbers, no model, no text
     .venv/bin/python scripts/summary_trial.py --numbers --all                    # the same for every Record with a Transcription
 
@@ -32,11 +35,13 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import unicodedata
 import zlib
+from datetime import datetime
 from pathlib import Path
 
 from voice_archive import archive as arch
-from voice_archive import correct, migrate
+from voice_archive import backup_log, benchmark, correct, migrate, name_list
 from voice_archive import records as rec
 
 DEFAULT_MODEL = "qwen3:14b"
@@ -114,6 +119,22 @@ _GROUP_NEW = (_GROUP_OLD + "   One story or one topic is one item: put all its s
 assert _GROUP_OLD in PROMPT
 PROMPTS = {"a2b": PROMPT, "grouped": PROMPT.replace(_GROUP_OLD, _GROUP_NEW)}
 DEFAULT_PROMPT = "a2b"
+
+
+# Added to the prompt only when an entry's word occurs in the text. Fixed before the test run (ADR 0005 2026-11-29).
+NAME_BLOCK = """Name list. Each word below names one specific person, place or thing in this transcript.
+{entries}
+For these words:
+- Write the word exactly as the list spells it, also when the transcript has an inflected form. Never translate it.
+- Use the note only to understand who or what it is. Do not copy facts from the note into the gist or a summary.
+- Do not write a name that is not in the span (for the gist: not in the transcript).
+- Never replace another word with a name from the list.
+"""
+_ANSWER_LINE = "\nAnswer with JSON only."
+assert PROMPT.count(_ANSWER_LINE) == 1
+ARMS = {"on": ("on",), "off": ("off",), "on,off": ("off", "on")}
+REPORT_DIR = "summary-trials"
+REPORT_NOTE = "Contains transcript text and names. Private: read it locally; never paste it anywhere."
 
 
 class TrialError(Exception):
@@ -257,8 +278,12 @@ def check_host(host: str) -> str:
     return host.rstrip("/")
 
 
-def build_payload(text: str, model: str, num_ctx: int, think: bool = False, prompt_name: str = DEFAULT_PROMPT) -> dict:
+def build_payload(text: str, model: str, num_ctx: int, think: bool = False, prompt_name: str = DEFAULT_PROMPT,
+                  entries: tuple = ()) -> dict:
     prompt = PROMPTS[prompt_name].format(schema=json.dumps(SCHEMA))
+    if entries:  # inserted after format(): a note may hold braces
+        block = NAME_BLOCK.format(entries="\n".join(f"- {e.word}: {e.note}" for e in entries))
+        prompt = prompt.replace(_ANSWER_LINE, "\n" + block + _ANSWER_LINE)
     payload = {
         "model": model,
         "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": text}],
@@ -280,8 +305,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None  # a loopback server must not send the text on to another host
 
 
-def ollama_client(host: str):
-    """A function that posts one chat payload to the local Ollama and returns the decoded answer."""
+def ollama_client(host: str, show_body: bool = True):
+    """A function that posts one chat payload to the local Ollama and returns the decoded answer.
+
+    `show_body` False keeps an HTTP error body out of the message: it can repeat the prompt (Name list).
+    """
     opener = urllib.request.build_opener(_NoRedirect)
 
     def client(payload: dict) -> dict:
@@ -291,7 +319,7 @@ def ollama_client(host: str):
             with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", "replace")[:300]
+            body = exc.read().decode("utf-8", "replace")[:300] if show_body else "(body not shown)"
             raise TrialError(f"Ollama answered HTTP {exc.code}: {body}") from None
         except (urllib.error.URLError, ConnectionError, TimeoutError) as exc:
             raise TrialError(f"cannot reach Ollama at {host} ({exc}). Is it running? Try: ollama serve") from None
@@ -401,7 +429,20 @@ def _sentence_start(text: str, position: int) -> bool:
     return not before or before[-1] in ".!?:"
 
 
-def guard_problems(summary: str, source: str, where: str = "span") -> list[str]:
+def written_list_words(line: str, list_words: list[str]) -> list[tuple[str, int, int]]:
+    """(word as written, start, end) of every list word that stands in `line` as a whole word, case ignored.
+
+    Stricter than the match on the Span side: on English text a prefix match would catch common words
+    ("Ann" in "announced").
+    """
+    out = []
+    for word in list_words:
+        pattern = rf"(?<![\w-]){re.escape(word)}(?![\w-])"
+        out += [(m.group(), m.start(), m.end()) for m in re.finditer(pattern, line, re.IGNORECASE)]
+    return sorted(out, key=lambda hit: hit[1])
+
+
+def guard_problems(summary: str, source: str, where: str = "span", list_words: list[str] | None = None) -> list[str]:
     """Numbers, dates, time words and names in the summary that are not in the source. Empty list = it passes.
 
     A number, a date (day or month), a time word (tomorrow, today, yesterday, clock) or a holiday name is compared by meaning
@@ -409,11 +450,24 @@ def guard_problems(summary: str, source: str, where: str = "span") -> list[str]:
     adjective and has more than one letter; it counts as found when its first 5 letters start a word of the
     source. A name at the start of a sentence is not checked: a known gap. `where` names the source in the
     message: "span" for an Item, "text" for the gist (a Span belongs to an Item).
+
+    With `list_words` (the Name list), a list word anywhere in the summary, in any case, must have a form in the
+    source (name_list.present); the other checks skip it.
     """
     source_words = [w.lower() for w, _ in _tokens(source)]
     source_keys = _keys(source)
     problems = []
+    covered = []
+    if list_words:
+        summary = unicodedata.normalize("NFC", summary)
+        found = name_list.present(source, list_words)
+        for word, start, end in written_list_words(summary, list_words):
+            covered.append(range(start, end))
+            if word.casefold() not in found:
+                problems.append(f"list name {word} is not in the {where}")
     for word, position in _tokens(summary):
+        if any(position in span for span in covered):
+            continue
         key = _word_key(word)
         if key is not None:
             if key not in source_keys:
@@ -426,7 +480,7 @@ def guard_problems(summary: str, source: str, where: str = "span") -> list[str]:
     return problems
 
 
-def check_items(items: list[dict], text: str) -> tuple[list[dict], int]:
+def check_items(items: list[dict], text: str, list_words: list[str] | None = None) -> tuple[list[dict], int]:
     """Add `problems` and `show_summary` to each item, then merge duplicates. Returns (items, merged count).
 
     Nothing is dropped without a word. A duplicate has the same type and label and a span that equals, or is
@@ -446,12 +500,12 @@ def check_items(items: list[dict], text: str) -> tuple[list[dict], int]:
         question_todo = item["type"] == "todo" and ("?" in item["span"] or "？" in item["span"])
         if question_todo:
             problems.append("todo from a question: a question is not a todo")
-        summary_problems = guard_problems(item["summary"], item["span"]) if span_ok else []
+        summary_problems = guard_problems(item["summary"], item["span"], list_words=list_words) if span_ok else []
         show_summary = span_ok and not summary_problems
         if summary_problems:
             problems.append("summary line dropped: " + "; ".join(summary_problems))
         checked.append({**item, "problems": problems, "show_summary": show_summary, "span_ok": span_ok,
-                        "question_todo": question_todo, "squashed": span})
+                        "question_todo": question_todo, "squashed": span, "summary_problems": summary_problems})
     kept, merged = [], 0
     for i, item in enumerate(checked):
         duplicate = False
@@ -493,7 +547,7 @@ def gate_state(gate: dict) -> str:
 
 def render(rec_id: str, source: str, model: str, seconds: float, gate: str, data: dict | None,
            gist_problems: list[str], checked: list[dict], merged: int, warnings: list[str],
-           tags: tuple[str, ...] = ()) -> list[str]:
+           tags: tuple[str, ...] = (), show_dropped: bool = False) -> list[str]:
     lines = [f"{rec_id}  {source}  model {model}  {seconds:.1f} s  gate {gate}" + "".join(f"  {t}" for t in tags)]
     lines += warnings
     if data is None or data["text_quality"] == "unclear":
@@ -505,6 +559,8 @@ def render(rec_id: str, source: str, model: str, seconds: float, gate: str, data
         lines.append("gist: (none)")
     elif gist_problems:
         lines.append("CHECK: gist line dropped: " + "; ".join(gist_problems))
+        if show_dropped:  # the private report only: a name error in a dropped line still counts
+            lines.append(f"gist (DROPPED): {data['gist']}")
     else:
         lines.append(f"gist (machine-written): {data['gist']}")
     if not checked:
@@ -516,6 +572,8 @@ def render(rec_id: str, source: str, model: str, seconds: float, gate: str, data
         lines.append(f"{n}. [{label}]" + ("  UNSURE" if item["unsure"] else ""))
         if item["show_summary"]:
             lines.append(f"   summary (machine-written): {item['summary']}")
+        elif show_dropped:
+            lines.append(f"   summary (DROPPED): {item['summary']}")
         lines.append(f"   span: \"{item['span']}\"")
         for problem in item["problems"]:
             lines.append(f"   CHECK: {problem}")
@@ -530,30 +588,10 @@ def render(rec_id: str, source: str, model: str, seconds: float, gate: str, data
 
 # ---- run ----------------------------------------------------------------------------------------------------
 
-def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> None:
-    record = load_record(archive, rec_id)
-    loaded = newest_text(record)
-    if loaded is None:
-        out(f"{rec_id}  no text yet")
-        out(UNCLEAR_LINE)
-        return
-    source, text, corrected = loaded
-    gate = gate_state(GATE)
-    if corrected:
-        gate = "skipped (Correction)"  # a Correction is the owner's own text: the gate judges only machine text
-    else:
-        numbers = segment_numbers(record)
-        reason = gate_reason(numbers, GATE)
-        if reason:
-            out(f"{rec_id}  {source}  quality gate: {reason}")
-            out(UNCLEAR_LINE)
-            return
-        if gate != "off (no thresholds set)" and not any(
-                numbers and numbers[k] is not None for k in ("mean_no_speech", "chars_per_second", "mean_logprob")):
-            gate = "not applied (no numbers)"  # nothing was checked: say so, never "passed"
-    payload = build_payload(text, args.model, args.num_ctx, args.think, args.prompt)
+def ask(client, payload: dict, rec_id: str, num_ctx: int, clock, out) -> tuple[dict, dict, dict, float]:
+    """One model call: (answer data, message, response, seconds)."""
     started = clock()
-    response = (client or ollama_client(host))(payload)
+    response = client(payload)
     seconds = clock() - started
     message = response.get("message") if isinstance(response, dict) else None
     if not isinstance(message, dict) or not isinstance(message.get("content"), str):
@@ -562,9 +600,16 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> None:
         data = parse_answer(message["content"])
     except BadAnswer as exc:
         # A cut answer is likely when thinking fills the context: say why, with no content.
-        for line in context_warnings(response, args.num_ctx):
+        for line in context_warnings(response, num_ctx):
             out(line)
         raise BadAnswer(f"{rec_id}: {exc}") from None
+    return data, message, response, seconds
+
+
+def answer_lines(rec_id: str, source: str, args, gate: str, text: str, data: dict, message: dict, response: dict,
+                 seconds: float, list_words: list[str] | None = None, extra_tags: tuple[str, ...] = (),
+                 show_dropped: bool = False) -> tuple[list[str], list[dict], list[str]]:
+    """Check one answer and render it: (lines, checked items, gist problems)."""
     tags = ()
     if args.prompt != DEFAULT_PROMPT:
         tags += (f"prompt {args.prompt}",)
@@ -574,11 +619,139 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> None:
         size = len(thinking) if isinstance(thinking, str) else 0
         tags += (f"think on, {size} thinking chars" if size else "think on, NO thinking returned",)
     good = data["text_quality"] == "good"
-    checked, merged = check_items(data["items"], text) if good else ([], 0)
-    gist_problems = guard_problems(data["gist"], text, "text") if good and data["gist"].strip() else []
-    for line in render(rec_id, source, args.model, seconds, gate, data, gist_problems, checked, merged,
-                       context_warnings(response, args.num_ctx), tags):
+    checked, merged = check_items(data["items"], text, list_words) if good else ([], 0)
+    gist_problems = guard_problems(data["gist"], text, "text", list_words) if good and data["gist"].strip() else []
+    lines = render(rec_id, source, args.model, seconds, gate, data, gist_problems, checked, merged,
+                   context_warnings(response, args.num_ctx), tags + extra_tags, show_dropped)
+    return lines, checked, gist_problems
+
+
+def prepare(archive, rec_id: str) -> tuple[str, str | None, str, str | None]:
+    """(source label, text, gate state, why no model runs). Reads only."""
+    record = load_record(archive, rec_id)
+    loaded = newest_text(record)
+    if loaded is None:
+        return "", None, "", "no text yet"
+    source, text, corrected = loaded
+    gate = gate_state(GATE)
+    if corrected:
+        gate = "skipped (Correction)"  # a Correction is the owner's own text: the gate judges only machine text
+    else:
+        numbers = segment_numbers(record)
+        reason = gate_reason(numbers, GATE)
+        if reason:
+            return source, None, gate, f"{source}  quality gate: {reason}"
+        if gate != "off (no thresholds set)" and not any(
+                numbers and numbers[k] is not None for k in ("mean_no_speech", "chars_per_second", "mean_logprob")):
+            gate = "not applied (no numbers)"  # nothing was checked: say so, never "passed"
+    return source, text, gate, None
+
+
+def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> None:
+    source, text, gate, stop = prepare(archive, rec_id)
+    if stop:
+        out(f"{rec_id}  {stop}")
+        out(UNCLEAR_LINE)
+        return
+    payload = build_payload(text, args.model, args.num_ctx, args.think, args.prompt)
+    data, message, response, seconds = ask(client or ollama_client(host), payload, rec_id, args.num_ctx, clock, out)
+    for line in answer_lines(rec_id, source, args, gate, text, data, message, response, seconds)[0]:
         out(line)
+
+
+# ---- Name list test (ADR 0005 amendment 2026-11-29) ---------------------------------------------------------
+# Terminal: counts and ids only. Lines with text go to one private report.
+
+def arm_counts(data: dict, checked: list[dict], gist_problems: list[str], list_words: list[str]) -> dict:
+    """Numbers only. `list words written` counts the gist and every summary line, dropped ones too."""
+    good = data["text_quality"] == "good"
+    lines = ([data["gist"]] if good else []) + [i["summary"] for i in checked]
+    problems = gist_problems + [p for i in checked for p in i["summary_problems"]]
+    return {
+        "unclear": int(not good), "items": len(checked),
+        **{kind: sum(i["type"] == kind for i in checked) for kind in TYPES},
+        "span not in text": sum(not i["span_ok"] for i in checked),
+        "summaries dropped": sum(bool(i["summary_problems"]) for i in checked),
+        "gist dropped": int(bool(gist_problems)),
+        "list names flagged": sum(p.startswith("list name ") for p in problems),
+        "other names flagged": sum(p.startswith("name ") for p in problems),
+        "list words written": sum(len(written_list_words(unicodedata.normalize("NFC", line), list_words))
+                                  for line in lines),
+    }
+
+
+def counts_text(c: dict) -> str:
+    kinds = ", ".join(f"{kind} {c[kind]}" for kind in TYPES if c[kind])
+    rest = "  ".join(f"{key} {c[key]}" for key in (
+        "span not in text", "summaries dropped", "gist dropped", "list names flagged", "other names flagged",
+        "list words written", "unclear"))
+    return f"items {c['items']}" + (f" ({kinds})" if kinds else "") + f"  {rest}"
+
+
+def run_clip_name_list(archive, rec_id: str, args, names, client, out, report: list[str], clock) -> dict | None:
+    """Every arm for one clip: {arm: counts}, or None when no model ran."""
+    source, text, gate, stop = prepare(archive, rec_id)
+    if stop:
+        out(f"{rec_id}  no model run ({'quality gate' if source else 'no text'})")
+        report.extend(["", f"{rec_id}  {stop}", UNCLEAR_LINE])
+        return None
+    list_words = names.words()
+    matched = tuple(name_list.matching_entries(text, names))
+    results, plain = {}, None  # plain: the counts of a run without entries
+    for arm in ARMS[args.name_list]:
+        entries = matched if arm == "on" else ()
+        label = f"{rec_id}  {arm:<3}"
+        if not entries and plain is not None:
+            results[arm] = plain
+            out(f"{label}  same prompt as off (no matching entry)")
+            report.extend(["", f"{rec_id}  name list {arm}: same prompt as off (no matching entry)"])
+            continue
+        payload = build_payload(text, args.model, args.num_ctx, args.think, args.prompt, entries)
+        data, message, response, seconds = ask(client, payload, rec_id, args.num_ctx, clock, out)
+        lines, checked, gist_problems = answer_lines(
+            rec_id, source, args, gate, text, data, message, response, seconds, list_words,
+            (f"name list {arm}, entries sent {len(entries)}",), show_dropped=True)
+        report.extend(["", *lines])
+        results[arm] = arm_counts(data, checked, gist_problems, list_words)
+        if not entries:
+            plain = results[arm]
+        for warning in context_warnings(response, args.num_ctx):
+            out(warning)
+        out(f"{label}  entries sent {len(entries)}  {counts_text(results[arm])}")
+    return results
+
+
+def run_name_list(archive, args, host: str, client, out, clock) -> int:
+    names = name_list.load(archive.root, notice=out)
+    if names is None:
+        raise TrialError(f"--name-list needs {name_list.FILE} in the archive root")
+    client = client or ollama_client(host, show_body=False)
+    header = f"name list: {len(names.words())} words (sha {names.sha256[:8]})"
+    out(header)
+    report = [f"# Summary trial, Name list {args.name_list}, {datetime.now():%Y-%m-%d %H:%M}", "",
+              f"**{REPORT_NOTE}**", "", f"model {args.model}, prompt {args.prompt}, {header}"]
+    head = len(report)
+    clips, failed = [], False
+    try:
+        for rec_id in args.ids:
+            try:
+                results = run_clip_name_list(archive, rec_id, args, names, client, out, report, clock)
+            except ClipError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                failed = True
+                continue
+            if results is not None:
+                clips.append(results)
+        out(f"totals over {len(clips)} of {len(args.ids)} clips")
+        for arm in ARMS[args.name_list] if clips else ():
+            total = {key: sum(c[arm][key] for c in clips) for key in clips[0][arm]}
+            out(f"total  {arm:<3}  {counts_text(total)}")
+    finally:  # also after Ctrl-C or a dead server: keep what the model already answered
+        if len(report) > head:
+            path = benchmark.write_report("\n".join(report) + "\n", backup_log.state_root() / REPORT_DIR,
+                                          prefix="summary")
+            out(f"private report (text and names): {path}")
+    return 2 if failed else 0
 
 
 def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
@@ -595,6 +768,8 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
                         help="ask the model to think first (qwen3 only). The thinking text is never printed")
     parser.add_argument("--prompt", choices=sorted(PROMPTS), default=DEFAULT_PROMPT,
                         help=f"named prompt variant (default {DEFAULT_PROMPT})")
+    parser.add_argument("--name-list", choices=sorted(ARMS),
+                        help="test the Name list in the prompt: counts here, lines in a private report")
     parser.add_argument("--host", default=DEFAULT_HOST, help="local Ollama URL (loopback only)")
     parser.add_argument("--num-ctx", type=int, default=DEFAULT_NUM_CTX,
                         help=f"context tokens (default {DEFAULT_NUM_CTX}; Ollama's own default is 4k below 24 GiB VRAM)")
@@ -603,6 +778,8 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
         parser.error("--all works only with --numbers and no ids")
     if not args.all and not args.ids:
         parser.error("give Record ids (or --numbers --all)")
+    if args.name_list and args.numbers:
+        parser.error("--name-list does not work with --numbers")
     failed = False
     try:
         host = check_host(args.host)
@@ -622,6 +799,8 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
             for line in numbers_table(rows, GATE):
                 out(line)
             return 2 if failed else 0
+        if args.name_list:
+            return run_name_list(archive, args, host, client, out, clock)
         for number, rec_id in enumerate(args.ids):
             if number:
                 out("")

@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -327,6 +328,8 @@ class ContextWarningTests(TrialBase):
 
 
 class WritesNothingTests(TrialBase):
+    """Without --name-list. The --name-list report is pinned in NameListRunTests."""
+
     def test_no_file_is_created_or_changed_in_the_archive_the_state_root_or_the_working_folder(self):
         work = self.tmp / "work"
         work.mkdir()
@@ -346,6 +349,7 @@ class WritesNothingTests(TrialBase):
         for call in (".write_text(", ".write_bytes(", "open(", "atomic_write", "writer_lock"):
             with self.subTest(call=call):
                 self.assertNotIn(call, source.replace("opener.open(", "").replace("response.open(", ""))
+        self.assertEqual(source.count("write_report("), 1)  # the --name-list report is the only file
 
 
 def seg(start, end, logprob, silence, text="x"):
@@ -706,6 +710,198 @@ class PlantedFaultTests(TrialBase):
     def test_known_gap_eve_is_read_as_a_name(self):
         self.assertEqual(self.problems_after(1, summary="Three days at a cottage near Tampere on Midsummer Eve 2021."),
                          [[], ["summary line dropped: name Eve is not in the span"], []])
+
+
+# Fictional Name list. The words in the notes occur nowhere else, so a leak is visible.
+LIST_WORDS = ["Aino", "Pekka", "mummi", "Ann", "Pikku-Myy"]
+NOTE_MARKS = ("zebranote", "walrusnote", "otternote", "lynxnote", "moosenote")
+LIST_FILE = "".join(f"{word}: {mark} {{x}}\n" for word, mark in zip(LIST_WORDS, NOTE_MARKS))
+
+
+def flags(summary, source, where="span"):
+    return trial.guard_problems(summary, source, where, LIST_WORDS)
+
+
+class NameListGuardTests(unittest.TestCase):
+    """One planted fault per new guard rule. Expected messages written by hand."""
+
+    def test_a_lower_case_list_word_that_is_not_in_the_span_is_flagged(self):
+        self.assertEqual(flags("Remember to call mummi.", "Pitää soittaa kotiin."),
+                         ["list name mummi is not in the span"])
+
+    def test_a_list_word_at_the_start_of_a_sentence_is_flagged(self):
+        self.assertEqual(flags("Aino needs new boots.", "Lapsi tarvitsee saappaat."),
+                         ["list name Aino is not in the span"])
+
+    def test_a_list_word_in_any_case_is_flagged(self):
+        self.assertEqual(flags("Boots for AINO.", "Saappaat."), ["list name AINO is not in the span"])
+
+    def test_a_possessive_list_word_is_flagged(self):
+        self.assertEqual(flags("Buy Aino's boots.", "Saappaat."), ["list name Aino is not in the span"])
+
+    def test_a_base_form_passes_for_a_gradated_form_in_the_span(self):
+        self.assertEqual(flags("Pekka gets the car.", "Pekan auto pitää hakea."), [])
+
+    def test_a_wrong_person_with_a_similar_start_is_flagged(self):
+        self.assertEqual(flags("Pekka gets the car.", "Penan auto pitää hakea."),
+                         ["list name Pekka is not in the span"])
+
+    def test_a_hyphenated_list_word_is_one_word(self):
+        self.assertEqual(flags("Feed Pikku-Myy.", "Ruoki Pikku-Myylle."), [])
+        self.assertEqual(flags("Feed Pikku-Myy.", "Ruoki kissa."), ["list name Pikku-Myy is not in the span"])
+
+    def test_a_short_list_word_inside_an_english_word_is_not_flagged(self):
+        self.assertEqual(flags("The annual plan was announced.", "Suunnitelma."), [])
+
+    def test_a_gist_says_text_as_its_source(self):
+        self.assertEqual(flags("A note about mummi.", "Muistiinpano.", where="text"),
+                         ["list name mummi is not in the text"])
+
+    def test_a_name_that_is_not_on_the_list_keeps_the_five_letter_rule(self):
+        self.assertEqual(flags("A call to Eino.", "Soita Ainolle."), ["name Eino is not in the span"])
+        self.assertEqual(flags("Eino calls.", "Soita."), [])  # the pinned known gap, unchanged for other names
+
+    def test_without_a_list_the_guard_is_as_before(self):
+        self.assertEqual(trial.guard_problems("Aino calls mummi.", "Soita."), [])
+        self.assertEqual(trial.guard_problems("Pekka gets the car.", "Pekan auto."), [])  # sentence start
+        self.assertEqual(trial.guard_problems("The car for Pekka.", "Pekan auto."), ["name Pekka is not in the span"])
+
+
+NAME_TEXT = "Pitää soittaa mummille huomenna.\nPekan auto pitää hakea korjaamolta."
+CALL = {"type": "todo", "other_name": "", "span": "soittaa mummille huomenna",
+        "summary": "Call mummi tomorrow.", "unsure": False}
+INVENTED = {"type": "memory", "other_name": "", "span": "Pekan auto pitää hakea korjaamolta",
+            "summary": "Aino fetches the car.", "unsure": False}
+
+
+class SequenceClient:
+    def __init__(self, *responses):
+        self.responses = list(responses)
+        self.payloads = []
+
+    def __call__(self, payload):
+        self.payloads.append(payload)
+        response = self.responses.pop(0)
+        if isinstance(response, BaseException):
+            raise response
+        return response
+
+
+class NameListRunTests(TrialBase):
+    def setUp(self):
+        super().setUp()
+        self.set_text(NAME_TEXT)
+        path = self.root / "name-list.txt"
+        path.write_text(LIST_FILE, encoding="utf-8")
+        os.chmod(path, 0o600)
+
+    def reports(self):
+        return sorted((self.state / "summary-trials").glob("*"))
+
+    def both(self):
+        return SequenceClient(answer([CALL, INVENTED], gist="Calls and a car."),
+                              answer([CALL], gist="A call to mummi about Pekka."))
+
+    def test_only_matching_entries_are_sent_and_only_with_on(self):
+        client = self.both()
+        self.run_trial(client, "--name-list", "on,off", "--prompt", "grouped")
+        off, on = (p["messages"][0]["content"] for p in client.payloads)
+        self.assertEqual(off, trial.build_payload(NAME_TEXT, "qwen3:14b", 8192, False, "grouped")["messages"][0]["content"])
+        self.assertIn("- Pekka: walrusnote {x}\n- mummi: otternote {x}\n", on)
+        for absent in ("Aino", "zebranote", "Pikku-Myy", "moosenote", "lynxnote"):
+            self.assertNotIn(absent, on)
+        self.assertIn("Never replace another word with a name from the list.", on)
+        self.assertLess(on.index("Never replace another word"), on.index("Answer with JSON only."))
+
+    def test_the_terminal_shows_counts_and_never_a_word_or_a_line(self):
+        code, out, err = self.run_trial(self.both(), "--name-list", "on,off")
+        self.assertEqual((code, err), (0, ""))
+        tail = "list words written {}  unclear 0"
+        self.assertEqual(out[1:-1], [
+            f"{self.rec_id}  off  entries sent 0  items 2 (memory 1, todo 1)  span not in text 0  summaries dropped 1  "
+            "gist dropped 0  list names flagged 1  other names flagged 0  " + tail.format(2),
+            f"{self.rec_id}  on   entries sent 2  items 1 (todo 1)  span not in text 0  summaries dropped 0  "
+            "gist dropped 0  list names flagged 0  other names flagged 0  " + tail.format(3),
+            "totals over 1 of 1 clips",
+            "total  off  items 2 (memory 1, todo 1)  span not in text 0  summaries dropped 1  gist dropped 0  "
+            "list names flagged 1  other names flagged 0  " + tail.format(2),
+            "total  on   items 1 (todo 1)  span not in text 0  summaries dropped 0  gist dropped 0  "
+            "list names flagged 0  other names flagged 0  " + tail.format(3)])
+        shown = "\n".join(out).casefold()
+        for secret in [w.casefold() for w in LIST_WORDS[:3]] + list(NOTE_MARKS) + ["soittaa", "car"]:
+            self.assertNotIn(secret, shown)
+
+    def test_the_report_is_private_holds_the_dropped_line_and_no_note(self):
+        _, out, _ = self.run_trial(self.both(), "--name-list", "on,off")
+        [report] = self.reports()
+        self.assertEqual(out[-1], f"private report (text and names): {report}")
+        self.assertEqual(report.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(report.parent.stat().st_mode & 0o777, 0o700)
+        text = report.read_text(encoding="utf-8")
+        self.assertIn("summary (DROPPED): Aino fetches the car.", text)
+        self.assertIn("CHECK: summary line dropped: list name Aino is not in the span", text)
+        self.assertIn("summary (machine-written): Call mummi tomorrow.", text)
+        for absent in NOTE_MARKS + ("Never replace another word",):
+            self.assertNotIn(absent, text)
+
+    def test_a_dropped_gist_is_in_the_report(self):
+        _, out, _ = self.run_trial(FakeClient(answer([], gist="A day with Ann.")), "--name-list", "off")
+        self.assertIn("gist dropped 1  list names flagged 1", out[1])
+        self.assertIn("gist (DROPPED): A day with Ann.", self.reports()[0].read_text(encoding="utf-8"))
+
+    def test_a_run_changes_nothing_but_adds_one_report_and_a_second_run_never_overwrites(self):
+        before = self.snapshot(self.root)
+        self.run_trial(self.both(), "--name-list", "on,off")
+        [first] = self.reports()
+        bytes_first = first.read_bytes()
+        self.run_trial(self.both(), "--name-list", "on,off")
+        self.assertEqual(self.snapshot(self.root), before)
+        self.assertEqual(len(self.reports()), 2)
+        self.assertEqual(first.read_bytes(), bytes_first)
+        self.assertEqual([p.name for p in self.files(self.state)], [p.name for p in self.reports()])
+
+    def test_a_clip_with_no_matching_entry_runs_once_and_counts_in_both_totals(self):
+        self.set_text("Pitää ostaa maitoa.")
+        client = SequenceClient(answer([], gist="Shopping."))
+        _, out, _ = self.run_trial(client, "--name-list", "on,off")
+        self.assertEqual(len(client.payloads), 1)
+        self.assertEqual(out[2], f"{self.rec_id}  on   same prompt as off (no matching entry)")
+        self.assertEqual(out[3], "totals over 1 of 1 clips")
+        self.assertTrue(out[4].startswith("total  off  items 0 "))
+        self.assertTrue(out[5].startswith("total  on   items 0 "))
+
+    def test_without_a_name_list_file_the_run_stops_before_the_model(self):
+        (self.root / "name-list.txt").unlink()
+        code, out, err = self.run_trial(never, "--name-list", "on,off")
+        self.assertEqual((code, out), (2, []))
+        self.assertIn("--name-list needs name-list.txt", err)
+        self.assertEqual(self.reports(), [])
+
+    def test_a_server_that_dies_keeps_the_answers_in_the_report(self):
+        client = SequenceClient(answer([CALL]), trial.TrialError("gone"))
+        code, out, _ = self.run_trial(client, "--name-list", "on,off")
+        self.assertEqual(code, 2)
+        self.assertIn("Call mummi tomorrow.", self.reports()[0].read_text(encoding="utf-8"))
+        self.assertFalse(any(line.startswith("total") for line in out))
+
+    def test_a_clip_with_one_failed_arm_is_left_out_of_both_totals(self):
+        broken = {"message": {"content": "{"}, "prompt_eval_count": 1}
+        code, out, _ = self.run_trial(SequenceClient(answer([CALL]), broken), "--name-list", "on,off")
+        self.assertEqual(code, 2)
+        self.assertIn("totals over 0 of 1 clips", out)
+        self.assertFalse(any(line.startswith("total  ") for line in out))
+
+    def test_an_http_error_body_is_not_printed_with_a_name_list(self):
+        error = urllib.error.HTTPError("http://127.0.0.1", 500, "x", {}, io.BytesIO(b"echo zebranote"))
+        with mock.patch.object(urllib.request.OpenerDirector, "open", side_effect=error):
+            code, _, err = self.run_trial(None, "--name-list", "on")
+        self.assertEqual(code, 2)
+        self.assertIn("Ollama answered HTTP 500: (body not shown)", err)
+        self.assertNotIn("zebranote", err)
+
+    def test_name_list_does_not_work_with_numbers(self):
+        with self.assertRaises(SystemExit):
+            self.run_trial(never, "--numbers", "--name-list", "on")
 
 
 class DuplicateTests(TrialBase):

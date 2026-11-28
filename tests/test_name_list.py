@@ -185,6 +185,37 @@ class CountNamesTests(unittest.TestCase):
         self.assertEqual(names.count_names("Eli tuli", "Elina tuli", short), (0, 1, 1))
 
 
+class MatchTests(unittest.TestCase):
+    """The match rule of the LLM step (ADR 0005 2026-11-29). Fictional names, expected sets written by hand."""
+
+    WORDS = ["Aino", "Pekka", "Matti", "Hana", "Ainola"]
+
+    def test_an_inflected_form_matches_its_base_form(self):
+        self.assertEqual(names.present("Soitan Ainolle.", self.WORDS), {"aino"})
+
+    def test_a_double_k_p_or_t_may_appear_once(self):
+        self.assertEqual(names.present("Pekan auto ja Matin talo", self.WORDS), {"pekka", "matti"})
+        self.assertEqual(names.present("Lapun kanssa", ["Lappu"]), {"lappu"})
+
+    def test_only_the_last_double_letter_is_reduced(self):
+        self.assertEqual(names.present("Mattikan talo", ["Mattikka"]), {"mattikka"})
+        self.assertEqual(names.present("Matikkan talo", ["Mattikka"]), set())
+
+    def test_another_stem_change_does_not_match(self):
+        self.assertEqual(names.present("Hany a Pena", self.WORDS), set())
+
+    def test_a_word_inside_another_word_does_not_match(self):
+        self.assertEqual(names.present("Kaino Opekka", self.WORDS), set())
+
+    def test_the_longest_list_word_wins(self):
+        self.assertEqual(names.present("Ainolassa", self.WORDS), {"ainola"})
+
+    def test_matching_entries_keeps_file_order_and_every_line_of_a_word(self):
+        name_list = names.NameList(tuple(names.parse(b"Pekka: one\nAino: two\nMatti: three\npekka: four\n")), "0" * 64)
+        found = names.matching_entries("aino ja PEKAN koira", name_list)
+        self.assertEqual([e.note for e in found], ["one", "two", "four"])
+
+
 class BackendTests(ArchiveTestCase):
     def setUp(self):
         super().setUp()
