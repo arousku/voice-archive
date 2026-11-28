@@ -24,7 +24,7 @@ This file governs work in this repository for Codex, Claude Code, or other codin
 
 - Work in named slices. Each slice ends in a commit on the current branch. Push only when the owner approves.
 - Before each slice, say which model and effort level fit. Mechanical work fits a mid-size model at low or medium effort.
-- Keep `HANDOFF.md` at 40 lines or fewer: current slice, next step, blockers. Put history in `docs/LOG.md`.
+- Keep `HANDOFF.md` at 40 lines and 4 000 bytes or fewer (`tests/test_docs_size.py`): current slice, next step, blockers. Delete an item when it is done. Put history in `docs/LOG.md`.
 - Test data must disagree with the code under test. Do not derive an expected value from the code's own logic. Example: compute the expected SHA-256 by an independent method, and use fixtures with a wrong mtime.
 - A passing test proves little. At the end of each milestone, break the code on purpose with hand-listed mutants. Run them on a copy of the tree. Every mutant must fail a test. Report each mutant that survives. New mutants cover only safety rules: rules where a bug loses data or shows a false OK. Per slice, run the unit tests only.
 - Write each open gap in `HANDOFF.md`.
@@ -33,6 +33,12 @@ This file governs work in this repository for Codex, Claude Code, or other codin
 - A fake of an external tool encodes our belief about it. Add a few tests against the real tool (restic) with data that can disagree, such as two Archive roots in one repository.
 - A record of "done" (backup log, status line) names what it covers: Archive root and repository. A check for "latest" filters by what it checks.
 - At each milestone, run an end review in a fresh session with a larger model, before the owner's gate on the real system.
+- Choose a trial variant (prompt, guard, model) on the tuning clips only. Run the holdout once, with the chosen variant. A prompt or guard change after that run makes the holdout a tuning set; new holdout clips are then needed.
+- A guard that runs clean may have a blind rule. Plant known faults in synthetic input and prove that the guard flags each one.
+- After a local merge, never run `git pull --rebase`: it drops the merge. Use `git pull --ff-only`, or `--no-rebase` if the branches diverged.
+- Chain a check and a commit with `&&`, never `;`. Read `git diff --stat` before you commit a trim or a size fix.
+- Tests of dates and expiry (Timeline, Stale) use a fixed clock and fixed-date fixtures.
+- A `slice-worker` spec names its pattern files. "As the other tests do" is not enough.
 - Lessons from this project: `docs/lessons-learned.md`.
 - Source of these rules: `ai-context/lessons/bagbadger.md`. That project reverse-engineers binaries, so some of its lessons do not fit here. The mutation rule was changed for this project on 2026-11-03.
 
