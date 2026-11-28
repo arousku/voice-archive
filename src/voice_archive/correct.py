@@ -56,12 +56,18 @@ def newer_transcriptions(record: dict) -> int:
     """
     if not record["corrections"]:
         return 0
+    root = chain_root(record)
+    ids = [t["id"] for t in record["transcriptions"]]
+    return len(ids) - ids.index(root) - 1
+
+
+def chain_root(record: dict) -> str:
+    """The id of the Transcription that the newest Correction's chain starts from. Needs a Correction."""
     by_id = {c["id"]: c for c in record["corrections"]}
     root = record["corrections"][-1]["based_on"]
     while root in by_id:
         root = by_id[root]["based_on"]
-    ids = [t["id"] for t in record["transcriptions"]]
-    return len(ids) - ids.index(root) - 1
+    return root
 
 
 def _clean(text: str) -> str:

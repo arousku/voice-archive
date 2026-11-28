@@ -119,12 +119,30 @@ Defaults: `--models large-v3,large-v3-turbo` and `--vad on,off`. Each model load
 
 - Report: `<State root>/benchmarks/benchmark-YYYYMMDD-HHMMSS.md`, mode 600 in a mode-700 folder.
 - The report holds transcript text. Read it on the PC. Do not paste it into a coding assistant, an issue or a log.
-- Stdout shows counts and timings only.
+- Stdout shows counts, timings and WER numbers only. Neither stdout nor the report holds Correction text.
 - The benchmark changes no Record. It takes no lock and writes no `changes.jsonl` entry.
 - Ctrl-C writes a partial report marked INTERRUPTED.
 - `--no-condition-on-previous-text` runs every clip with the previous-text prompt off. Use it when a transcript repeats the same sentence (a decoding loop). The report header shows the value. Compare two reports by hand: one run with the flag, one without.
 - Compare the text with the audio by ear. Note word errors, names and numbers. Then choose the default model and VAD in `asr.toml`.
 - If both models make many Finnish errors, a Finnish fine-tune is the next step (ADR 0004). Ask first.
+
+### WER against your Corrections
+
+`benchmark` measures the WER of each run against the newest Correction of each Record. A Record without a Correction gets no WER. Stdout and the report show two numbers per run, and a total per model, setup and VAD:
+
+- `WER 23.5% (8/34)`: 8 wrong, missing or extra words for 34 words in the Correction. Case and punctuation count.
+- `norm`: the same without case, and without punctuation at the start and end of a word. `linja-auto` stays one word.
+- The total is the sum of word errors over the sum of words, so a long clip weighs more than a short one. It uses only the clips that have a Correction and a good run in every group ("over k of n clips").
+- A decoding loop can give more than 100%. A run with no text gives 100%.
+
+Rules for a Correction:
+
+- Write the words as said (colloquial Finnish). WER never changes colloquial words to standard Finnish.
+- Put speech to someone else in the middle, such as to a pet, in `( … )`. The words count; the parentheses do not. Any other mark counts as words.
+
+No rule removes these WER sources: digits against number words (`2` / `kaksi`), a compound as one word or as two, and fillers that you kept and Whisper dropped. Do not tune a setting against them.
+
+Bias: each Correction started from one model's text. An error that you did not hear counts as correct for that model. Each clip in the report shows the model that its Correction chain starts from, and the date of the Correction. A Correction from before 2026-11-28 can hold standard Finnish forms. Compare the WER of those clips with the newer clips before you trust a small difference between models.
 
 MP3 input through `faster-whisper` is first tested at this gate. The automated tests use WAV only.
 

@@ -1,8 +1,9 @@
-"""`benchmark`: compare models and VAD on chosen Records (ADR 0004, M2 slice s2g).
+"""`benchmark`: compare models and VAD on chosen Records (ADR 0004, M2 slice s2g; WER in M3 slice B).
 
 The report holds transcript text, so it is a mode-600 file in a mode-700 folder
-under the State root. Stdout gets counts and timings only. Nothing here writes
-a Record, takes the archive lock or appends to changes.jsonl.
+under the State root. Stdout gets counts, timings and WER numbers only. Nothing here
+writes a Record, takes the archive lock or appends to changes.jsonl. Neither stdout nor
+the report holds Correction text.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from . import asr, backup_log, store
+from . import asr, backup_log, correct, store, wer
 from . import records as rec
 from . import asr_faster_whisper as fw
 from .archive import Archive, ArchiveError
@@ -31,6 +32,10 @@ class Clip:
     source: str
     recorded_at: str | None
     duration: float | None  # from the Record (WAV only); the engine's value wins
+    correction_id: str | None = None  # the newest Correction: the WER reference
+    correction_date: str = ""  # its created_at date: Corrections before 2026-11-28 may hold standard Finnish
+    reference: str | None = field(default=None, repr=False)  # its text; never printed
+    chain_model: str | None = None  # model of the Transcription that the Correction chain starts from
 
 
 @dataclass(frozen=True)
@@ -60,6 +65,8 @@ class Run:
     trace: list = field(default_factory=list)  # language decisions per window (see backend.last_trace)
     segments: list[asr.Segment] = field(default_factory=list)
     error: str = ""
+    strict: wer.Score | None = None  # None: no Correction, or the run failed
+    norm: wer.Score | None = None
 
     def rtf(self) -> float | None:
         if self.elapsed is None or not self.audio_seconds:
@@ -106,8 +113,15 @@ def prepare_clips(archive: Archive, ids: list[str]) -> list[Clip]:
             problems.append(f"{rec_id}: Original does not match its hash; run verify")
             continue
         source = record["sources"][0].get("source_filename", "") if record["sources"] else ""
-        clips.append(Clip(rec_id, original, source, record["time"].get("recorded_at_candidate"),
-                          audio.get("duration_seconds")))
+        clip = Clip(rec_id, original, source, record["time"].get("recorded_at_candidate"),
+                    audio.get("duration_seconds"))
+        if record["corrections"]:  # never a Transcription: that would score ASR against ASR
+            newest = record["corrections"][-1]
+            clip.correction_id, clip.reference = newest["id"], newest["text"]
+            clip.correction_date = str(newest.get("created_at", ""))[:10]
+            root = correct.chain_root(record)
+            clip.chain_model = next((t.get("model") for t in record["transcriptions"] if t["id"] == root), None)
+        clips.append(clip)
     if problems:
         raise ArchiveError("benchmark stopped before any ASR: " + "; ".join(problems))
     return clips
@@ -146,12 +160,51 @@ def _vad(on: bool) -> str:
 
 
 def _line(run: Run) -> str:
-    """Counts and timings only. Never transcript text."""
+    """Counts, timings and WER numbers only. Never transcript or Correction text."""
     parts = [run.record_id, run.model, f"VAD {_vad(run.vad)}"]
     if run.error:
         return "  ".join(parts + ["error", f"({run.error})"])
-    return "  ".join(parts + [f"{run.device}/{run.compute_type}", f"{_fmt(run.elapsed)}s",
-                              f"RTF {_fmt(run.rtf(), 2)}", f"{len(run.segments)} segment(s)"])
+    parts += [f"{run.device}/{run.compute_type}", f"{_fmt(run.elapsed)}s",
+              f"RTF {_fmt(run.rtf(), 2)}", f"{len(run.segments)} segment(s)"]
+    if run.strict is not None:
+        parts += [f"WER {run.strict}", f"norm {run.norm}"]
+    return "  ".join(parts)
+
+
+def run_text(segments: list[asr.Segment]) -> str:
+    """The run's text, joined as transcribe joins a Transcription's text."""
+    return " ".join(s.text.strip() for s in segments if s.text.strip())
+
+
+def _score(run: Run, clip: Clip) -> None:
+    if clip.reference is None:
+        return
+    text = run_text(run.segments)
+    run.strict = wer.score(clip.reference, text)
+    run.norm = wer.score(clip.reference, text, normalised=True)
+
+
+def wer_totals(clips: list[Clip], runs: list[Run]) -> tuple[list[str], dict[tuple, tuple[wer.Score, wer.Score]]]:
+    """Totals per (model, setup, VAD) group over the same clips for every group.
+
+    A clip counts when it has a Correction and a good run in every group that has at least one good run
+    (a model that did not load, or a group cut off by Ctrl-C, does not shrink the set to nothing).
+    """
+    groups = list(dict.fromkeys((r.model, r.setup, r.vad) for r in runs if not r.error))
+    good = {(r.record_id, r.model, r.setup, r.vad): r for r in runs if not r.error and r.strict is not None}
+    common = [c.record_id for c in clips if c.reference is not None
+              and all((c.record_id,) + g in good for g in groups)]
+    totals = {g: (wer.total(good[(i,) + g].strict for i in common), wer.total(good[(i,) + g].norm for i in common))
+              for g in groups}
+    return common, totals
+
+
+def _total_lines(clips: list[Clip], runs: list[Run]) -> list[str]:
+    if not any(c.reference is not None for c in clips):
+        return ["WER: no Record has a Correction"]
+    common, totals = wer_totals(clips, runs)
+    return [f"total {model}  setup {setup}  VAD {_vad(vad)}  WER {strict}  norm {norm}  "
+            f"over {len(common)} of {len(clips)} clip(s)" for (model, setup, vad), (strict, norm) in totals.items()]
 
 
 def run_benchmark(archive: Archive, ids: list[str], configs: list[fw.AsrConfig], vads: list[bool],
@@ -208,6 +261,7 @@ def run_benchmark(archive: Archive, ids: list[str], configs: list[fw.AsrConfig],
                             run.after_vad_seconds = after
                             run.language, run.language_probability = (backend.last_language[0] or ""), backend.last_language[1]
                             run.trace = backend.last_trace
+                            _score(run, clip)
                         except Exception as exc:  # KeyboardInterrupt is not caught here
                             run.error = f"{type(exc).__name__}: {exc}"[:300]
                         runs.append(run)
@@ -216,6 +270,8 @@ def run_benchmark(archive: Archive, ids: list[str], configs: list[fw.AsrConfig],
             gc.collect()  # free GPU memory before the next model
     except KeyboardInterrupt:
         interrupted = True
+    for line in _total_lines(clips, runs):
+        notice(line)
     text = render(clips, configs, vads, loads, runs, started_at, interrupted, setups)
     path = write_report(text, report_dir)
     if interrupted:
@@ -238,7 +294,16 @@ def render(clips: list[Clip], configs: list[fw.AsrConfig], vads: list[bool], loa
             f"- beam {base.beam_size}, device setting {base.device}, "
             f"condition on previous text: {'on' if base.condition_on_previous_text else 'off'}",
             "- RTF = ASR seconds / audio seconds (lower is faster). Load time is not in RTF.",
-            "- Times are wall-clock on this PC; the first run of a model can be slower, and the first VAD-on run also loads the VAD model.", "",
+            "- Times are wall-clock on this PC; the first run of a model can be slower, and the first VAD-on run also loads the VAD model.",
+            "- WER is against the newest Correction of each Record, as rate (word errors/words in the Correction). "
+            "WER counts case and punctuation; WER norm does not (punctuation only at word ends). "
+            "Colloquial words, digits, compounds and fillers are never changed. Words in ( ) count; the ( ) do not.",
+            "- A Correction made from one model's text favours that model; treat a small lead for that model as unproven.",
+            ""]
+    common, totals = wer_totals(clips, runs)
+    with_correction = sum(c.reference is not None for c in clips)
+    out += [f"- WER totals: sum of word errors / sum of words over {len(common)} of {len(clips)} clip(s): "
+            f"those with a Correction ({with_correction}) and a good run in every group.", "",
             "## Models", "", "| model | device | compute | load s | engine | model.bin sha256 | error |",
             "|---|---|---|---|---|---|---|"]
     for load in loads:
@@ -246,8 +311,8 @@ def render(clips: list[Clip], configs: list[fw.AsrConfig], vads: list[bool], loa
                    f"{_fmt(load.load_seconds)} | {load.engine_version or '-'} | "
                    f"{(load.model_sha256 or '-')[:12]} | {_cell(load.error)} |")
     out += ["", "## Summary", "",
-            "| model | setup | VAD | device | runs ok | errors | audio s | after VAD s | ASR s | RTF |",
-            "|---|---|---|---|---|---|---|---|---|---|"]
+            "| model | setup | VAD | device | runs ok | errors | audio s | after VAD s | ASR s | RTF | WER | WER norm |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for load, setup, vad in ((l, s, v) for l in loads for s in setups for v in vads):
         group = [r for r in runs if r.model == load.model and r.setup == setup.label and r.vad == vad]
         ok = [r for r in group if not r.error]
@@ -255,23 +320,27 @@ def render(clips: list[Clip], configs: list[fw.AsrConfig], vads: list[bool], loa
         after = _sum(r.after_vad_seconds for r in ok)
         asr_s = _sum(r.elapsed for r in ok)
         rtf = asr_s / audio if audio and asr_s is not None else None
+        strict, norm = totals.get((load.model, setup.label, vad), ("-", "-"))
         out.append(f"| {load.model} | {setup.label} | {_vad(vad)} | {load.device or '-'} | {len(ok)} | "
-                   f"{len(group) - len(ok)} | {_fmt(audio)} | {_fmt(after)} | {_fmt(asr_s)} | {_fmt(rtf, 2)} |")
+                   f"{len(group) - len(ok)} | {_fmt(audio)} | {_fmt(after)} | {_fmt(asr_s)} | {_fmt(rtf, 2)} | "
+                   f"{strict} | {norm} |")
     for clip in clips:
         out += ["", f"## {clip.record_id}", "",
                 f"Original {clip.source or '-'}; recorded {clip.recorded_at or 'unknown'}.", "",
-                "| model | setup | VAD | device | ASR s | RTF | audio s | after VAD s | segments | mean avg_logprob |",
-                "|---|---|---|---|---|---|---|---|---|---|"]
+                _reference_line(clip), "",
+                "| model | setup | VAD | device | ASR s | RTF | audio s | after VAD s | segments | mean avg_logprob "
+                "| WER | WER norm |",
+                "|---|---|---|---|---|---|---|---|---|---|---|---|"]
         mine = [r for r in runs if r.record_id == clip.record_id]
         for r in mine:
             if r.error:
-                out.append(f"| {r.model} | {r.setup} | {_vad(r.vad)} | - | error: {_cell(r.error)} | | | | | |")
+                out.append(f"| {r.model} | {r.setup} | {_vad(r.vad)} | - | error: {_cell(r.error)} | | | | | | | |")
                 continue
             logprobs = [s.avg_logprob for s in r.segments if s.avg_logprob is not None]
             mean = sum(logprobs) / len(logprobs) if logprobs else None
             out.append(f"| {r.model} | {r.setup} | {_vad(r.vad)} | {r.device}/{r.compute_type} | {_fmt(r.elapsed)} | "
                        f"{_fmt(r.rtf(), 2)} | {_fmt(r.audio_seconds)} | {_fmt(r.after_vad_seconds)} | "
-                       f"{len(r.segments)} | {_fmt(mean, 2)} |")
+                       f"{len(r.segments)} | {_fmt(mean, 2)} | {r.strict or '-'} | {r.norm or '-'} |")
         for r in mine:
             if r.error:
                 continue
@@ -282,6 +351,14 @@ def render(clips: list[Clip], configs: list[fw.AsrConfig], vads: list[bool], loa
             for s in r.segments:
                 out.append(f"- `{_clock(s.start)}-{_clock(s.end)}` {s.text.strip()}")
     return "\n".join(out) + "\n"
+
+
+def _reference_line(clip: Clip) -> str:
+    if clip.correction_id is None:
+        return "No Correction: no WER."
+    return (f"WER reference: Correction {clip.correction_id} of {clip.correction_date or 'unknown date'}; "
+            f"its chain starts from a "
+            f"{clip.chain_model or 'unknown-model'} Transcription.")
 
 
 def _sum(values) -> float | None:

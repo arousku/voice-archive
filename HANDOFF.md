@@ -2,11 +2,11 @@
 
 Milestone: M2 Local Finnish transcription (owner-approved 2026-11-04). M3 is approved for the labelling tools only. M1 closed (ADR 0003).
 Branch: m3-labels (not pushed). main = origin/main = d092701. Commit per slice. Push only on owner approval.
-Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Default prompt a2b, English only. `--think` and `--prompt grouped` are test options.
+Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B (WER in `benchmark`) done. Default prompt a2b, English only. `--think` and `--prompt grouped` are test options.
 Tests: an empty `/tmp/.git` exists (owner may `rmdir /tmp/.git`), so run `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. Slice B: WER in `benchmark` against the newest Correction (no Name list), `large-v3` against `large-v3-turbo`. Optional: owner corrects S2-4. Sonnet 5.5, medium, advisor before the commit.
+1. OWNER: run `va benchmark` on the 9 clips (ids: LOG slice B); paste only the `total` and WER lines. Optional first: re-check the 4 item-test Corrections (2026-11-22) for standard Finnish forms; correct S2-4.
 2. Names slice (LOG 2026-11-28 Q1-Q9): Name list in the Archive root, `hotwords` on/off by WER; then the prompt use, tuning clips only.
 3. Holdout run, once, with the best variant (AGENTS.md holdout rule).
 4. A written decision on a remote ceiling test. Then slice C: ADR 0005 amendment (item types and Stale, English only, decisions below, a question is not a todo).
@@ -24,7 +24,7 @@ Tests: an empty `/tmp/.git` exists (owner may `rmdir /tmp/.git`), so run `mkdir 
   - processing.preservation stays unused; remove at next schema change.
   - s1c: password file not mode 600 (group/other bits) = hard stop. Owner confirmed 2026-11-03: keep the hard stop.
 - 2026-11-22 (goes into ADR 0005 in slice C): machine text gets the gist (a pointer, labelled machine-written) and the listen line; items only from a Correction; one account is one Memory (GLOSSARY); every Item is a proposal until accepted, no auto todo list yet (reopen after todo precision on machine text is measured; a future auto list shows the span, not the English summary); no remote LLM and no cloud ASR (AGENTS.md privacy defaults) until a written decision.
-- 2026-11-28: a Correction keeps the words as said (colloquial, not standard Finnish). Slice B reports strict WER and WER without case and punctuation.
+- 2026-11-28: a Correction keeps the words as said (colloquial, not standard Finnish). Slice B reports strict WER and WER without case and punctuation. WER method: LOG slice B.
 
 ## Open gaps
 - Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.

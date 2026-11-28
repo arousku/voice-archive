@@ -44,6 +44,10 @@ _Avoid_: Annotation, ground truth
 One event of importing an Original from a source file. A Record lists many occurrences when the same bytes arrive more than once.
 _Avoid_: Source, import, copy
 
+**WER**:
+The share of the words in the newest Correction of a Record that one ASR run got wrong. Each wrong, missing or extra word counts once, and the count is divided by the number of words in the Correction. Strict WER counts case and punctuation; normalised WER ignores case and punctuation at word ends; neither changes colloquial words to standard Finnish.
+_Avoid_: Accuracy, error rate (alone), score (alone)
+
 ### Items
 
 **Item**:
