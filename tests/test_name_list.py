@@ -160,19 +160,29 @@ class CountNamesTests(unittest.TestCase):
         correction = "Aino ja Väinö menivät. Ainolle soitettiin, ja Pikku-Myy nukkui."
         text = "aino ja väinö menivät. Ainon soitettiin ja pikku myy nukkui."
         # Correction: Aino x2 (Aino, Ainolle), Väinö x1, Pikku-Myy x1 = 4.
-        # Run: aino x2 (aino, Ainon), väinö x1, "pikku myy" is two words and matches nothing = 3 found.
-        self.assertEqual(names.count_names(correction, text, self.list), (3, 4))
+        # Run: aino x2 (aino, Ainon), väinö x1, "pikku myy" is two words and matches nothing = 3 found, 0 extra.
+        self.assertEqual(names.count_names(correction, text, self.list), (3, 4, 0))
 
     def test_extra_names_in_the_run_never_make_up_for_missing_ones(self):
-        self.assertEqual(names.count_names("Aino ja Väinö", "Aino Aino Aino", self.list), (1, 2))
+        # Aino: 1 in the Correction, 3 in the run = found 1, extra 2. Väinö: 1 and 0 = found 0.
+        self.assertEqual(names.count_names("Aino ja Väinö", "Aino Aino Aino", self.list), (1, 2, 2))
+
+    def test_extra_is_per_list_word_so_a_missing_name_never_hides_an_added_one(self):
+        # Aino: 2 in the Correction, 0 in the run. Väinö: 1 and 3 = found 1, extra 2.
+        # A net count (run 3 minus Correction 3) would give 0 extra.
+        self.assertEqual(names.count_names("Aino Aino Väinö", "Väinö Väinö Väinö", self.list), (1, 3, 2))
 
     def test_no_names_in_the_correction(self):
-        self.assertEqual(names.count_names("hei maailma", "Aino", self.list), (0, 0))
+        # The run added one name that the Correction does not have at all.
+        self.assertEqual(names.count_names("hei maailma", "Aino", self.list), (0, 0, 1))
 
     def test_the_longest_list_word_wins(self):
         short = names.NameList((names.Entry("Eli", "x"), names.Entry("Elina", "y")), "0" * 64)
         # "Elina" in the Correction is Elina, not Eli; the run wrote "Eli", so Elina is not found.
-        self.assertEqual(names.count_names("Elina tuli", "Eli tuli", short), (0, 1))
+        # "Eli" in the run is Eli, an extra name, not a found Elina.
+        self.assertEqual(names.count_names("Elina tuli", "Eli tuli", short), (0, 1, 1))
+        # The other way: the run wrote "Elina" for the Correction's "Eli": nothing found, one extra.
+        self.assertEqual(names.count_names("Eli tuli", "Elina tuli", short), (0, 1, 1))
 
 
 class BackendTests(ArchiveTestCase):
@@ -363,17 +373,20 @@ class BenchmarkTests(tb.BenchmarkBase):
         write_list(self.root)
         self.transcribe_and_correct(HELLO, "Aino ja Väinö soittivat Ainolle")  # 3 name words
         self.transcribe_and_correct(WORLD, "hei maailma")  # none
-        texts = {("large-v3", self.files[HELLO]): "aino ja vainö soittivat Ainolle",  # Väinö missed: 2/3
-                 ("large-v3", self.files[WORLD]): "hei maailma"}
+        texts = {("large-v3", self.files[HELLO]): "aino ja vainö soittivat Ainolle",  # Väinö missed: 2/3 +0
+                 ("large-v3", self.files[WORLD]): "hei Aino maailma"}  # a name the Correction lacks: 0/0 +1
         path = self.bm(with_tokenizer(tb.text_model(texts)))
         for label in ("fi+names", "fi"):
-            self.assertIn("names 2/3", self.line(HELLO, label))
-            self.assertIn("names 0/0", self.line(WORLD, label))
+            self.assertTrue(self.line(HELLO, label).endswith("  names 2/3 +0"), self.line(HELLO, label))
+            self.assertTrue(self.line(WORLD, label).endswith("  names 0/0 +1"), self.line(WORLD, label))
         for label in ("fi+names", "fi"):
             (total,) = [x for x in self.lines if x.startswith(f"total large-v3  setup {label}  VAD on")]
-            self.assertIn("names 2/3  over 2 of 2 clip(s)", total)
+            self.assertIn("  names 2/3 +1  over 2 of 2 clip(s)", total)
         report = path.read_text(encoding="utf-8")
-        self.assertIn("| 2/3 |", report)
+        self.assertEqual(report.count("| 2/3 +1 |"), 2)  # Summary: one row per setup
+        self.assertEqual(report.count("| 2/3 +0 |"), 2)  # HELLO table
+        self.assertEqual(report.count("| 0/0 +1 |"), 2)  # WORLD table
+        self.assertIn("+x: per list word, the run has that many more than the Correction", self.header(path))
         for line in report.splitlines():
             if line.startswith("| model "):
                 header_cells = line.count("|")
@@ -387,7 +400,7 @@ class BenchmarkTests(tb.BenchmarkBase):
         model = with_tokenizer(tb.text_model(texts))
         self.bm(model, "off")
         self.assertTrue(all(r[2]["hotwords"] is None for r in model.runs if isinstance(r[1], str)))
-        self.assertIn("names 1/1", self.line(HELLO, "fi"))
+        self.assertIn("names 1/1 +0", self.line(HELLO, "fi"))
         self.assertEqual(model.hf_tokenizer.seen, [])
 
     def test_on_without_the_file_stops_before_any_load(self):

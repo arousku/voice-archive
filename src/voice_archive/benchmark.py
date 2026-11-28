@@ -71,7 +71,7 @@ class Run:
     error: str = ""
     strict: wer.Score | None = None  # None: no Correction, or the run failed
     norm: wer.Score | None = None
-    names: tuple[int, int] | None = None  # (found, in the Correction); None: no Name list or no Correction
+    names: tuple[int, int, int] | None = None  # (found, in the Correction, extra); None: no list or no Correction
 
     def rtf(self) -> float | None:
         if self.elapsed is None or not self.audio_seconds:
@@ -179,8 +179,8 @@ def _line(run: Run) -> str:
     return "  ".join(parts)
 
 
-def _names(counts: tuple[int, int] | None) -> str:
-    return "-" if counts is None else f"{counts[0]}/{counts[1]}"
+def _names(counts: tuple[int, int, int] | None) -> str:
+    return "-" if counts is None else f"{counts[0]}/{counts[1]} +{counts[2]}"
 
 
 def run_text(segments: list[asr.Segment]) -> str:
@@ -213,12 +213,12 @@ def wer_totals(clips: list[Clip], runs: list[Run]) -> tuple[list[str], dict[tupl
     return common, totals
 
 
-def name_totals(common: list[str], runs: list[Run]) -> dict[tuple, tuple[int, int]]:
-    """Name counts per (model, setup, VAD) group over the same clips as the WER totals."""
+def name_totals(common: list[str], runs: list[Run]) -> dict[tuple, tuple[int, int, int]]:
+    """Name counts (found, in the Correction, extra) per (model, setup, VAD) group over the WER clips."""
     good = {(r.record_id, r.model, r.setup, r.vad): r.names for r in runs if not r.error and r.names is not None}
     groups = list(dict.fromkeys(key[1:] for key in good))
-    return {g: (sum(good[(i,) + g][0] for i in common if (i,) + g in good),
-                sum(good[(i,) + g][1] for i in common if (i,) + g in good)) for g in groups}
+    return {g: tuple(sum(good[(i,) + g][part] for i in common if (i,) + g in good) for part in range(3))
+            for g in groups}
 
 
 def _total_lines(clips: list[Clip], runs: list[Run]) -> list[str]:
@@ -326,7 +326,8 @@ def _name_list_line(name_list: names.NameList | None, setups: list[Setup], loads
     return (f"- name list: {used} (+names = its words as hotwords); {len(name_list.words())} words, "
             f"{'-' if tokens is None else tokens} of {names.TOKEN_CAP} tokens, sha {name_list.sha256[:8]}. "
             f"names k/n: of the n Name list words in the Correction (a word that starts with a list word, "
-            f"case ignored), the run has k.")
+            f"case ignored), the run has k. +x: per list word, the run has that many more than the Correction "
+            f"(names that the run added).")
 
 
 def render(clips: list[Clip], configs: list[fw.AsrConfig], vads: list[bool], loads: list[ModelLoad],

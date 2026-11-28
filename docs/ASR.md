@@ -171,7 +171,7 @@ voice-archive benchmark --archive "$VOICE_ARCHIVE_ROOT" <id>... --models large-v
 ```
 
 - `+names` in the setup label means the list was on. The model loads once.
-- `names k/n`: the Correction has n Name list words (an inflected form counts for its base form), and the run has k of them. The totals line sums it.
+- `names k/n +x`: the Correction has n Name list words (an inflected form counts for its base form), and the run has k of them. x counts the names that the run added: per list word, the run count minus the Correction count, when that is more than 0. A clip with no names can show `0/0 +1`. The totals line sums all three.
 - Stdout and the report header show the word count, the token count and a hash prefix, never a word.
 - Whisper reads `hotwords` as earlier speech, not as a word bonus. It can write a name in a clip where nobody said one, mainly in short or silent clips. Check the WER of the clips with no names in both groups.
 - The `off` group must give the same WER as a run without the flag. If it does not, compare `on` with the `off` group of the same report.

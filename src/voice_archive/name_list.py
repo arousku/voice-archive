@@ -147,12 +147,15 @@ def _key(word: str, prefixes: list[str]) -> str | None:
     return next((p for p in prefixes if word.startswith(p)), None)
 
 
-def count_names(correction: str, text: str, name_list: NameList) -> tuple[int, int]:
-    """(found, total): Name list occurrences in the Correction, and how many of them the run text also has.
+def count_names(correction: str, text: str, name_list: NameList) -> tuple[int, int, int]:
+    """(found, total, extra): Name list occurrences in the Correction, how many of them the run text also
+    has, and how many more the run text has than the Correction.
 
     Normalised words (as in WER). A word counts for a list word when it starts with it, ignoring case,
     so an inflected form (`Ainolle`) counts for its base form (`Aino`). Per list word, found is the
-    smaller of the two counts, so an extra name in the run never makes up for a missing one.
+    smaller of the two counts, so an extra name in the run never makes up for a missing one; extra is
+    the run count minus the Correction count when that is more than 0, also for a list word that the
+    Correction does not have.
     """
     prefixes = sorted({w.casefold() for w in name_list.words()}, key=len, reverse=True)
 
@@ -165,4 +168,5 @@ def count_names(correction: str, text: str, name_list: NameList) -> tuple[int, i
         return out
 
     ref, hyp = counts(correction), counts(text)
-    return sum(min(n, hyp.get(k, 0)) for k, n in ref.items()), sum(ref.values())
+    return (sum(min(n, hyp.get(k, 0)) for k, n in ref.items()), sum(ref.values()),
+            sum(max(0, n - ref.get(k, 0)) for k, n in hyp.items()))
