@@ -1,12 +1,12 @@
 # HANDOFF (max 40 lines, 4 000 bytes; history in docs/LOG.md)
 
 Milestone: M2 Local Finnish transcription (approved 2026-11-04); M3 approved for labelling tools only; M1 closed (ADR 0003).
-Branch: m3-labels (not pushed); names part 2 on names-2 (owner fast-forwards). main = origin/main = d092701. Commit per slice; push only on owner approval.
-Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B (WER) done; baseline norm 27.8% (101/363). `hotwords` closed (R2, LOG). Default prompt a2b, English only. `--think`, `--prompt grouped`: test options. `--name-list on,off` built (ADR 0005 2026-11-29), not yet run.
+Branch: m3-labels (not pushed); names part 2 result on names-2 (owner fast-forwards). main = origin/main = d092701. Commit per slice; push only on owner approval.
+Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B (WER) done; baseline norm 27.8% (101/363). `hotwords` closed (R2, LOG). Default prompt a2b, English only. `--think`, `--prompt grouped`: test options. Name list in the prompt closed (2 fewer name errors, 3 needed; ADR 0005 2026-11-29).
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. Owner first corrects rec-295756ad1464bf1e, rec-a87a637765a84f79, rec-a6921f8b5eb07d72; then runs `--prompt grouped --name-list on,off` on these + 4 tuning clips, with the full Name list (not the R2 5-word one), counts name errors in the report, and applies the stop rule (ADR 0005; fixed, no prompt change to pass).
+1. Grill the voice of gist and summary lines: owner finds passive awkward, suggests first or third person (changes ADR 0005 "passive summary line"). Also: a gist stated untrue things. Then a prompt variant on tuning clips, before the holdout.
 2. Holdout run, once, with the best variant (AGENTS.md holdout rule).
 3. Decide in writing on a remote ceiling test. Then slice C: ADR 0005 amendment (item types and Stale, English only, decisions below, a question is not a todo).
 4. Later: test the docs' CLI flags against the parser.
