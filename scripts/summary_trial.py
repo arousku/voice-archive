@@ -2,9 +2,10 @@
 
 This is a trial script, not a product feature. It reads Records, sends the newest text (Correction, else
 Transcription) to a local Ollama server on this machine, checks the answer in code and prints the result.
-Without --name-list it writes nothing: no file, no Record, no log. It prints spans and one gist line, not the
-full text. With --name-list it prints counts and ids only, and writes one private report (mode 600) with the
-lines to <State root>/summary-trials/. It never writes into the Archive root (ADR 0005 amendment 2026-11-29).
+Without --name-list or a list of prompts it writes nothing: no file, no Record, no log. It prints spans and
+one gist line, not the full text. With --name-list, or with --prompt and two or more variants (grouped,notes), it
+prints counts and ids only, and writes one private report (mode 600) with the lines to
+<State root>/summary-trials/. It never writes into the Archive root (ADR 0005 amendments 2026-11-29).
 
 The owner runs it on the real archive. A coding agent never does. Tests use fictional text and a fake client.
 
@@ -13,13 +14,14 @@ The owner runs it on the real archive. A coding agent never does. Tests use fict
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --think       # thinking on (the thinking text is never printed)
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped  # one topic is one item
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped --name-list on,off  # Name list test
+    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped,notes  # voice test: both prompts
     .venv/bin/python scripts/summary_trial.py --numbers rec-0123... rec-4567...  # segment numbers, no model, no text
     .venv/bin/python scripts/summary_trial.py --numbers --all                    # the same for every Record with a Transcription
 
 Rules (ADR 0005 and AGENTS.md):
 - Text goes only to 127.0.0.1, localhost or ::1. Any other host is refused. OLLAMA_HOST is not read.
-- The model never decides alone. A span that is not in the text, or a summary or gist with a name, a date or a
-  number that is not in its source, is shown with the reason. It is never dropped without a word.
+- The model never decides alone. A span that is not in the text, or a summary or gist with a name, a date, a
+  number or a family word that is not in its source, is shown with the reason. It is never dropped without a word.
 - A text the quality gate or the model calls unclear, or an empty text, gives "text unclear, please listen"
   and no summary. The gate runs in code before the model and judges only machine text (a Correction is the
   owner's own). Its thresholds come from the owner's table (see GATE); `--numbers --all` shows what it would stop.
@@ -117,7 +119,25 @@ _GROUP_OLD = '1. "span" is copied exactly from the transcript, character by char
 _GROUP_NEW = (_GROUP_OLD + "   One story or one topic is one item: put all its sentences in one item, with one span that holds\n"
               "   them all.\n")
 assert _GROUP_OLD in PROMPT
-PROMPTS = {"a2b": PROMPT, "grouped": PROMPT.replace(_GROUP_OLD, _GROUP_NEW)}
+_GROUPED = PROMPT.replace(_GROUP_OLD, _GROUP_NEW)
+# "notes" is grouped with two blocks replaced (ADR 0005 amendment 2026-11-29, voice): the gist is a topic list,
+# and a summary line has no subject. The last sentence of rule 2 keeps its old negative wording on purpose.
+_GIST_OLD = 'First write "gist": one line in English that says what the recording is about. Use only what the text says.\n'
+_GIST_NEW = ('First write "gist": one line in English that lists one to five topics of the recording, separated by commas. A topic\n'
+             'is a thing, a place, an activity or a person, in one to three words. Write the topics in lower case; a name keeps\n'
+             'its capital. Use only topics that the text mentions.\n')
+_RULE2_OLD = ('2. "summary" is one line in English. It holds only facts that are in the span. Write names as they are in the\n'
+              '   span. Do not add a name, a date, a number, a time or a deadline that is not in the span.\n')
+_RULE2_NEW = ('2. "summary" is one short note in English with no subject, like a diary entry: begin with the verb or the thing.\n'
+              '   When the text says that another person did something, begin with that person. Refer to a person with the text\'s\n'
+              '   own word for them: a name exactly as it is in the span, a family word in English. Where you would write "he" or\n'
+              '   "she", repeat that word. With no such word, leave the person out. Say who did something only when the text says\n'
+              '   who. Join a place or a reason to an event only when the text joins them. It holds only facts that are in the\n'
+              '   span. Write names as they are in the span. Do not add a name, a date, a number, a time or a deadline that is\n'
+              '   not in the span.\n')
+assert _GIST_OLD in _GROUPED and _RULE2_OLD in _GROUPED
+PROMPTS = {"a2b": PROMPT, "grouped": _GROUPED,
+           "notes": _GROUPED.replace(_GIST_OLD, _GIST_NEW).replace(_RULE2_OLD, _RULE2_NEW)}
 DEFAULT_PROMPT = "a2b"
 
 
@@ -395,6 +415,81 @@ LABELS = {"number": "number", "date": "date", "time": "time word", "holiday": "h
 # Capitalised words that are not names: the language adjectives the prompt itself uses.
 NOT_NAMES = {"finnish", "czech", "english"}
 
+# Family words (ADR 0005 amendment 2026-11-29, voice; table in docs/plans/2026-11-29-voice-slice.md). An English
+# family word in a line needs a Finnish or Czech form of the same family member in the source. Stems match the
+# start of a source word; the longest stem wins, so "manželka" (wife) is not "manžel" (husband) and "bratranec"
+# (cousin) is not "bratr" (brother). A leading "pikku" or "iso" is taken off only when the whole word matches no
+# stem, so "isoäiti" stays grandmother and is not mother. Short Czech words match only as exact forms. Left out on
+# purpose, because they also mean any man or woman: mies, ukko, muija, eukko, žena.
+# member: (English words, stems, exact forms)
+FAMILY = {
+    "wife": (("wife", "wives"), ("vaimo", "manželk"), ()),
+    "husband": (("husband", "husbands"), ("aviomie", "manžel"), ()),
+    "child": (("child", "children", "kid", "kids"),
+              ("lapsi", "lapse", "lapsu", "lasta", "lasten", "laps", "muksu", "tenav", "penska", "kakara",
+               "dítě", "dítět", "dět"), ()),
+    "baby": (("baby", "babies"), ("vauva", "mimin"), ()),
+    "son": (("son", "sons", "boy", "boys"), ("poika", "poja", "poiki", "poji", "kluk", "klouč"), ("syn",)),
+    "daughter": (("daughter", "daughters", "girl", "girls"),
+                 ("tytär", "tyttär", "tytt", "tytö", "likka", "likan", "dcer", "holk", "holčič"), ()),
+    "mother": (("mother", "mothers", "mom", "mum", "mommy"),
+               ("äiti", "äidi", "äite", "mutsi", "mami", "mamin", "matk", "matce"), ("máma",)),
+    "father": (("father", "fathers", "dad", "daddy"), ("isä", "isi", "iskä", "faija", "tatín", "otec", "otc"),
+               ("táta",)),
+    "parent": (("parent", "parents"), ("vanhem", "rodič"), ()),
+    "grandmother": (("grandmother", "grandmothers", "grandma", "granny"),
+                    ("mummi", "mummo", "mumm", "isoäi", "isoäid", "mamma", "babič"), ()),
+    "grandfather": (("grandfather", "grandfathers", "grandpa"),
+                    ("vaari", "ukki", "ukin", "pappa", "papa", "paappa", "isois", "děd"), ()),
+    "grandparent": (("grandparent", "grandparents"), ("isovanhem", "prarodič"), ()),
+    "brother": (("brother", "brothers"), ("veli", "velje", "velji", "broidi", "bratr", "brách"), ()),
+    "sister": (("sister", "sisters"), ("sisko", "sisar", "systeri", "sestr", "ségr"), ()),
+    "sibling": (("sibling", "siblings"), ("sisaru", "sourozen"), ()),
+    "aunt": (("aunt", "aunts"), ("täti", "tädi", "teta", "tety", "tetu", "tetě"), ()),
+    "uncle": (("uncle", "uncles"), ("setä", "sedä", "eno", "strýc", "strejd"), ()),
+    "cousin": (("cousin", "cousins"), ("serkku", "serku", "bratranec", "sestřenic"), ()),
+    "family": (("family", "families"), ("perhe", "rodin"), ()),
+}
+# A wider word also accepts the source words of the members it covers ("child" passes for a son).
+FAMILY_COVERS = {"child": ("son", "daughter", "baby"), "parent": ("mother", "father"),
+                 "grandparent": ("grandmother", "grandfather"), "sibling": ("brother", "sister")}
+EN_FAMILY = {word: member for member, (words, _, _) in FAMILY.items() for word in words}
+FAMILY_ACCEPTS = {member: {member, *FAMILY_COVERS.get(member, ())} for member in FAMILY}
+_FAMILY_STEMS = sorted(((stem, member) for member, (_, stems, _) in FAMILY.items() for stem in stems),
+                       key=lambda pair: -len(pair[0]))
+_FAMILY_EXACT = {form: member for member, (_, _, forms) in FAMILY.items() for form in forms}
+_FAMILY_PREFIXES = ("pikku", "iso")
+
+
+def _family_stem(word: str) -> str | None:
+    if word in _FAMILY_EXACT:
+        return _FAMILY_EXACT[word]
+    for stem, member in _FAMILY_STEMS:
+        if word.startswith(stem):
+            return member
+    return None
+
+
+def family_member(word: str) -> str | None:
+    """The family member that a Finnish or Czech source word names, or None. `word` is lower case."""
+    member = _family_stem(word)
+    if member is None:
+        for prefix in _FAMILY_PREFIXES:
+            if word.startswith(prefix) and len(word) > len(prefix):
+                member = _family_stem(word[len(prefix):])
+                break
+    return member
+
+
+# A voice line (ADR 0005 amendment 2026-11-29, voice): the whole word "I", or "we" or "the speaker" in any case.
+# "my", "our" and "us" do not count: the rule names only these three.
+_VOICE_I = re.compile(r"(?<![\w-])I(?![\w-])")
+_VOICE_OTHER = re.compile(r"(?<![\w-])(?:we|the\s+speaker)(?![\w-])", re.IGNORECASE)
+
+
+def voice_line(line: str) -> bool:
+    return bool(_VOICE_I.search(line) or _VOICE_OTHER.search(line))
+
 
 def _tokens(text: str) -> list[tuple[str, int]]:
     return [(m.group(), m.start()) for m in re.finditer(r"[^\W\d_]+|\d+", text)]
@@ -445,6 +540,7 @@ def written_list_words(line: str, list_words: list[str]) -> list[tuple[str, int,
 def guard_problems(summary: str, source: str, where: str = "span", list_words: list[str] | None = None) -> list[str]:
     """Numbers, dates, time words and names in the summary that are not in the source. Empty list = it passes.
 
+    A family word (wife, child, Grandma ...) needs a Finnish or Czech form of the same member in the source.
     A number, a date (day or month), a time word (tomorrow, today, yesterday, clock) or a holiday name is compared by meaning
     across Finnish and English. A name is a capitalised word that does not start a sentence, is not a language
     adjective and has more than one letter; it counts as found when its first 5 letters start a word of the
@@ -455,6 +551,7 @@ def guard_problems(summary: str, source: str, where: str = "span", list_words: l
     source (name_list.present); the other checks skip it.
     """
     source_words = [w.lower() for w, _ in _tokens(source)]
+    source_members = {m for w in source_words if (m := family_member(unicodedata.normalize("NFC", w))) is not None}
     source_keys = _keys(source)
     problems = []
     covered = []
@@ -467,6 +564,11 @@ def guard_problems(summary: str, source: str, where: str = "span", list_words: l
                 problems.append(f"list name {word} is not in the {where}")
     for word, position in _tokens(summary):
         if any(position in span for span in covered):
+            continue
+        member = EN_FAMILY.get(word.lower())
+        if member is not None:  # checked by meaning, also with a capital ("Grandma"): never as a name
+            if not FAMILY_ACCEPTS[member] & source_members:
+                problems.append(f"family word {word} is not in the {where}")
             continue
         key = _word_key(word)
         if key is not None:
@@ -680,12 +782,24 @@ def arm_counts(data: dict, checked: list[dict], gist_problems: list[str], list_w
     }
 
 
-def counts_text(c: dict) -> str:
+NAME_LIST_KEYS = ("span not in text", "summaries dropped", "gist dropped", "list names flagged",
+                  "other names flagged", "list words written", "unclear")
+PROMPTS_KEYS = ("span not in text", "summaries dropped", "gist dropped", "family words flagged",
+                "other names flagged", "voice lines", "unclear")
+
+
+def counts_text(c: dict, keys: tuple[str, ...] = NAME_LIST_KEYS) -> str:
     kinds = ", ".join(f"{kind} {c[kind]}" for kind in TYPES if c[kind])
-    rest = "  ".join(f"{key} {c[key]}" for key in (
-        "span not in text", "summaries dropped", "gist dropped", "list names flagged", "other names flagged",
-        "list words written", "unclear"))
+    rest = "  ".join(f"{key} {c[key]}" for key in keys)
     return f"items {c['items']}" + (f" ({kinds})" if kinds else "") + f"  {rest}"
+
+
+def keep_report(report: list[str], head: int, out) -> None:
+    """Write the private report when any clip added lines to it."""
+    if len(report) > head:
+        path = benchmark.write_report("\n".join(report) + "\n", backup_log.state_root() / REPORT_DIR,
+                                      prefix="summary")
+        out(f"private report (text and names): {path}")
 
 
 def run_clip_name_list(archive, rec_id: str, args, names, client, out, report: list[str], clock) -> dict | None:
@@ -747,10 +861,77 @@ def run_name_list(archive, args, host: str, client, out, clock) -> int:
             total = {key: sum(c[arm][key] for c in clips) for key in clips[0][arm]}
             out(f"total  {arm:<3}  {counts_text(total)}")
     finally:  # also after Ctrl-C or a dead server: keep what the model already answered
-        if len(report) > head:
-            path = benchmark.write_report("\n".join(report) + "\n", backup_log.state_root() / REPORT_DIR,
-                                          prefix="summary")
-            out(f"private report (text and names): {path}")
+        keep_report(report, head, out)
+    return 2 if failed else 0
+
+
+# ---- Two or more prompts (ADR 0005 amendment 2026-11-29, voice) ---------------------------------------------
+# Terminal: counts and ids only. Lines with text go to one private report.
+
+def prompt_counts(data: dict, checked: list[dict], gist_problems: list[str]) -> dict:
+    """Numbers only. `voice lines` counts the gist and every summary line, dropped ones too."""
+    good = data["text_quality"] == "good"
+    lines = ([data["gist"]] if good else []) + [i["summary"] for i in checked]
+    problems = gist_problems + [p for i in checked for p in i["summary_problems"]]
+    return {
+        "unclear": int(not good), "items": len(checked),
+        **{kind: sum(i["type"] == kind for i in checked) for kind in TYPES},
+        "span not in text": sum(not i["span_ok"] for i in checked),
+        "summaries dropped": sum(bool(i["summary_problems"]) for i in checked),
+        "gist dropped": int(bool(gist_problems)),
+        "family words flagged": sum(p.startswith("family word ") for p in problems),
+        "other names flagged": sum(p.startswith("name ") for p in problems),
+        "voice lines": sum(voice_line(line) for line in lines),
+    }
+
+
+def run_clip_prompts(archive, rec_id: str, args, client, out, report: list[str], clock, width: int) -> dict | None:
+    """Every prompt for one clip: {prompt: counts}, or None when no model ran."""
+    source, text, gate, stop = prepare(archive, rec_id)
+    if stop:
+        out(f"{rec_id}  no model run ({'quality gate' if source else 'no text'})")
+        report.extend(["", f"{rec_id}  {stop}", UNCLEAR_LINE])
+        return None
+    results = {}
+    for name in args.prompts:
+        arm_args = argparse.Namespace(**{**vars(args), "prompt": name})
+        payload = build_payload(text, args.model, args.num_ctx, args.think, name)
+        data, message, response, seconds = ask(client, payload, rec_id, args.num_ctx, clock, out)
+        lines, checked, gist_problems = answer_lines(rec_id, source, arm_args, gate, text, data, message, response,
+                                                     seconds, show_dropped=True)
+        report.extend(["", *lines])
+        results[name] = prompt_counts(data, checked, gist_problems)
+        for warning in context_warnings(response, args.num_ctx):
+            out(warning)
+        out(f"{rec_id}  {name:<{width}}  {counts_text(results[name], PROMPTS_KEYS)}")
+    return results
+
+
+def run_prompts(archive, args, host: str, client, out, clock) -> int:
+    client = client or ollama_client(host, show_body=False)  # an error body can repeat the text
+    width = max(len(name) for name in args.prompts)
+    header = f"prompts {', '.join(args.prompts)}"
+    out(header)
+    report = [f"# Summary trial, prompts {','.join(args.prompts)}, {datetime.now():%Y-%m-%d %H:%M}", "",
+              f"**{REPORT_NOTE}**", "", f"model {args.model}, {header}"]
+    head = len(report)
+    clips, failed = [], False
+    try:
+        for rec_id in args.ids:
+            try:
+                results = run_clip_prompts(archive, rec_id, args, client, out, report, clock, width)
+            except ClipError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                failed = True
+                continue
+            if results is not None:
+                clips.append(results)
+        out(f"totals over {len(clips)} of {len(args.ids)} clips")
+        for name in args.prompts if clips else ():
+            total = {key: sum(c[name][key] for c in clips) for key in clips[0][name]}
+            out(f"total  {name:<{width}}  {counts_text(total, PROMPTS_KEYS)}")
+    finally:  # also after Ctrl-C or a dead server: keep what the model already answered
+        keep_report(report, head, out)
     return 2 if failed else 0
 
 
@@ -766,8 +947,9 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
     parser.add_argument("--model", default=DEFAULT_MODEL, help=f"Ollama model tag (default {DEFAULT_MODEL})")
     parser.add_argument("--think", action="store_true",
                         help="ask the model to think first (qwen3 only). The thinking text is never printed")
-    parser.add_argument("--prompt", choices=sorted(PROMPTS), default=DEFAULT_PROMPT,
-                        help=f"named prompt variant (default {DEFAULT_PROMPT})")
+    parser.add_argument("--prompt", default=DEFAULT_PROMPT,
+                        help=f"named prompt variant: {', '.join(sorted(PROMPTS))} (default {DEFAULT_PROMPT}). "
+                             "Two or more with commas (grouped,notes): counts here, lines in a private report")
     parser.add_argument("--name-list", choices=sorted(ARMS),
                         help="test the Name list in the prompt: counts here, lines in a private report")
     parser.add_argument("--host", default=DEFAULT_HOST, help="local Ollama URL (loopback only)")
@@ -780,6 +962,14 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
         parser.error("give Record ids (or --numbers --all)")
     if args.name_list and args.numbers:
         parser.error("--name-list does not work with --numbers")
+    args.prompts = args.prompt.split(",")
+    for name in args.prompts:
+        if name not in PROMPTS:
+            parser.error(f"unknown prompt variant {name!r} (choose from {', '.join(sorted(PROMPTS))})")
+    if len(set(args.prompts)) != len(args.prompts):
+        parser.error("a prompt variant is named twice")
+    if len(args.prompts) > 1 and (args.name_list or args.numbers):
+        parser.error("two or more prompts do not work with --name-list or --numbers")
     failed = False
     try:
         host = check_host(args.host)
@@ -801,6 +991,8 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
             return 2 if failed else 0
         if args.name_list:
             return run_name_list(archive, args, host, client, out, clock)
+        if len(args.prompts) > 1:
+            return run_prompts(archive, args, host, client, out, clock)
         for number, rec_id in enumerate(args.ids):
             if number:
                 out("")

@@ -1149,3 +1149,240 @@ class ManyIdsTests(TrialBase):
         self.assertEqual(code, 2)
         self.assertEqual(len(client.payloads), 1)
         self.assertIn("no such Record", err.getvalue())
+
+
+# ---- voice slice (ADR 0005 amendment 2026-11-29, voice) -------------------------------------------------------
+
+# (English word, a source that holds the member, a source that does not). Each line is "Went with the <word>."
+# The failing sources hold a near miss where there is one: another member, a word left out on purpose, a stem
+# that starts the same.
+FAMILY_ROWS = (
+    ("wife", "Vaimon kanssa kaupassa.", "Miehen kanssa kaupassa."),
+    ("husband", "Aviomieheni soitti.", "Vaimo soitti."),
+    ("child", "Pojan kanssa puistossa.", "Koiran kanssa puistossa."),
+    ("baby", "Vauva nukkui.", "Lapsi nukkui."),
+    ("son", "Poika nukkui.", "Lapsi nukkui."),
+    ("daughter", "Tytär nukkui.", "Poika nukkui."),
+    ("mother", "Äidille soitettiin.", "Isoäidille soitettiin."),
+    ("father", "Isän auto.", "Isoisän auto."),
+    ("parent", "Äidin luona.", "Sedän luona."),
+    ("grandmother", "Mummille soitettiin.", "Äidille soitettiin."),
+    ("grandfather", "Vaarin mökki.", "Isän mökki."),
+    ("grandparent", "Mummolassa.", "Kotona."),
+    ("brother", "Pikkuveli itki.", "Sisko itki."),
+    ("sister", "Siskon synttärit.", "Veljen synttärit."),
+    ("sibling", "Siskon kanssa.", "Serkun kanssa."),
+    ("aunt", "Tädin luona.", "Sedän luona."),
+    ("uncle", "Enon luona.", "Tädin luona."),
+    ("cousin", "Serkun kanssa.", "Siskon kanssa."),
+    ("family", "Perheen kanssa.", "Lapsen kanssa."),
+)
+
+
+class FamilyGuardTests(unittest.TestCase):
+    def test_each_family_word_passes_with_its_member_and_is_flagged_without_it(self):
+        for word, good, bad in FAMILY_ROWS:
+            with self.subTest(word=word):
+                self.assertEqual(trial.guard_problems(f"Went with the {word}.", good), [])
+                self.assertEqual(trial.guard_problems(f"Went with the {word}.", bad),
+                                 [f"family word {word} is not in the span"])
+
+    def test_a_capital_family_word_is_checked_by_meaning_not_as_a_name(self):
+        self.assertEqual(trial.guard_problems("A call to Grandma.", "Soitto mummille."), [])
+        self.assertEqual(trial.guard_problems("A call to Grandma.", "Soitto kotiin."),
+                         ["family word Grandma is not in the span"])
+
+    def test_the_gist_says_text_as_its_source(self):
+        self.assertEqual(trial.guard_problems("a day with the kids", "Kotona.", "text"),
+                         ["family word kids is not in the text"])
+
+    def test_czech_forms(self):
+        self.assertEqual(trial.guard_problems("The wife called.", "Manželka volala."), [])
+        self.assertEqual(trial.guard_problems("The husband called.", "Manželka volala."),
+                         ["family word husband is not in the span"])  # the longest stem wins
+        self.assertEqual(trial.guard_problems("The husband called.", "Manžel volal."), [])
+        self.assertEqual(trial.guard_problems("The brother came.", "Přišel bratranec."),
+                         ["family word brother is not in the span"])
+        self.assertEqual(trial.guard_problems("The cousin came.", "Přišel bratranec."), [])
+        self.assertEqual(trial.guard_problems("Mom called.", "Máma volala."), [])
+
+    def test_a_short_czech_word_matches_only_as_an_exact_form(self):
+        self.assertEqual(trial.guard_problems("The son sleeps.", "Syn spí."), [])
+        self.assertEqual(trial.guard_problems("A gift for the son.", "Dárek synovi."),
+                         ["family word son is not in the span"])  # the safe direction: the line is dropped
+        self.assertEqual(trial.guard_problems("Went with the son.", "Synttärit."),
+                         ["family word son is not in the span"])
+
+    def test_a_word_left_out_on_purpose_does_not_count(self):
+        for source in ("Mies tuli.", "Ukko tuli.", "Muija tuli.", "Eukko tuli.", "Žena přišla."):
+            with self.subTest(source=source):
+                self.assertEqual(trial.guard_problems("The husband came.", source),
+                                 ["family word husband is not in the span"])
+                self.assertEqual(trial.guard_problems("The wife came.", source),
+                                 ["family word wife is not in the span"])
+
+    def test_a_family_word_and_a_wrong_name_are_both_flagged(self):
+        self.assertEqual(trial.guard_problems("Went with the wife and Eino.", "Kävin kaupassa."),
+                         ["family word wife is not in the span", "name Eino is not in the span"])
+
+    def test_a_possessive_family_word_is_checked(self):
+        self.assertEqual(trial.guard_problems("Fixed the girl's bike.", "Korjasin pyörän."),
+                         ["family word girl is not in the span"])
+
+
+class VoiceLineTests(unittest.TestCase):
+    def test_the_three_voice_words_count(self):
+        for line in ("I went home.", "Then I'm off.", "We go swimming.", "Later we'll eat.",
+                     "The speaker says hi.", "Notes by the  Speaker."):
+            with self.subTest(line=line):
+                self.assertTrue(trial.voice_line(line))
+
+    def test_other_words_do_not_count(self):
+        for line in ("Went home.", "A weekend trip.", "Ilona called.", "My bike broke.", "Our trip.",
+                     "Call us later.", "i.e. a test", "Speakers on sale."):
+            with self.subTest(line=line):
+                self.assertFalse(trial.voice_line(line))
+
+
+VOICE_GIST = "We talk about a call and Praha."
+TRIP = {"type": "memo", "other_name": "", "span": "Muistan kun kävimme Prahassa vuonna 2019",
+        "summary": "I remember the trip to Praha with the wife in 2019.", "unsure": False}
+NOTE_CALL = {"type": "todo", "other_name": "", "span": "soittaa Mikalle huomenna",
+             "summary": "Call Mika tomorrow.", "unsure": False}
+
+
+class NotesPromptTests(TrialBase):
+    def prompt(self, name):
+        return trial.build_payload(TEXT, "qwen3:14b", 8192, prompt_name=name)["messages"][0]["content"]
+
+    def test_notes_differs_from_grouped_only_by_the_two_blocks(self):
+        grouped, notes = self.prompt("grouped"), self.prompt("notes")
+        gist_new = ('First write "gist": one line in English that lists one to five topics of the recording, '
+                    'separated by commas. A topic\nis a thing, a place, an activity or a person, in one to three '
+                    'words. Write the topics in lower case; a name keeps\nits capital. Use only topics that the '
+                    'text mentions.\n')
+        gist_old = ('First write "gist": one line in English that says what the recording is about. '
+                    'Use only what the text says.\n')
+        self.assertIn(gist_new, notes)
+        self.assertIn("one short note in English with no subject, like a diary entry", notes)
+        self.assertIn("Join a place or a reason to an event only when the text joins them.", notes)
+        start = notes.index('2. "summary"')
+        end = notes.index("3. Add an item")
+        rule2_old = ('2. "summary" is one line in English. It holds only facts that are in the span. Write names as '
+                     'they are in the\n   span. Do not add a name, a date, a number, a time or a deadline that is '
+                     'not in the span.\n')
+        self.assertEqual(notes.replace(gist_new, gist_old).replace(notes[start:end], rule2_old), grouped)
+        self.assertIn("One story or one topic is one item", notes)
+
+    def test_a2b_and_grouped_do_not_change_and_the_default_stays_a2b(self):
+        self.assertEqual(trial.DEFAULT_PROMPT, "a2b")
+        self.assertIn("one line in English that says what the recording is about", self.prompt("a2b"))
+        self.assertIn("one line in English that says what the recording is about", self.prompt("grouped"))
+
+    def test_one_prompt_run_with_notes_prints_lines_as_before_and_writes_nothing(self):
+        client = FakeClient(answer([NOTE_CALL], gist="a call"))
+        before = self.snapshot(self.root)
+        code, out, _ = self.run_trial(client, "--prompt", "notes")
+        self.assertEqual(code, 0)
+        self.assertEqual(client.payloads[0]["messages"][0]["content"], self.prompt("notes"))
+        self.assertTrue(out[0].endswith("gate not applied (no numbers)  prompt notes"))
+        self.assertIn("   summary (machine-written): Call Mika tomorrow.", out)
+        self.assertEqual(self.snapshot(self.root), before)
+        self.assertFalse(self.state.exists() and self.files(self.state))
+
+    def test_a_plain_run_drops_a_summary_with_a_family_word_that_is_not_in_the_span(self):
+        _, out, _ = self.run_trial(FakeClient(answer([TRIP], gist="a trip")))
+        self.assertIn("   CHECK: summary line dropped: family word wife is not in the span", out)
+        self.assertNotIn("   summary (machine-written): I remember the trip to Praha with the wife in 2019.", out)
+
+
+class PromptsRunTests(TrialBase):
+    def reports(self):
+        return sorted((self.state / "summary-trials").glob("*"))
+
+    def both(self):
+        return SequenceClient(answer([TRIP, NOTE_CALL], gist=VOICE_GIST),
+                              answer([NOTE_CALL], gist="a call, a trip to Praha"))
+
+    def test_each_prompt_is_sent_in_the_order_given(self):
+        client = self.both()
+        self.run_trial(client, "--prompt", "grouped,notes")
+        sent = [p["messages"][0]["content"] for p in client.payloads]
+        self.assertEqual(sent, [trial.build_payload(TEXT, "qwen3:14b", 8192, prompt_name=n)["messages"][0]["content"]
+                                for n in ("grouped", "notes")])
+
+    def test_the_terminal_shows_counts_and_never_a_word_of_a_line(self):
+        code, out, err = self.run_trial(self.both(), "--prompt", "grouped,notes")
+        self.assertEqual((code, err), (0, ""))
+        grouped = ("items 2 (todo 1, memo 1)  span not in text 0  summaries dropped 1  gist dropped 0  "
+                   "family words flagged 1  other names flagged 0  voice lines 2  unclear 0")
+        notes = ("items 1 (todo 1)  span not in text 0  summaries dropped 0  gist dropped 0  "
+                 "family words flagged 0  other names flagged 0  voice lines 0  unclear 0")
+        self.assertEqual(out[:-1], [
+            "prompts grouped, notes",
+            f"{self.rec_id}  grouped  {grouped}",
+            f"{self.rec_id}  notes    {notes}",
+            "totals over 1 of 1 clips",
+            f"total  grouped  {grouped}",
+            f"total  notes    {notes}"])
+        shown = "\n".join(out).casefold()
+        for secret in ("praha", "mika", "wife", "soittaa", "remember", "talk"):
+            self.assertNotIn(secret, shown)
+
+    def test_the_report_is_private_and_holds_every_line_with_its_prompt(self):
+        _, out, _ = self.run_trial(self.both(), "--prompt", "grouped,notes")
+        [report] = self.reports()
+        self.assertEqual(out[-1], f"private report (text and names): {report}")
+        self.assertEqual(report.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(report.parent.stat().st_mode & 0o777, 0o700)
+        text = report.read_text(encoding="utf-8")
+        self.assertIn("summary (DROPPED): I remember the trip to Praha with the wife in 2019.", text)
+        self.assertIn("CHECK: summary line dropped: family word wife is not in the span", text)
+        self.assertIn(f"gist (machine-written): {VOICE_GIST}", text)
+        self.assertIn("gist (machine-written): a call, a trip to Praha", text)
+        self.assertIn("prompt grouped", text)
+        self.assertIn("prompt notes", text)
+        self.assertNotIn("diary entry", text)  # no prompt text
+
+    def test_a_run_changes_nothing_in_the_archive_root_and_adds_one_report(self):
+        before = self.snapshot(self.root)
+        self.run_trial(self.both(), "--prompt", "grouped,notes")
+        self.assertEqual(self.snapshot(self.root), before)
+        self.assertEqual([p.name for p in self.files(self.state)], [p.name for p in self.reports()])
+        self.assertEqual(len(self.reports()), 1)
+
+    def test_a_server_that_dies_keeps_the_answers_in_the_report(self):
+        client = SequenceClient(answer([NOTE_CALL]), trial.TrialError("gone"))
+        code, out, _ = self.run_trial(client, "--prompt", "grouped,notes")
+        self.assertEqual(code, 2)
+        self.assertIn("Call Mika tomorrow.", self.reports()[0].read_text(encoding="utf-8"))
+        self.assertFalse(any(line.startswith("total") for line in out))
+
+    def test_a_clip_with_one_failed_prompt_is_left_out_of_the_totals(self):
+        broken = {"message": {"content": "{"}, "prompt_eval_count": 1}
+        code, out, _ = self.run_trial(SequenceClient(answer([NOTE_CALL]), broken), "--prompt", "grouped,notes")
+        self.assertEqual(code, 2)
+        self.assertIn("totals over 0 of 1 clips", out)
+        self.assertFalse(any(line.startswith("total  ") for line in out))
+
+    def test_an_http_error_body_is_not_printed(self):
+        error = urllib.error.HTTPError("http://127.0.0.1", 500, "x", {}, io.BytesIO(b"echo Mikalle"))
+        with mock.patch.object(urllib.request.OpenerDirector, "open", side_effect=error):
+            code, _, err = self.run_trial(None, "--prompt", "grouped,notes")
+        self.assertEqual(code, 2)
+        self.assertIn("Ollama answered HTTP 500: (body not shown)", err)
+        self.assertNotIn("Mikalle", err)
+
+    def test_a_list_of_prompts_is_refused_with_name_list_or_numbers_or_a_bad_name(self):
+        cases = (("grouped,notes", "--name-list", "on", "two or more prompts do not work with --name-list"),
+                 ("grouped,notes", "--numbers", "two or more prompts do not work with --name-list or --numbers"),
+                 ("grouped,nope", "unknown prompt variant 'nope'"),
+                 ("notes,notes", "a prompt variant is named twice"))
+        for prompts, *extra, message in cases:
+            err = io.StringIO()
+            with self.subTest(prompts=prompts, extra=extra), contextlib.redirect_stderr(err), \
+                    self.assertRaises(SystemExit):
+                trial.run([self.rec_id, "--archive", str(self.root), "--prompt", prompts, *extra],
+                          client=never, out=print)
+            self.assertIn(message, err.getvalue())
+        self.assertEqual(self.reports(), [])

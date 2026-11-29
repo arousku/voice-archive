@@ -63,7 +63,7 @@ Question: with the Name list in the local LLM prompt, do the gist and the items 
 
 ### Amendment 2026-11-29: voice of gist and summary lines, untrue statements (owner grilling Q1-Q14)
 
-Status: design approved in the grilling. The build waits for the owner's approval of a plan. Nothing here is built yet.
+Status: design approved in the grilling; plan approved 2026-11-30 and built the same day (prompt `notes`, family-word guard on every prompt, `--prompt grouped,notes`). The tuning run is not done yet.
 
 Evidence (owner, kinds only): (1) a summary line linked a real event to the wrong place; (2) the gist gave one person's reaction to a different family member, with the Name list off and on. Some tuning clips have two or more speakers. The model gets no speaker information. The `a2b` and `grouped` prompts never asked for a passive voice; the model chose it.
 
