@@ -6,7 +6,7 @@ Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B 
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. Voice slice (ADR 0005 2026-11-29 voice): owner approves `docs/plans/2026-11-29-voice-slice.md`, then build (Sonnet 5.5 medium).
+1. Voice slice (ADR 0005 2026-11-29 voice): owner approves `docs/plans/2026-11-29-voice-slice.md`, then build (Sonnet 5.5 medium). Not approved yet.
 2. OWNER, before any new run: count untrue lines in the list-off parts of `summary-20261129-014000.md`. Then one tuning run; the fixed rule decides.
 3. Holdout run, once (AGENTS.md holdout rule). Then decide in writing on a remote ceiling test, then slice C: ADR 0005 amendment (item types and Stale, decisions below, a question is not a todo).
 4. Later: test the docs' CLI flags against the parser.
