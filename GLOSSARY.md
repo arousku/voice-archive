@@ -71,11 +71,11 @@ The piece of machine text an Item comes from, shown exactly as it is in the Tran
 _Avoid_: Quote, excerpt
 
 **Summary line**:
-One machine-written line for one Item. A name, date, number or time in it must also be in its Span; if not, the line is dropped and the Span is shown.
+One machine-written line in English for one Item, with no subject: the speaker is left out. A name, date, number, time or family word in it must also be in its Span; if not, the line is dropped and the Span is shown.
 _Avoid_: Description, caption
 
 **Gist**:
-One machine-written line for a whole Record, checked in the same way against the whole text.
+A short machine-written list of the topics of a whole Record, checked in the same way against the whole text. It states no actions; it helps to choose which clip to hear.
 _Avoid_: Summary (alone), abstract
 
 **Quality gate**:
