@@ -1,6 +1,6 @@
 # Plan: voice slice (ADR 0005 amendment 2026-11-29, voice)
 
-Status: **not approved**. No code before the owner approves it. Build model: Sonnet 5.5, medium effort.
+Status: **approved by the owner on 2026-11-30**, with both points below ("Grandma" by meaning, proper-noun Q9 changed; the stems left out). Build model: Sonnet 5.5, medium effort.
 
 ## Files
 
