@@ -6,7 +6,7 @@ Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B 
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-0. ADR 0005 amendment 2026-12-01 (items + Summary line + Gist from machine text; local shortlist before cloud). Gemma 4 12B failed (6/11 vs qwen3 14/21, judged against Corrections; LOG). Aalto ASR failed too (WER 16.8% vs 27.8%, but 7-9 of 16 lines true: no capitals, so names are lost; LOG). Next: owner picks the next trial.
+0. ADR 0005 amendment 2026-12-01 (items + Summary line + Gist from machine text; local shortlist before cloud). Gemma 4 12B failed (6/11 vs qwen3 14/21, judged against Corrections; LOG). Aalto ASR failed too, also with Name list capitals (WER 16.8% vs 27.8%, but at most 8 of 12 lines true; LOG). Next: owner picks the next trial.
 1. OWNER: try a default run on one Record with a Correction and one without (a coding agent never runs it). Then choose the next work: M3 slices 3-5 (parked) or reopen the remote ceiling test (deferred, ADR 0005).
 2. Later: test the docs' CLI flags against the parser.
 

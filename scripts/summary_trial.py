@@ -623,6 +623,22 @@ def _no_punctuation(text: str) -> str:
     return _squash("".join(" " if unicodedata.category(c).startswith("P") else c for c in text))
 
 
+def capitalise_names(text: str, list_words: list[str]) -> str:
+    """Give a capital first letter to each word that is a form of a capitalised Name list word (name_list.present).
+
+    For lowercase ASR text (Aalto trial). A word that only starts with a name (sadeturvaistuin) also gets one.
+    """
+    names = [w for w in list_words if w[:1].isupper()]
+    if not names:
+        return text
+
+    def fix(match: re.Match) -> str:
+        word = match.group(0)
+        return word[:1].upper() + word[1:] if name_list.present(word, names) else word
+
+    return re.sub(r"\w+", fix, text)
+
+
 def check_items(items: list[dict], text: str, list_words: list[str] | None = None,
                 guard: bool = True, loose: bool = False) -> tuple[list[dict], int]:
     """Add `problems` and `show_summary` to each item, then merge duplicates. Returns (items, merged count).
@@ -842,6 +858,8 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> bool:
         if rec_id not in args.texts:
             raise ClipError(f"{rec_id}: not in the --text-file")
         source, text = f"text file {args.text_file_name}", args.texts[rec_id]
+        if args.capitalise_names:
+            text = capitalise_names(text, args.capital_words)
     if stop:
         out(f"{rec_id}  {stop}")
         out(UNCLEAR_LINE)
@@ -850,7 +868,8 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> bool:
     data, message, response, seconds = ask(client or ollama_client(host), payload, rec_id, args.num_ctx, clock, out)
     for line in answer_lines(rec_id, source, args, gate, text, data, message, response, seconds,
                              extra_tags=(("machine text test",) if args.machine_text else ())
-                             + (("text file test",) if args.texts is not None else ()),
+                             + (("text file test",) if args.texts is not None else ())
+                             + (("Name list capitals",) if args.capitalise_names else ()),
                              type_and_span=args.default_run)[0]:
         out(line)
     return True
@@ -1054,6 +1073,8 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
                         help="test option (Aalto ASR trial, LOG 2026-12-01), with --machine-text: a JSON file "
                              "{rec-id: text} whose text replaces the Transcription; the Record's gate result stays; "
                              "the span check also ignores punctuation")
+    parser.add_argument("--capitalise-names", action="store_true",
+                        help="test option, with --text-file: capital first letter on Name list words before the model")
     parser.add_argument("--name-list", choices=sorted(ARMS),
                         help="test the Name list in the prompt: counts here, lines in a private report")
     parser.add_argument("--host", default=DEFAULT_HOST, help="local Ollama URL (loopback only)")
@@ -1083,6 +1104,8 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
         if not isinstance(texts, dict) or not all(isinstance(v, str) for v in texts.values()):
             parser.error("--text-file must hold a JSON object {rec-id: text}")
         args.texts, args.text_file_name = texts, Path(args.text_file).name
+    if args.capitalise_names and not args.text_file:
+        parser.error("--capitalise-names works only with --text-file")
     for name in args.prompts:
         if name not in PROMPTS:
             parser.error(f"unknown prompt variant {name!r} (choose from {', '.join(sorted(PROMPTS))})")
@@ -1111,6 +1134,11 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
             return 2 if failed else 0
         if args.name_list:
             return run_name_list(archive, args, host, client, out, clock)
+        if args.capitalise_names:
+            names = name_list.load(archive.root, notice=out)
+            if names is None:
+                raise TrialError("--capitalise-names needs a Name list file in the Archive root")
+            args.capital_words = names.words()
         if len(args.prompts) > 1:
             return run_prompts(archive, args, host, client, out, clock)
         for number, rec_id in enumerate(args.ids):

@@ -1709,3 +1709,27 @@ class TextFileTests(TrialBase):
         item = {**GOOD_ITEM, "span": "soittaa Mikalle, huomenna"}
         _, out, _ = self.run_trial(FakeClient(answer([item])), "--machine-text", "--prompt", "notes")
         self.assertIn("   CHECK: span is NOT in the text (invented?)", out)
+
+
+class CapitaliseNamesTests(TextFileTests):
+    """--capitalise-names (LOG 2026-12-01): Name list words get a capital first letter before the model."""
+
+    def write_list(self):
+        (self.root / "name-list.txt").write_text("Mikko: a neighbour\nnapit: earbuds\n", encoding="utf-8")
+
+    def test_forms_of_a_capitalised_list_word_get_a_capital_and_other_words_do_not(self):
+        self.assertEqual(trial.capitalise_names("soitin mikolle ja mikon napit", ["Mikko", "napit"]),
+                         "soitin Mikolle ja Mikon napit")
+
+    def test_the_model_gets_the_capitalised_text(self):
+        self.write_list()
+        client = FakeClient(answer([]))
+        self.run_trial(client, "--machine-text", "--prompt", "notes", "--capitalise-names",
+                       "--text-file", self.write_texts({self.rec_id: "eilen soitin mikolle"}))
+        self.assertIn("eilen soitin Mikolle", json.dumps(client.payloads[0], ensure_ascii=False))
+
+    def test_no_name_list_file_is_an_error(self):
+        code, _, err = self.run_trial(never, "--machine-text", "--prompt", "notes", "--capitalise-names",
+                                      "--text-file", self.write_texts({self.rec_id: "x"}))
+        self.assertEqual(code, 2)
+        self.assertIn("needs a Name list", err)
