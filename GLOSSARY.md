@@ -51,7 +51,7 @@ _Avoid_: Accuracy, error rate (alone), score (alone)
 ### Items
 
 **Item**:
-One thing a model suggests from the text of a Record: a Memory, a Todo or a Memo, with a Span, an unsure flag (set by the model) and the owner's decision (open, accepted, edited or dismissed). It is a suggestion until the owner decides, never a fact. Not built yet (ADR 0005); a trial script makes them.
+One thing a model suggests from the text of a Record: a Memory, a Todo or a Memo, with a Summary line as its main point, a Span, an unsure flag (set by the model) and the owner's decision (open, accepted, edited or dismissed). It is a suggestion until the owner decides, never a fact. Not built yet (ADR 0005); a trial script makes them.
 _Avoid_: Candidate, annotation, task (alone)
 
 **Memory**:
@@ -71,11 +71,11 @@ The piece of machine text an Item comes from, shown exactly as it is in the Tran
 _Avoid_: Quote, excerpt
 
 **Summary line**:
-One machine-written line in English for one Item, with no subject: the speaker is left out. A name, date, number, time or family word in it must also be in its Span; if not, the line is dropped and the Span is shown. Not part of an Item since 2026-11-30; trial test option only.
+One machine-written line in English for one Item, with no subject: the speaker is left out. A name, date, number, time or family word in it must also be in its Span; if not, the line is dropped and the Span is shown. Part of an Item again since 2026-12-01 (it was removed on 2026-11-30).
 _Avoid_: Description, caption
 
 **Gist**:
-A short machine-written list of the topics of a whole Record, checked in the same way against the whole text. It states no actions; it helps to choose which clip to hear. Not part of an Item since 2026-11-30; trial test option only.
+A short machine-written list of the topics of a whole Record, checked in the same way against the whole text. It states no actions; it helps to choose which clip to hear. Shown for a Record again since 2026-12-01 (it was removed on 2026-11-30).
 _Avoid_: Summary (alone), abstract
 
 **Quality gate**:
@@ -87,8 +87,16 @@ The state of a Record whose text the quality gate or the model refuses to summar
 _Avoid_: Bad, garbled, low quality
 
 **Listen line**:
-The line shown for a Record without a Correction: machine text only, listen to the clip, with the audio link.
+The line shown for an Unclear Record: listen to the clip, with the audio link. (Until 2026-12-01 it was shown for every Record without a Correction.)
 _Avoid_: Gist
+
+**Growth log**:
+Every Memory with the `child` tag, in time order, each with its Summary line and audio link. The order uses the Event time when the text gives it, else the Recorded time, and then the entry says so.
+_Avoid_: Timeline (that is the folder of playable files), diary
+
+**Todo list**:
+All Todos as one list, each with its Summary line, Span and audio link. The goal is an automatic list: in the finished tool a Todo goes in without the owner's accept. Trial runs do not write to it.
+_Avoid_: Task list, reminders
 
 **Stale**:
 An open Item that came from a text version a newer Correction has replaced. An accepted or edited Item is never Stale.

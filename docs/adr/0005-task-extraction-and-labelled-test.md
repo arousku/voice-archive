@@ -144,3 +144,20 @@ Open gaps:
 - `docs/labelling-guide.md`, the 2026-11-21 "Child notes" part and the proposed pass marks still use task, thought and child note ("explicit task recall", "child-note pass marks", "a task with `who=other`"). M3 slice 3 (label format, parked) updates them.
 - No auto todo list until todo precision on machine text is measured (2026-11-22 decision).
 - Remote ceiling test and name spelling: see above.
+
+### Amendment 2026-12-01: items, summary lines and gist from machine text (owner grilling Q1-Q8)
+
+Status: decided in the grilling (owner said yes to Q1-Q8; Q5 corrected by the owner). Design only: no product code yet. Evidence: LOG 2026-12-01. On the 9 corrected clips, `notes` summary lines from Whisper's standard-Finnish text were 16 of 21 true, against 1 of 9 on the colloquial Corrections (holdout). The 80% rule failed by one line. The owner accepts the result as enough to go on: the Span and the audio link stay as the check.
+
+Replaced parts (the base text and older amendments stay unchanged):
+- **Q7 of the 2026-11-30 amendment** ("the default run on a Transcription calls no model … Items come only from a Correction") and the 2026-11-22 clause "items only from a Correction": replaced. Items come from the newest text, machine text or a Correction. A Correction is optional.
+- **2026-11-30 "the summary line and the gist are no longer part of an Item"**: replaced. An Item has a Summary line again (its main point, English, machine-written). A Record has a Gist again.
+- **The 2026-11-22 clause "no auto todo list yet"**: the goal is now an automatic Todo list in the finished tool (no accept step). Trial runs do not write to it.
+
+Decisions:
+- **Q1.** An Item holds a Summary line as its main point, next to the Span and the audio time. The Gist comes back for a Record.
+- **Q2.** Items, Summary lines and the Gist come from machine text too. The Listen line shows only for an Unclear Record. Every line stays marked machine-written.
+- **Q3-Q4.** New term Growth log: every Memory with the `child` tag, in Event time order when the text gives a time (checked by code, for example yesterday = Recorded day minus 1), else in Recorded time order, and then the entry says so. "Timeline" stays the folder of playable files.
+- **Q5.** Todo list: the goal is automatic (no accept). Trials do not write to it.
+- **Q6-Q7.** First trial: Gemma 4 12B on the same Whisper text of the 9 clips with `notes`. Pass rule, fixed before the run: more than 76% of its summary lines true (qwen3:14b: 16 of 21) and no line changes a name or a date. The agent marks all lines; the owner confirms or changes only the non-true marks (as for qwen3:14b). One run, no prompt edit. A pass makes Gemma 4 the default model.
+- **Q8 and shortlist.** Local models come before cloud, in this order. LLM: Gemma 4 12B; Gemma 4 26B-A4B; Qwen3.5-35B-A3B; Ministral 3 14B (low hope). The two MoE models need part of the model in RAM (WSL memory raised to about 12 of 16 GB; not tested). ASR: Aalto wav2vec2 X-Large Transformer 48L fi-471k; Aalto Conformer or E-Branchformer; Nemotron 3.5 Transcribe (RTX 3060 not in its GPU list; unsure). Each ASR trial uses the best LLM so far and the same rules (80% true, no name or date change). Cloud (for example Bedrock EU on text) only if the local list fails, and only after a written privacy decision (the 2026-11-22 rule stands). Sources: `docs/research/model-candidates-2026-12.md`, `docs/research/cloud-llm-and-asr-eu.md`.
