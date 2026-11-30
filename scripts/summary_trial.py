@@ -25,6 +25,7 @@ The owner runs it on the real archive. A coding agent never does. Tests use fict
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef [rec-... ...]  # default run
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --machine-text  # items from machine text (test)
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --machine-text --prompt notes  # with summary lines
+    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --machine-text --prompt notes --text-file F  # other ASR text
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --think       # thinking on (the thinking text is never printed)
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt a2b  # test option: gist and summary lines
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped  # one topic is one item
@@ -617,22 +618,29 @@ def guard_problems(summary: str, source: str, where: str = "span", list_words: l
     return problems
 
 
+def _no_punctuation(text: str) -> str:
+    """Punctuation (Unicode P*) becomes a space, then white space is squashed: for ASR text with no punctuation."""
+    return _squash("".join(" " if unicodedata.category(c).startswith("P") else c for c in text))
+
+
 def check_items(items: list[dict], text: str, list_words: list[str] | None = None,
-                guard: bool = True) -> tuple[list[dict], int]:
+                guard: bool = True, loose: bool = False) -> tuple[list[dict], int]:
     """Add `problems` and `show_summary` to each item, then merge duplicates. Returns (items, merged count).
 
     Nothing is dropped without a word. The span check ignores case: a model often capitalises the first word of a
     span (slice C). A duplicate has the same type and label and a span that equals, or is inside, the span of
     another item; the item with the longer span stays. `guard` False (default run) skips the summary-line guard.
+    `loose` (--text-file): the span check also ignores punctuation, for ASR text that has none (Aalto trial).
     """
-    haystack = _squash(text).casefold()
+    flat = _no_punctuation if loose else _squash
+    haystack = flat(text).casefold()
     checked = []
     for item in items:
         problems = []
         span = _squash(item["span"])
         if not span:
             problems.append("span is empty")
-        elif span.casefold() not in haystack:
+        elif flat(span).casefold() not in haystack:
             problems.append("span is NOT in the text (invented?)")
         span_ok = not problems
         # The model ignored the prompt rule "a question is never a todo" (A3 re-run), so code enforces it.
@@ -771,7 +779,8 @@ def answer_lines(rec_id: str, source: str, args, gate: str, text: str, data: dic
         size = len(thinking) if isinstance(thinking, str) else 0
         tags += (f"think on, {size} thinking chars" if size else "think on, NO thinking returned",)
     good = data["text_quality"] == "good"
-    checked, merged = check_items(data["items"], text, list_words, guard=not type_and_span) if good else ([], 0)
+    checked, merged = check_items(data["items"], text, list_words, guard=not type_and_span,
+                                  loose=bool(getattr(args, "texts", None))) if good else ([], 0)
     gist_problems = guard_problems(data["gist"], text, "text", list_words) \
         if good and data["gist"].strip() and not type_and_span else []
     lines = render(rec_id, source, args.model, seconds, gate, data, gist_problems, checked, merged,
@@ -829,6 +838,10 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> bool:
                 out(line)
             return listen[1]
     source, text, gate, stop = prepare(archive, rec_id, args.machine_text)
+    if args.texts is not None and not stop:  # the Record's own gate result stands; only the text is swapped
+        if rec_id not in args.texts:
+            raise ClipError(f"{rec_id}: not in the --text-file")
+        source, text = f"text file {args.text_file_name}", args.texts[rec_id]
     if stop:
         out(f"{rec_id}  {stop}")
         out(UNCLEAR_LINE)
@@ -836,7 +849,8 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> bool:
     payload = build_payload(text, args.model, args.num_ctx, args.think, args.prompt)
     data, message, response, seconds = ask(client or ollama_client(host), payload, rec_id, args.num_ctx, clock, out)
     for line in answer_lines(rec_id, source, args, gate, text, data, message, response, seconds,
-                             extra_tags=("machine text test",) if args.machine_text else (),
+                             extra_tags=(("machine text test",) if args.machine_text else ())
+                             + (("text file test",) if args.texts is not None else ()),
                              type_and_span=args.default_run)[0]:
         out(line)
     return True
@@ -1036,6 +1050,10 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
     parser.add_argument("--machine-text", action="store_true",
                         help="test option: run the gate and the model on the newest Transcription, also when a "
                              "Correction exists; type and span only, or summary lines with one explicit --prompt")
+    parser.add_argument("--text-file", default=None,
+                        help="test option (Aalto ASR trial, LOG 2026-12-01), with --machine-text: a JSON file "
+                             "{rec-id: text} whose text replaces the Transcription; the Record's gate result stays; "
+                             "the span check also ignores punctuation")
     parser.add_argument("--name-list", choices=sorted(ARMS),
                         help="test the Name list in the prompt: counts here, lines in a private report")
     parser.add_argument("--host", default=DEFAULT_HOST, help="local Ollama URL (loopback only)")
@@ -1054,6 +1072,17 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
     args.prompts = args.prompt.split(",")
     if args.machine_text and (args.name_list or args.numbers or "," in args.prompt):
         parser.error("--machine-text does not work with --name-list, --numbers or two or more prompts")
+    args.texts = None
+    if args.text_file:
+        if not args.machine_text:
+            parser.error("--text-file works only with --machine-text")
+        try:
+            texts = json.loads(Path(args.text_file).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            parser.error(f"cannot read --text-file: {exc}")
+        if not isinstance(texts, dict) or not all(isinstance(v, str) for v in texts.values()):
+            parser.error("--text-file must hold a JSON object {rec-id: text}")
+        args.texts, args.text_file_name = texts, Path(args.text_file).name
     for name in args.prompts:
         if name not in PROMPTS:
             parser.error(f"unknown prompt variant {name!r} (choose from {', '.join(sorted(PROMPTS))})")

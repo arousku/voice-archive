@@ -1660,3 +1660,52 @@ class MachineTextTests(TrialBase):
         before = self.snapshot(self.root), self.snapshot(self.state) if self.state.exists() else None
         self.run_trial(FakeClient(answer([GOOD_ITEM])), "--machine-text", default_run=True)
         self.assertEqual((self.snapshot(self.root), self.snapshot(self.state) if self.state.exists() else None), before)
+
+
+class TextFileTests(TrialBase):
+    """--text-file (Aalto ASR trial, LOG 2026-12-01): lowercase text with no punctuation replaces the Transcription."""
+
+    ASR = "pitää soittaa mikalle huomenna ja ostaa maitoa kaupasta eilen soitin mikalle kolme kertaa"
+
+    def write_texts(self, texts):
+        path = self.root.parent / "asr-texts.json"
+        path.write_text(json.dumps(texts), encoding="utf-8")
+        return str(path)
+
+    def test_the_file_text_goes_to_the_model_and_the_header_names_the_file(self):
+        client = FakeClient(answer([{**GOOD_ITEM, "span": "soittaa mikalle huomenna"}]))
+        code, out, _ = self.run_trial(client, "--machine-text", "--prompt", "notes",
+                                      "--text-file", self.write_texts({self.rec_id: self.ASR}))
+        self.assertEqual(code, 0)
+        self.assertIn(self.ASR, json.dumps(client.payloads[0], ensure_ascii=False))
+        self.assertNotIn("Mikalle huomenna ja", json.dumps(client.payloads[0], ensure_ascii=False))
+        self.assertIn("text file asr-texts.json", out[0])
+        self.assertIn("text file test", out[0])
+
+    def test_a_span_with_added_capitals_and_punctuation_is_found(self):
+        item = {**GOOD_ITEM, "span": "Soittaa Mikalle, huomenna.", "summary": "Call Mikko tomorrow."}
+        _, out, _ = self.run_trial(FakeClient(answer([item])), "--machine-text", "--prompt", "notes",
+                                   "--text-file", self.write_texts({self.rec_id: self.ASR}))
+        self.assertFalse(any("NOT in the text" in line for line in out))
+
+    def test_a_name_and_a_number_word_in_lowercase_text_pass_the_guard(self):
+        item = {**GOOD_ITEM, "type": "memory", "span": "soitin mikalle kolme kertaa",
+                "summary": "I called Mika 3 times."}
+        _, out, _ = self.run_trial(FakeClient(answer([item])), "--machine-text", "--prompt", "notes",
+                                   "--text-file", self.write_texts({self.rec_id: self.ASR}))
+        self.assertIn("   summary (machine-written): I called Mika 3 times.", out)
+
+    def test_a_record_missing_from_the_file_is_an_error(self):
+        code, _, err = self.run_trial(never, "--machine-text", "--prompt", "notes",
+                                      "--text-file", self.write_texts({"rec-0000000000000000": "x"}))
+        self.assertEqual(code, 2)
+        self.assertIn("not in the --text-file", err)
+
+    def test_the_option_needs_machine_text(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.run_trial(never, "--text-file", self.write_texts({self.rec_id: self.ASR}))
+
+    def test_without_the_option_the_span_check_still_needs_the_punctuation_free_match_to_be_exact(self):
+        item = {**GOOD_ITEM, "span": "soittaa Mikalle, huomenna"}
+        _, out, _ = self.run_trial(FakeClient(answer([item])), "--machine-text", "--prompt", "notes")
+        self.assertIn("   CHECK: span is NOT in the text (invented?)", out)
