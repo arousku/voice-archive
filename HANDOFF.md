@@ -6,8 +6,8 @@ Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B 
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. Voice rule passed 2026-11-30 (ADR 0005 voice, Result): `notes` is the holdout candidate; gist stays.
-2. Holdout run done 2026-11-30 (LOG; `holdout-20261130-notes.md`; spent). OWNER: judge untrue lines, then decide. Then decide in writing on a remote ceiling test, then slice C: ADR 0005 amendment (item types and Stale, decisions below, a question is not a todo).
+1. Holdout FAILED 2026-11-30 (ADR 0005 voice, Holdout result; LOG): 0/5 clips, 10/14 lines untrue, 1/10 kept; gist to be removed in slice C (2 untrue).
+2. OWNER: decide in writing on a remote ceiling test (holdout counts as input), then slice C: ADR 0005 amendment (item types and Stale, decisions below, a question is not a todo, no gist, case-insensitive span check).
 3. Later: test the docs' CLI flags against the parser.
 
 ## Decisions (owner-confirmed, copy literally)
@@ -32,5 +32,5 @@ Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.gi
 - OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes since s2e; the note has the 7 185-byte copy).
 - OWNER to confirm (agent choices): Bitwarden 2FA recovery code outside Bitwarden (advice in RECOVERY.md); `--again` failing on a `done` Record writes nothing (ADR 0004 gap, s2d); empty text adds no Correction (s2e).
 - `sample` not yet run on the real archive: owner runs `va sample --dry-run` first. OWNER to confirm the agent choices in LOG 2026-11-21 (M3 slice 2).
-- Speakers merge (no speaker info); after the holdout decide on a local diarization test (ADR 0004). `notes` guessed a she once (Q6).
+- Speakers merge (no speaker info): decide on a local diarization test (ADR 0004). Name spelling in lines (owner ideas, LOG 2026-11-30).
 - M3 slices 3-5 (label format, `label` page, scoring tool): parked since 2026-11-21.
