@@ -7,6 +7,8 @@ A default run (no --prompt; ADR 0005 amendment 2026-11-30, slice C) works on the
   the unsure flag and the Span only: no gist, no summary line, no guard message on them.
 - A Transcription (machine text) goes to no model and no quality gate. It gets the Listen line with the path of
   the Original. A missing Original gives exit code 2.
+- Test option --machine-text (machine-text item test, LOG 2026-11-30): the newest Transcription goes through the
+  quality gate and the `notes` prompt, also when a Correction exists; the output is the same type and span only.
 
 Test options keep the output of before slice C: any explicit --prompt (also --prompt notes) shows the gist and the
 summary lines with their guard, and calls the model on a Transcription too. --name-list and --prompt a,b also.
@@ -20,6 +22,7 @@ The owner runs it on the real archive. A coding agent never does. Tests use fict
 
     ollama pull qwen3:14b
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef [rec-... ...]  # default run
+    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --machine-text  # items from machine text (test)
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --think       # thinking on (the thinking text is never printed)
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt a2b  # test option: gist and summary lines
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped  # one topic is one item
@@ -209,12 +212,18 @@ def load_record(archive: arch.Archive, rec_id: str) -> dict:
         raise TrialError(str(exc)) from None
 
 
-def newest_text(record: dict) -> tuple[str, str, bool] | None:
-    """(label, text, is_correction) of the newest Correction, else the newest Transcription. None = no text."""
-    version = correct.current_version(record)
+def newest_text(record: dict, machine: bool = False) -> tuple[str, str, bool] | None:
+    """(label, text, is_correction) of the newest Correction, else the newest Transcription. None = no text.
+
+    `machine` (test option --machine-text): the newest Transcription, also when a Correction exists.
+    """
+    if machine:
+        version = record["transcriptions"][-1] if record["transcriptions"] else None
+    else:
+        version = correct.current_version(record)
     if version is None or not version["text"].strip():
         return None
-    corrected = bool(record["corrections"])
+    corrected = bool(record["corrections"]) and not machine
     kind = "Correction" if corrected else "Transcription (machine caption)"
     return f"{kind} {version['id']}", version["text"], corrected
 
@@ -767,10 +776,10 @@ def answer_lines(rec_id: str, source: str, args, gate: str, text: str, data: dic
     return lines, checked, gist_problems
 
 
-def prepare(archive, rec_id: str) -> tuple[str, str | None, str, str | None]:
+def prepare(archive, rec_id: str, machine: bool = False) -> tuple[str, str | None, str, str | None]:
     """(source label, text, gate state, why no model runs). Reads only."""
     record = load_record(archive, rec_id)
-    loaded = newest_text(record)
+    loaded = newest_text(record, machine)
     if loaded is None:
         return "", None, "", "no text yet"
     source, text, corrected = loaded
@@ -810,13 +819,13 @@ def listen_lines(archive, rec_id: str) -> tuple[list[str], bool] | None:
 
 def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> bool:
     """One clip in a one-prompt run. False = the clip failed (exit code 2)."""
-    if args.default_run:
+    if args.default_run and not args.machine_text:
         listen = listen_lines(archive, rec_id)
         if listen is not None:
             for line in listen[0]:
                 out(line)
             return listen[1]
-    source, text, gate, stop = prepare(archive, rec_id)
+    source, text, gate, stop = prepare(archive, rec_id, args.machine_text)
     if stop:
         out(f"{rec_id}  {stop}")
         out(UNCLEAR_LINE)
@@ -824,6 +833,7 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> bool:
     payload = build_payload(text, args.model, args.num_ctx, args.think, args.prompt)
     data, message, response, seconds = ask(client or ollama_client(host), payload, rec_id, args.num_ctx, clock, out)
     for line in answer_lines(rec_id, source, args, gate, text, data, message, response, seconds,
+                             extra_tags=("machine text test",) if args.machine_text else (),
                              type_and_span=args.default_run)[0]:
         out(line)
     return True
@@ -1020,6 +1030,9 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
                              f"run sends {DEFAULT_PROMPT} on a Correction and shows type and span only, and gives the "
                              "Listen line on a Transcription. Any explicit --prompt shows the gist and summary lines. "
                              "Two or more with commas (grouped,notes): counts here, lines in a private report")
+    parser.add_argument("--machine-text", action="store_true",
+                        help="test option: run the gate and the default prompt on the newest Transcription, also "
+                             "when a Correction exists; type and span only (machine-text item test)")
     parser.add_argument("--name-list", choices=sorted(ARMS),
                         help="test the Name list in the prompt: counts here, lines in a private report")
     parser.add_argument("--host", default=DEFAULT_HOST, help="local Ollama URL (loopback only)")
@@ -1033,6 +1046,8 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
     if args.name_list and args.numbers:
         parser.error("--name-list does not work with --numbers")
     args.default_run = args.prompt is None
+    if args.machine_text and (not args.default_run or args.name_list or args.numbers):
+        parser.error("--machine-text works only on a default run (no --prompt, --name-list or --numbers)")
     if args.default_run:
         args.prompt = DEFAULT_PROMPT
     args.prompts = args.prompt.split(",")

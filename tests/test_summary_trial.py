@@ -1589,3 +1589,53 @@ class DefaultRunTranscriptionTests(TrialBase):
         before = state()
         self.run_trial(FakeClient(answer(C_ITEMS)), default_run=True)  # Correction: items
         self.assertEqual(state(), before)
+
+
+class MachineTextTests(TrialBase):
+    """--machine-text: the item test on machine text (LOG 2026-11-30). Gate and `notes` on the newest Transcription."""
+    EXPECTED = ["1. [todo]", '   span: "soittaa Mikalle huomenna"', "items 1; unsure 0; span not in text 0; merged 0"]
+
+    def test_with_a_correction_the_transcription_text_goes_to_the_model(self):
+        correct.add_correction(self.archive, self.rec_id, "tr-1", TEXT, C_TEXT)
+        client = FakeClient(answer([GOOD_ITEM], gist="Pekka"))
+        code, out, err = self.run_trial(client, "--machine-text", default_run=True)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(client.payloads[0]["messages"][0]["content"],
+                         trial.PROMPTS["notes"].format(schema=json.dumps(trial.SCHEMA)))
+        self.assertEqual(client.payloads[0]["messages"][1]["content"], TEXT)
+        self.assertTrue(out[0].startswith(f"{self.rec_id}  Transcription (machine caption) tr-1  model "))
+        self.assertTrue(out[0].endswith("  machine text test"))
+        self.assertNotIn("skipped (Correction)", out[0])
+        self.assertEqual(out[1:], self.EXPECTED)
+
+    def test_without_a_correction_the_model_runs_instead_of_the_listen_line(self):
+        client = FakeClient(answer([GOOD_ITEM]))
+        _, out, _ = self.run_trial(client, "--machine-text", default_run=True)
+        self.assertEqual(len(client.payloads), 1)
+        self.assertEqual(out[1:], self.EXPECTED)
+        self.assertFalse(any("listen to the clip" in line for line in out))
+
+    def test_the_gate_still_stops_weak_machine_text_also_with_a_correction(self):
+        self.set_text(TEXT, segments=[seg(0, 5, -1.5, 0.1), seg(5, 12, -1.5, 0.4)])
+        correct.add_correction(self.archive, self.rec_id, "tr-1", TEXT, C_TEXT)
+        code, out, _ = self.run_trial(never, "--machine-text", default_run=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(out, [f"{self.rec_id}  Transcription (machine caption) tr-1  quality gate: "
+                               "mean avg_logprob -1.50 is below -1.0", "text unclear, please listen"])
+
+    def test_a_record_with_no_transcription_says_no_text_yet(self):
+        self.set_text("", with_entry=False)
+        code, out, _ = self.run_trial(never, "--machine-text", default_run=True)
+        self.assertEqual((code, out), (0, [f"{self.rec_id}  no text yet", "text unclear, please listen"]))
+
+    def test_it_works_only_on_a_default_run(self):
+        for extra in (["--prompt", "notes"], ["--name-list", "on"], ["--numbers"]):
+            with self.subTest(extra=extra):
+                with self.assertRaises(SystemExit):
+                    self.run_trial(never, "--machine-text", *extra, default_run=True)
+
+    def test_it_writes_nothing(self):
+        correct.add_correction(self.archive, self.rec_id, "tr-1", TEXT, C_TEXT)
+        before = self.snapshot(self.root), self.snapshot(self.state) if self.state.exists() else None
+        self.run_trial(FakeClient(answer([GOOD_ITEM])), "--machine-text", default_run=True)
+        self.assertEqual((self.snapshot(self.root), self.snapshot(self.state) if self.state.exists() else None), before)
