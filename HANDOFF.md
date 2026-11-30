@@ -6,7 +6,7 @@ Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B 
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-0. OWNER: count the machine-text item test (ran 2026-12-01, `--machine-text`, branch machine-text; rule in LOG 2026-12-01). File: ~/.local/state/voice-archive/summary-trials/machine-text-2026-12-01.txt. Paste 3 numbers: expected kept (of 6), not keep, todo not keep.
+0. PAUSED machine-text item test (LOG 2026-12-01): first decide what an Item must hold (main point, tags, names, date).
 1. OWNER: try a default run on one Record with a Correction and one without (a coding agent never runs it). Then choose the next work: M3 slices 3-5 (parked) or reopen the remote ceiling test (deferred, ADR 0005).
 2. Later: test the docs' CLI flags against the parser.
 
