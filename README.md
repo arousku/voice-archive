@@ -102,7 +102,7 @@ voice-archive reading <id>...            # or: --all, or --sample N [--seed S]
 voice-archive reading --clean            # delete the pages and the audio copies
 ```
 
-Writes local HTML pages to `<State root>/reading/` (folder mode 700, files mode 600): `index.html`, one page per Record and a copy of each Original. A click on a segment plays the audio from its start time. The pages show the newest Transcription with its timings, not Correction text. The pages hold transcript text and audio: open them locally, never paste them into a coding assistant. The command prints counts, ids and paths only. A Record without a Transcription, or an Original that fails its hash, is skipped and reported, and the exit code is 1. Each run replaces the pages of the earlier run. It changes no Record.
+Writes local HTML pages to `<State root>/reading/` (folder mode 700, files mode 600): `index.html`, one page per Record and a copy of each Original. A click on a segment plays the audio from its start time. The pages show the newest Transcription with its timings, not Correction text. The pages hold transcript text and audio: open them locally; never paste the audio anywhere, and the text into a coding assistant only for a task the owner approves (AGENTS.md). The command prints counts, ids and paths only. A Record without a Transcription, or an Original that fails its hash, is skipped and reported, and the exit code is 1. Each run replaces the pages of the earlier run. It changes no Record.
 
 ### Labelled-test sample (M3)
 

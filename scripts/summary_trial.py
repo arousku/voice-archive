@@ -154,7 +154,7 @@ _ANSWER_LINE = "\nAnswer with JSON only."
 assert PROMPT.count(_ANSWER_LINE) == 1
 ARMS = {"on": ("on",), "off": ("off",), "on,off": ("off", "on")}
 REPORT_DIR = "summary-trials"
-REPORT_NOTE = "Contains transcript text and names. Private: read it locally; never paste it anywhere."
+REPORT_NOTE = "Contains transcript text and names. Private: read it locally; share it only as AGENTS.md allows."
 
 
 class TrialError(Exception):

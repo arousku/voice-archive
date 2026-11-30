@@ -119,7 +119,7 @@ voice-archive benchmark --archive "$VOICE_ARCHIVE_ROOT" <id> --models large-v3-t
 Defaults: `--models large-v3,large-v3-turbo` and `--vad on,off`. Each model loads once. Every clip runs with each VAD setting.
 
 - Report: `<State root>/benchmarks/benchmark-YYYYMMDD-HHMMSS.md`, mode 600 in a mode-700 folder.
-- The report holds transcript text. Read it on the PC. Do not paste it into a coding assistant, an issue or a log.
+- The report holds transcript text. Read it on the PC. Never paste it into an issue or a log; a coding assistant only for a task the owner approves (AGENTS.md).
 - Stdout shows counts, timings and WER numbers only. Neither stdout nor the report holds Correction text.
 - The benchmark changes no Record. It takes no lock and writes no `changes.jsonl` entry.
 - Ctrl-C writes a partial report marked INTERRUPTED.
@@ -162,7 +162,7 @@ Pikku-Myy: the cat
 - One entry per line. A word is one token: letters and digits, with inner hyphens or apostrophes. Use base forms only.
 - The note is required. `hotwords` does not use it; the later LLM step does.
 - An error names the line number and the reason, never the text. A file over 64 KB stops the run.
-- The file is as private as the recordings. It is in the Snapshot. Never paste it into a coding assistant, an issue or a log.
+- The file is as private as the recordings. It is in the Snapshot. Never paste it into an issue or a log; a coding assistant only for a task the owner approves (AGENTS.md).
 
 Compare with and without the list on your corrected clips:
 

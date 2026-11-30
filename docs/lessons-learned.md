@@ -38,7 +38,7 @@ At session end, copy this file to `ai-context/lessons/voice-archive.md` and upda
 - (shared) A guard that runs clean may have a blind rule. "0 span failures" proves nothing until planted faults in synthetic input are flagged. A wrongly translated noun passed every guard. (2026-11-28)
 - (shared) After each prompt change, rerun the same clips and compare the count of false positives. In slice A3, rules added to fix one clip made the results worse on the rule that matters. (2026-11-28)
 - (shared) LLM thinking mode cost 2 to 4 times the time and did not improve item quality (qwen3:14b, slice A5). (2026-11-28)
-- (shared) Logs, handoffs and memory record counts and ids only, never private text. The owner reads the text; the agent never does. (2026-11-28)
+- (shared) Logs, handoffs and memory record counts and ids only, never private text. The agent reads private text only for a task the owner approves, and never writes it down. (2026-11-28; changed 2026-11-30)
 - (shared) Measure before you choose. Models were compared by ear because no WER tool existed (slice B adds one). (2026-11-28)
 - An LLM on machine ASR text gave 0 of 6 todo precision on hard clips, and 1 of 2 on corrected clips. Items now come only from a Correction. (2026-11-28)
 

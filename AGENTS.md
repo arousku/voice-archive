@@ -6,7 +6,8 @@ This file governs work in this repository for Codex, Claude Code, or other codin
 
 - Follow the milestones in `docs/02_IMPLEMENTATION_PLAN.md`. **Implement only the currently requested milestone**; don't silently start subsequent phases.
 - Never modify, rename, truncate, overwrite, or delete user-supplied source audio. Source imports are copy-only. A hash check alone does not authorize deleting the source.
-- Do not process, read, upload, commit, share, sample, or transmit the user's real family audio or transcripts to a cloud coding agent, issue tracker or LLM. Use synthetic/fictional fixture data unless the user explicitly approves an exact disclosure.
+- Do not process, read, upload, commit, share, sample, or transmit the user's real family audio to a cloud coding agent, issue tracker or LLM.
+- Transcript and report text (never audio) may go to the coding agent only for a task the owner approves in chat (owner, 2026-11-30). The agent never copies that text into the repo, a test, LOG, HANDOFF or memory, and never sends it to an issue tracker or another LLM. Tests use synthetic/fictional fixture data.
 - Code and tests should work offline by default, without cloud tokens, UpCloud, Obsidian, Google Calendar, or a GPU (use test doubles for ASR). A real ASR adapter may separately need model installation.
 - Place archive, runtime state and secrets **outside the repository**, outside OneDrive-managed folders and pCloud synchronization folders. Add `.gitignore` protections before creating files.
 - Keep original audio authoritative. Machine transcripts are **machine captions**, not verified quotations. Preserve raw ASR and user corrections as separate history.
