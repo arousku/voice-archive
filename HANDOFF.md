@@ -6,8 +6,8 @@ Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B 
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. OWNER: voice run done 2026-11-30 (`summary-20261130-010535.md`). Count with `scripts/count_voice.py <old report> <new report>` (one pass, y/n); baseline 13 untrue (5 gists, 8 summaries), rule (1) needs 11 or fewer; the fixed rule in ADR 0005 (voice) decides. Fail: revert GLOSSARY Gist, Summary line.
-2. Holdout run, once (AGENTS.md holdout rule). Then decide in writing on a remote ceiling test, then slice C: ADR 0005 amendment (item types and Stale, decisions below, a question is not a todo).
+1. Voice rule passed 2026-11-30 (ADR 0005 voice, Result): `notes` is the holdout candidate; gist stays.
+2. OWNER: holdout run once with `--prompt notes` (AGENTS.md holdout rule). Then decide in writing on a remote ceiling test, then slice C: ADR 0005 amendment (item types and Stale, decisions below, a question is not a todo).
 3. Later: test the docs' CLI flags against the parser.
 
 ## Decisions (owner-confirmed, copy literally)
@@ -32,4 +32,5 @@ Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.gi
 - OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes since s2e; the note has the 7 185-byte copy).
 - OWNER to confirm (agent choices): Bitwarden 2FA recovery code outside Bitwarden (advice in RECOVERY.md); `--again` failing on a `done` Record writes nothing (ADR 0004 gap, s2d); empty text adds no Correction (s2e).
 - `sample` not yet run on the real archive: owner runs `va sample --dry-run` first. OWNER to confirm the agent choices in LOG 2026-11-21 (M3 slice 2).
+- Speakers merge (no speaker info); after the holdout decide on a local diarization test (ADR 0004). `notes` guessed a she once (Q6).
 - M3 slices 3-5 (label format, `label` page, scoring tool): parked since 2026-11-21.
