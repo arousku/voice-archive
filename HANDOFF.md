@@ -8,7 +8,7 @@ Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.gi
 ## Next
 1. Holdout FAILED 2026-11-30 (ADR 0005, LOG): 0/5 clips, 10/14 lines untrue, 1/10 kept; gist to be removed in slice C (2 untrue).
 2. Finnish trial FAILED (LOG): items show type+span only. Ceiling test deferred.
-   Next: slice C, ADR 0005 amendment (item types, Stale, decisions below, question not todo, no gist, no summary line, case-insensitive span check).
+   Slice C grilling DONE 2026-11-30 (LOG, Q1-Q12; GLOSSARY edited). Next: write ADR 0005 amendment + docs/plans slice C plan, then build.
 3. Later: test the docs' CLI flags against the parser.
 
 ## Decisions (owner-confirmed, copy literally)
