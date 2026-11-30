@@ -7,7 +7,7 @@ Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.gi
 
 ## Next
 1. Voice rule passed 2026-11-30 (ADR 0005 voice, Result): `notes` is the holdout candidate; gist stays.
-2. OWNER: holdout run once with `--prompt notes` (AGENTS.md holdout rule). Then decide in writing on a remote ceiling test, then slice C: ADR 0005 amendment (item types and Stale, decisions below, a question is not a todo).
+2. Holdout run done 2026-11-30 (LOG; 5 clips, now spent). OWNER: judge untrue lines, then decide. Then decide in writing on a remote ceiling test, then slice C: ADR 0005 amendment (item types and Stale, decisions below, a question is not a todo).
 3. Later: test the docs' CLI flags against the parser.
 
 ## Decisions (owner-confirmed, copy literally)
