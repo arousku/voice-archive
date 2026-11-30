@@ -1628,11 +1628,27 @@ class MachineTextTests(TrialBase):
         code, out, _ = self.run_trial(never, "--machine-text", default_run=True)
         self.assertEqual((code, out), (0, [f"{self.rec_id}  no text yet", "text unclear, please listen"]))
 
-    def test_it_works_only_on_a_default_run(self):
-        for extra in (["--prompt", "notes"], ["--name-list", "on"], ["--numbers"]):
+    def test_it_does_not_work_with_the_name_list_numbers_or_two_prompts(self):
+        for extra in (["--name-list", "on"], ["--numbers"], ["--prompt", "grouped,notes"]):
             with self.subTest(extra=extra):
                 with self.assertRaises(SystemExit):
                     self.run_trial(never, "--machine-text", *extra, default_run=True)
+
+    def test_with_prompt_notes_the_summary_lines_come_from_the_transcription(self):
+        correct.add_correction(self.archive, self.rec_id, "tr-1", TEXT, C_TEXT)
+        item = {**GOOD_ITEM, "summary": "Call Mika tomorrow."}
+        client = FakeClient(answer([item], gist="a call"))
+        code, out, _ = self.run_trial(client, "--machine-text", "--prompt", "notes")
+        self.assertEqual(code, 0)
+        self.assertEqual(client.payloads[0]["messages"][1]["content"], TEXT)
+        self.assertTrue(out[0].startswith(f"{self.rec_id}  Transcription (machine caption) tr-1  model "))
+        self.assertTrue(out[0].endswith("  prompt notes  machine text test"))
+        self.assertEqual(out[1:], [
+            "gist (machine-written): a call",
+            "1. [todo]",
+            "   summary (machine-written): Call Mika tomorrow.",
+            '   span: "soittaa Mikalle huomenna"',
+            "items 1; unsure 0; span not in text 0; summary dropped 0; merged 0"])
 
     def test_it_writes_nothing(self):
         correct.add_correction(self.archive, self.rec_id, "tr-1", TEXT, C_TEXT)

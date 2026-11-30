@@ -7,8 +7,9 @@ A default run (no --prompt; ADR 0005 amendment 2026-11-30, slice C) works on the
   the unsure flag and the Span only: no gist, no summary line, no guard message on them.
 - A Transcription (machine text) goes to no model and no quality gate. It gets the Listen line with the path of
   the Original. A missing Original gives exit code 2.
-- Test option --machine-text (machine-text item test, LOG 2026-11-30): the newest Transcription goes through the
+- Test option --machine-text (machine-text item test, LOG 2026-12-01): the newest Transcription goes through the
   quality gate and the `notes` prompt, also when a Correction exists; the output is the same type and span only.
+  With one explicit --prompt (--machine-text --prompt notes) it shows the gist and the summary lines instead.
 
 Test options keep the output of before slice C: any explicit --prompt (also --prompt notes) shows the gist and the
 summary lines with their guard, and calls the model on a Transcription too. --name-list and --prompt a,b also.
@@ -23,6 +24,7 @@ The owner runs it on the real archive. A coding agent never does. Tests use fict
     ollama pull qwen3:14b
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef [rec-... ...]  # default run
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --machine-text  # items from machine text (test)
+    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --machine-text --prompt notes  # with summary lines
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --think       # thinking on (the thinking text is never printed)
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt a2b  # test option: gist and summary lines
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped  # one topic is one item
@@ -1031,8 +1033,8 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
                              "Listen line on a Transcription. Any explicit --prompt shows the gist and summary lines. "
                              "Two or more with commas (grouped,notes): counts here, lines in a private report")
     parser.add_argument("--machine-text", action="store_true",
-                        help="test option: run the gate and the default prompt on the newest Transcription, also "
-                             "when a Correction exists; type and span only (machine-text item test)")
+                        help="test option: run the gate and the model on the newest Transcription, also when a "
+                             "Correction exists; type and span only, or summary lines with one explicit --prompt")
     parser.add_argument("--name-list", choices=sorted(ARMS),
                         help="test the Name list in the prompt: counts here, lines in a private report")
     parser.add_argument("--host", default=DEFAULT_HOST, help="local Ollama URL (loopback only)")
@@ -1046,11 +1048,11 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
     if args.name_list and args.numbers:
         parser.error("--name-list does not work with --numbers")
     args.default_run = args.prompt is None
-    if args.machine_text and (not args.default_run or args.name_list or args.numbers):
-        parser.error("--machine-text works only on a default run (no --prompt, --name-list or --numbers)")
     if args.default_run:
         args.prompt = DEFAULT_PROMPT
     args.prompts = args.prompt.split(",")
+    if args.machine_text and (args.name_list or args.numbers or "," in args.prompt):
+        parser.error("--machine-text does not work with --name-list, --numbers or two or more prompts")
     for name in args.prompts:
         if name not in PROMPTS:
             parser.error(f"unknown prompt variant {name!r} (choose from {', '.join(sorted(PROMPTS))})")
