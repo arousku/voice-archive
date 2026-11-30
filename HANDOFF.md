@@ -6,10 +6,8 @@ Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B 
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. Holdout FAILED 2026-11-30 (ADR 0005, LOG): 0/5 clips, 10/14 lines untrue, 1/10 kept; gist to be removed in slice C (2 untrue).
-2. Finnish trial FAILED (LOG): items show type+span only. Ceiling test deferred.
-   Slice C grilling DONE 2026-11-30 (LOG, Q1-Q12; GLOSSARY edited). Next: write ADR 0005 amendment + docs/plans slice C plan, then build.
-3. Later: test the docs' CLI flags against the parser.
+1. Slice C: ADR 0005 amendment 2026-11-30 and docs/plans/2026-11-30-slice-c.md written. OWNER: approve the plan (Listen line text; exit 2 if the Original is missing; gate-failing Transcription gets the Listen line). Then build (Sonnet 5.5 medium).
+2. Later: test the docs' CLI flags against the parser.
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6: docs/LOG.md, GLOSSARY.md, docs/adr/0001. 2026-11-03 M1 grilling: docs/adr/0002, 0003, docs/02 M1 section.
@@ -22,7 +20,7 @@ Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.gi
   - Recovery kit in owner's Bitwarden (+ optional paper); never in pCloud.
   - processing.preservation stays unused; remove at next schema change.
   - s1c: password file not mode 600 (group/other bits) = hard stop. Owner confirmed 2026-11-03: keep the hard stop.
-- 2026-11-22 (goes into ADR 0005 in slice C): machine text gets the gist (a pointer, labelled machine-written) and the listen line; items only from a Correction; one account is one Memory (GLOSSARY); every Item is a proposal until accepted, no auto todo list yet (reopen after todo precision on machine text is measured; a future auto list shows the span, not the English summary); no remote LLM and no cloud ASR (AGENTS.md privacy defaults) until a written decision.
+- 2026-11-22: in ADR 0005 amendment 2026-11-30 (word for word; gist clause replaced).
 - 2026-11-28: a Correction keeps the words as said (colloquial, not standard Finnish). Slice B reports strict WER and WER without case and punctuation. WER method: LOG slice B. Names slice: ADR 0004 amendment 2026-11-28.
 
 ## Open gaps
@@ -34,4 +32,4 @@ Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.gi
 - OWNER to confirm (agent choices): Bitwarden 2FA recovery code outside Bitwarden (advice in RECOVERY.md); `--again` failing on a `done` Record writes nothing (ADR 0004 gap, s2d); empty text adds no Correction (s2e).
 - `sample` not yet run on the real archive: owner runs `va sample --dry-run` first. OWNER to confirm the agent choices in LOG 2026-11-21 (M3 slice 2).
 - Speakers merge (no speaker info): decide on a local diarization test (ADR 0004). Name spelling in lines (owner ideas, LOG 2026-11-30).
-- M3 slices 3-5 (label format, `label` page, scoring tool): parked since 2026-11-21.
+- M3 slices 3-5 (label format, `label` page, scoring tool): parked since 2026-11-21. Slice 3 updates labelling-guide and pass-mark words to memory/todo/memo (ADR 0005 2026-11-30).

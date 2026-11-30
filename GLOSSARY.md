@@ -37,7 +37,7 @@ The JSON file that stores a Record on disk.
 _Avoid_: Metadata file, manifest
 
 **Label**:
-One thing the owner wrote down while listening to a clip of the labelled test: a task, a thought or a child note, with its fields. A Label comes from the audio, never from the transcript, and lives in `<Archive root>/labels/` (ADR 0005).
+One thing the owner wrote down while listening to a clip of the labelled test: a memory, a todo or a memo, with its fields. A child note is a memory with the `child` tag (ADR 0005 amendment 2026-11-30). A Label comes from the audio, never from the transcript, and lives in `<Archive root>/labels/` (ADR 0005).
 _Avoid_: Annotation, ground truth
 
 **Import occurrence**:

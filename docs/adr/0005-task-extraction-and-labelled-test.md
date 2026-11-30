@@ -63,7 +63,7 @@ Question: with the Name list in the local LLM prompt, do the gist and the items 
 
 ### Amendment 2026-11-29: voice of gist and summary lines, untrue statements (owner grilling Q1-Q14)
 
-Status: design approved in the grilling; plan approved 2026-11-30 and built the same day (prompt `notes`, family-word guard on every prompt, `--prompt grouped,notes`). Tuning run and count done 2026-11-30: `notes` passes (Result below).
+Status: design approved in the grilling; plan approved 2026-11-30 and built the same day (prompt `notes`, family-word guard on every prompt, `--prompt grouped,notes`). Tuning run and count done 2026-11-30: `notes` passes (Result below). Holdout failed 2026-11-30; the summary line and the gist are no longer part of an Item (amendment 2026-11-30, slice C, below).
 
 Evidence (owner, kinds only): (1) a summary line linked a real event to the wrong place; (2) the gist gave one person's reaction to a different family member, with the Name list off and on. Some tuning clips have two or more speakers. The model gets no speaker information. The `a2b` and `grouped` prompts never asked for a passive voice; the model chose it.
 
@@ -85,3 +85,62 @@ Evidence (owner, kinds only): (1) a summary line linked a real event to the wron
 - **Holdout result (2026-11-30, owner count; rule fixed after the run, before the count, see LOG).** Clips passed 0 of 5 (item count right on 2; no clip without an untrue line): **the holdout fails**. Untrue gists 2 of 5, so under Q13 **the gist is removed in slice C**; machine text gets the listen line only. Untrue summary lines 8 of 9; kept items 1 of 10. Most errors are translations of colloquial Finnish into English (wrong noun, word-for-word verb, idiom, case ending, hope as fact). This count was agent-assisted (translation and nuance note per line), the tuning count was not, so the untrue counts are not directly comparable. `notes` gets no more tuning on these clips; the counts are input to the remote ceiling test decision. Guard gap: the span check is case-sensitive, so a span whose first word the model capitalised is flagged "not in the text" (fix in slice C).
 - **After the holdout (owner grilling 2026-11-30, LOG).** Remote ceiling test deferred. An item shows its type and its span as main text. One Finnish summary trial (`notes_fi`, 7 tuning clips, the owner counts alone): at most 1 untrue Finnish line and the owner prefers them, else items show type and span only. Rule fixed before the run; one wording, one run.
 - **Finnish trial result (2026-11-30, owner count in chat).** Untrue Finnish lines 2 of 12; the owner does not prefer them (poor Finnish, wrong case endings, copies of the span). Both rules fail: **an item shows its type and span only**; slice C writes no machine summary line and no gist.
+
+### Amendment 2026-11-30: slice C, items show type and span only (owner grilling Q1-Q12)
+
+Source: the slice C grilling on 2026-11-30 (docs/LOG.md, "Slice C grilling"; the owner said yes to all of Q1-Q12). It follows the holdout result, the grilling after the holdout and the Finnish trial result above. The base text and the older amendments stay as written. This amendment names each part that it replaces.
+
+Settled decisions:
+
+- **Type and span only.** An Item shows its type, its Span and an unsure flag. It has no summary line and no gist (Finnish trial result).
+- **Machine text.** A Transcription gets the Listen line only, with the audio link. No model runs on it (Q7).
+- **Items only from a Correction** (2026-11-22 decision below, Q7).
+- **Proposals.** Every Item is a proposal until the owner accepts it. Extra Items stay proposals. Slice C changes no prompt for them (grilling after the holdout, point 3).
+- **A question is never a Todo.** The code check that flags a Todo whose Span has a question mark stays (slice A4, 2026-11-22; Q3).
+- **Span check.** The check that a Span is in the text becomes case-insensitive (holdout guard gap; Q3, Q9).
+- **Remote ceiling test deferred**, not rejected. Reopen it after slice C if the owner misses English lines (grilling after the holdout, point 1). AGENTS.md privacy defaults stand.
+- **Name spelling parked** (HANDOFF open gaps; grilling after the holdout, point 4).
+
+Grilling answers (LOG 2026-11-30):
+
+- **Q1.** The slice C build changes `scripts/summary_trial.py` and docs only. Accept and Stale go into this ADR as design only. Their code waits for the labels and a new approval.
+- **Q2.** The schema keeps `gist` and `summary`: the prompt shape changes which items the model picks (`notes` gave 12 items, `grouped` 10). The default run ignores them: not shown, not counted, not written.
+- **Q3.** `notes` becomes the default prompt. Guards, variants (`a2b`, `grouped`, `notes_fi`), `--name-list`, `--prompt a,b`, `count_voice.py` and `count_finnish.py` stay unchanged as test options. The question-todo check and the span check (now case-insensitive) still run.
+- **Q4.** Three Item types: Memory, Todo, Memo (GLOSSARY). An `other` answer shows as "other: <label>" and counts as a type error in the labelled test. GLOSSARY has no Other.
+- **Q5.** "Certainty" becomes "an unsure flag (set by the model)", shown next to the type.
+- **Q6.** Label types change to memory, todo, memo. A child note is a `child` tag on a Memory (existing tags). `who` and the other label fields stay.
+- **Q7.** The default run on a Transcription calls no model. It prints the Listen line and the audio link. Items come only from a Correction.
+- **Q8. Accept (design).** The owner can accept, change the type, or dismiss. "Edited" means that the owner changed the type. The tool never changes a type. A name fix and an owner note are parked. A dismissed Item stays dismissed.
+- **Q9. Stale (design).** A rerun on a newer Correction gives new open Items. Stale Items show as a separate group with a count. The owner dismisses them in bulk or one by one. An old decision moves to a new Item only on an exact type and span match (case-insensitive, whitespace squashed) in the new text. An accepted Item whose span is not in the newest text shows "span not in the newest text".
+- **Q10.** The base text and the older amendments stay unchanged. This amendment names each replaced part and copies the 2026-11-22 decision word for word, with the gist clause marked as replaced.
+- **Q11-Q12.** GLOSSARY changed in the grilling session: Item has no Summary line; Summary line and Gist are marked "trial test option only"; new term Listen line.
+
+Owner answers in the plan session (2026-11-30, three gaps found while writing this amendment):
+
+- **Default run.** Only a run without `--prompt` gets the new output. Any explicit `--prompt`, also `--prompt notes`, keeps the output of today: gist, lines, guard messages, and a model call on a Transcription.
+- **Label words.** Slice C changes the GLOSSARY "Label" entry to the new types. `docs/labelling-guide.md` and the wording of the proposed pass marks wait for M3 slice 3 (label format, parked). Open gap below.
+- **Gap 3.** "One derived store" and the base "Child notes" part are also named as replaced parts below.
+
+The 2026-11-22 decision (HANDOFF, owner-confirmed), copied word for word:
+
+> 2026-11-22 (goes into ADR 0005 in slice C): machine text gets the gist (a pointer, labelled machine-written) and the listen line; items only from a Correction; one account is one Memory (GLOSSARY); every Item is a proposal until accepted, no auto todo list yet (reopen after todo precision on machine text is measured; a future auto list shows the span, not the English summary); no remote LLM and no cloud ASR (AGENTS.md privacy defaults) until a written decision.
+
+**Replaced on 2026-11-30:** the clause "machine text gets the gist (a pointer, labelled machine-written) and the listen line". Machine text now gets the Listen line only (holdout result, Q13 of the voice amendment; Q7). The other clauses stand.
+
+Replaced parts:
+
+- **"Tasks and thoughts"** (base text): the type names task and thought. The types are Memory, Todo and Memo (Q4). "The owner can promote a thought to a task and back" becomes "the owner can change the type"; the tool never changes a type (Q8). The due-date rules in that part are not changed by this amendment.
+- **"Candidate parts"** (base text, changed 2026-11-29): the summary line. An Item has none. Accept/dismiss/edit becomes accept, change type, dismiss (Q8).
+- **"Summary line"** (base text): the model list for the summary line (Gemma 3 12B QAT, Qwen3-14B, hybrid, spans only). No summary line is made for an Item, so the list does not apply. The line guard stays only as a trial test option.
+- **Pass mark "summary lines 90% faithful with zero changed dates or names"** (base text, "Labelled test"): removed. The other proposed pass marks stay proposals.
+- **2026-11-21 label types** ("Fields", `type`: task, thought, child note): memory, todo, memo. A child note is a `child` tag on a Memory (Q6). The other fields stay.
+- **"One derived store"** (base text; follows from Q4 and Q5, not in the Q10 list; owner answer, gap 3): the types "(task, thought, child note)" become Memory, Todo and Memo, and "a certainty" becomes the unsure flag.
+- **"Child notes"** (base text; follows from Q4 and Q6, not in the Q10 list; owner answer, gap 3): only the sentence "One type for daily notes and firsts". A child note is a `child` tag on a Memory. The rest of that part (milestone flag, tags, timeline, `child.toml`) stays.
+
+Build (slice C): `scripts/summary_trial.py` and its tests only. Plan: `docs/plans/2026-11-30-slice-c.md`. No Item store, accept or Stale code.
+
+Open gaps:
+
+- `docs/labelling-guide.md`, the 2026-11-21 "Child notes" part and the proposed pass marks still use task, thought and child note ("explicit task recall", "child-note pass marks", "a task with `who=other`"). M3 slice 3 (label format, parked) updates them.
+- No auto todo list until todo precision on machine text is measured (2026-11-22 decision).
+- Remote ceiling test and name spelling: see above.
