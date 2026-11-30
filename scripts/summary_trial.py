@@ -345,12 +345,13 @@ def build_payload(text: str, model: str, num_ctx: int, think: bool = False, prom
         "stream": False,
         "options": {"temperature": 0, "num_ctx": num_ctx},
     }
-    if model.lower().startswith("qwen3"):
+    if model.lower().startswith(("qwen3", "gemma4")):
         # docs.ollama.com/capabilities/thinking; `ollama show qwen3:14b` lists the levels false, true.
-        # Gemma has no thinking metadata, so it gets no field.
+        # Gemma 4 thinks by default: without think false it filled the whole context with thinking (2026-12-01).
+        # Gemma 3 has no thinking metadata, so it gets no field.
         payload["think"] = think
     elif think:
-        raise TrialError("--think works only with a qwen3 model (the other models have no thinking switch here)")
+        raise TrialError("--think works only with a qwen3 or gemma4 model (the other models have no thinking switch here)")
     return payload
 
 

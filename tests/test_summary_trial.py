@@ -226,6 +226,11 @@ class RequestTests(TrialBase):
         self.assertEqual(payload["model"], "qwen3:14b")
         self.assertIs(payload["think"], False)
 
+    def test_gemma4_gets_think_false_because_it_thinks_by_default(self):
+        client = FakeClient(answer([]))
+        self.run_trial(client, "--model", "gemma4:12b-it-qat")
+        self.assertIs(client.payloads[0]["think"], False)
+
     def test_the_lang_option_is_gone_for_every_value(self):
         for value in ("fi", "en", "same"):
             with self.subTest(value=value), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
@@ -488,7 +493,7 @@ class ThinkAndPromptTests(TrialBase):
 
     def test_think_is_refused_for_a_model_without_the_switch_before_anything_is_sent(self):
         _, out, err = self.run_trial(never, "--think", "--model", "gemma3:12b-it-qat")
-        self.assertIn("--think works only with a qwen3 model", err)
+        self.assertIn("--think works only with a qwen3 or gemma4 model", err)
 
     def test_the_grouped_prompt_adds_one_positive_rule_and_nothing_else_changes(self):
         default = trial.build_payload(TEXT, "qwen3:14b", 8192, prompt_name="a2b")["messages"][0]["content"]
