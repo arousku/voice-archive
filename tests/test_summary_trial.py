@@ -1274,6 +1274,23 @@ class NotesPromptTests(TrialBase):
         self.assertEqual(notes.replace(gist_new, gist_old).replace(notes[start:end], rule2_old), grouped)
         self.assertIn("One story or one topic is one item", notes)
 
+    def test_notes_fi_differs_from_notes_only_by_the_two_language_words(self):
+        notes, notes_fi = self.prompt("notes"), self.prompt("notes_fi")
+        self.assertIn("one short note in Finnish with no subject", notes_fi)
+        self.assertIn("a family word in Finnish", notes_fi)
+        self.assertIn('First write "gist": one line in English that lists', notes_fi)  # the gist stays English
+        back = notes_fi.replace("note in Finnish", "note in English").replace("word in Finnish", "word in English")
+        self.assertEqual(back, notes)
+        self.assertNotEqual(notes_fi, notes)
+
+    def test_two_prompt_run_takes_notes_and_notes_fi(self):
+        client = SequenceClient(answer([NOTE_CALL], gist="a call"), answer([NOTE_CALL], gist="a call"))
+        code, out, _ = self.run_trial(client, "--prompt", "notes,notes_fi")
+        self.assertEqual(code, 0)
+        self.assertEqual(client.payloads[1]["messages"][0]["content"], self.prompt("notes_fi"))
+        report = Path(out[-1].split(": ", 1)[1]).read_text(encoding="utf-8")
+        self.assertIn("prompt notes_fi", report)
+
     def test_a2b_and_grouped_do_not_change_and_the_default_stays_a2b(self):
         self.assertEqual(trial.DEFAULT_PROMPT, "a2b")
         self.assertIn("one line in English that says what the recording is about", self.prompt("a2b"))

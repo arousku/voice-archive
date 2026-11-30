@@ -15,6 +15,7 @@ The owner runs it on the real archive. A coding agent never does. Tests use fict
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped  # one topic is one item
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped --name-list on,off  # Name list test
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped,notes  # voice test: both prompts
+    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt notes,notes_fi  # Finnish line trial
     .venv/bin/python scripts/summary_trial.py --numbers rec-0123... rec-4567...  # segment numbers, no model, no text
     .venv/bin/python scripts/summary_trial.py --numbers --all                    # the same for every Record with a Transcription
 
@@ -136,8 +137,17 @@ _RULE2_NEW = ('2. "summary" is one short note in English with no subject, like a
               '   span. Write names as they are in the span. Do not add a name, a date, a number, a time or a deadline that is\n'
               '   not in the span.\n')
 assert _GIST_OLD in _GROUPED and _RULE2_OLD in _GROUPED
-PROMPTS = {"a2b": PROMPT, "grouped": _GROUPED,
-           "notes": _GROUPED.replace(_GIST_OLD, _GIST_NEW).replace(_RULE2_OLD, _RULE2_NEW)}
+_NOTES = _GROUPED.replace(_GIST_OLD, _GIST_NEW).replace(_RULE2_OLD, _RULE2_NEW)
+# "notes_fi" is notes with the summary line in Finnish (owner grilling 2026-11-30, after the holdout: one trial run,
+# then Finnish lines or type and span only). The gist stays English: slice C removes it. The family-word guard
+# checks English words only, so it never drops a Finnish line (known gap).
+_FI = (("one short note in English with no subject", "one short note in Finnish with no subject"),
+       ("a family word in English", "a family word in Finnish"))
+assert all(_NOTES.count(old) == 1 for old, _ in _FI)
+_NOTES_FI = _NOTES
+for _old, _new in _FI:
+    _NOTES_FI = _NOTES_FI.replace(_old, _new)
+PROMPTS = {"a2b": PROMPT, "grouped": _GROUPED, "notes": _NOTES, "notes_fi": _NOTES_FI}
 DEFAULT_PROMPT = "a2b"
 
 

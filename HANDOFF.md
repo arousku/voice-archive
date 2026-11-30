@@ -6,8 +6,9 @@ Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B 
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. Holdout FAILED 2026-11-30 (ADR 0005 voice, Holdout result; LOG): 0/5 clips, 10/14 lines untrue, 1/10 kept; gist to be removed in slice C (2 untrue).
-2. OWNER: decide in writing on a remote ceiling test (holdout counts as input), then slice C: ADR 0005 amendment (item types and Stale, decisions below, a question is not a todo, no gist, case-insensitive span check).
+1. Holdout FAILED 2026-11-30 (ADR 0005, LOG): 0/5 clips, 10/14 lines untrue, 1/10 kept; gist to be removed in slice C (2 untrue).
+2. OWNER: run the Finnish trial (`notes_fi`, LOG 2026-11-30), count with `scripts/count_finnish.py`. Ceiling test deferred.
+   Then slice C: ADR 0005 amendment (item types, Stale, decisions below, question not todo, no gist, type+span, case-insensitive span check).
 3. Later: test the docs' CLI flags against the parser.
 
 ## Decisions (owner-confirmed, copy literally)
