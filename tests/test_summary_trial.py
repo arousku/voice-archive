@@ -73,8 +73,11 @@ class TrialBase(ArchiveTestCase):
             "segments": [dict(s) for s in segments]}] if with_entry else []
         self.path.write_text(json.dumps(record), encoding="utf-8")
 
-    def run_trial(self, client, *extra, archive=True, rec_id=None):
+    def run_trial(self, client, *extra, archive=True, rec_id=None, default_run=False):
+        """Old tests pin the test-option path (`--prompt a2b`). `default_run=True` sends no `--prompt` (slice C)."""
         argv = [rec_id or self.rec_id, *extra]
+        if not default_run and "--prompt" not in extra:
+            argv += ["--prompt", "a2b"]
         if archive:
             argv += ["--archive", str(self.root)]
         out, err = [], io.StringIO()
@@ -112,8 +115,11 @@ class ItemTests(TrialBase):
         _, out, _ = self.run_trial(FakeClient(answer([item])))  # the text has a newline there
         self.assertEqual(out[-1], "items 1; unsure 0; span not in text 0; summary dropped 0; merged 0")
 
-    def test_the_span_is_case_sensitive(self):
-        item = {**GOOD_ITEM, "span": "SOITTAA MIKALLE"}
+    def test_the_span_check_ignores_case_but_not_words(self):  # slice C: case-insensitive on every run
+        item = {**GOOD_ITEM, "span": "SOITTAA MIKALLE", "summary": "Soittaa Mikalle."}
+        _, out, _ = self.run_trial(FakeClient(answer([item])))
+        self.assertEqual(out[-1], "items 1; unsure 0; span not in text 0; summary dropped 0; merged 0")
+        item = {**GOOD_ITEM, "span": "SOITTAA PEKALLE"}
         _, out, _ = self.run_trial(FakeClient(answer([item])))
         self.assertEqual(out[-1], "items 1; unsure 0; span not in text 1; summary dropped 0; merged 0")
 
@@ -236,7 +242,7 @@ class RequestTests(TrialBase):
     def test_the_prompt_is_the_a2b_prompt_with_english_fixed(self):
         # A3 added rules for memo, memory, todo and unsure; the re-run was worse (22 against 14 items on the hard
         # clips). The prompt went back. A change needs a new test set (Correction text), not a guess on 10 clips.
-        system = trial.build_payload(TEXT, "qwen3:14b", 8192)["messages"][0]["content"]
+        system = trial.build_payload(TEXT, "qwen3:14b", 8192, prompt_name="a2b")["messages"][0]["content"]
         self.assertIn("one line in English", system)
         self.assertIn("Missing an\n   item is better than inventing one.", system)
         self.assertIn('4. If a part is garbled or you are not sure, set "unsure" to true for that item.', system)
@@ -454,16 +460,17 @@ class ThinkAndPromptTests(TrialBase):
         return response
 
     def test_think_is_off_by_default_and_the_default_header_has_no_extra_tags(self):
+        correct.add_correction(self.archive, self.rec_id, "tr-1", TEXT, C_TEXT)  # a default run calls the model only on a Correction
         client = FakeClient(answer([GOOD_ITEM]))
-        _, out, _ = self.run_trial(client)
+        _, out, _ = self.run_trial(client, default_run=True)
         self.assertIs(client.payloads[0]["think"], False)
-        self.assertTrue(out[0].endswith("gate not applied (no numbers)"))
+        self.assertTrue(out[0].endswith("gate skipped (Correction)"))
 
     def test_think_sends_think_true_and_shows_only_the_length_of_the_thinking(self):
         client = FakeClient(self.thinking_answer())
         _, out, err = self.run_trial(client, "--think")
         self.assertIs(client.payloads[0]["think"], True)
-        self.assertTrue(out[0].endswith(f"gate not applied (no numbers)  think on, {len('SECRET-THOUGHT about the plan')} thinking chars"))
+        self.assertTrue(out[0].endswith(f"gate not applied (no numbers)  prompt a2b  think on, {len('SECRET-THOUGHT about the plan')} thinking chars"))
         self.assertNotIn("SECRET-THOUGHT", "\n".join(out) + err)
 
     def test_the_thinking_text_is_never_printed_even_when_the_answer_is_bad(self):
@@ -471,7 +478,7 @@ class ThinkAndPromptTests(TrialBase):
         response["message"]["content"] = "not json SECRET-THOUGHT"
         out, err = [], io.StringIO()
         with contextlib.redirect_stderr(err):
-            trial.run([self.rec_id, "--archive", str(self.root), "--think"], client=FakeClient(response), out=out.append)
+            trial.run([self.rec_id, "--archive", str(self.root), "--think", "--prompt", "a2b"], client=FakeClient(response), out=out.append)
         self.assertNotIn("SECRET-THOUGHT", "\n".join(out) + err.getvalue())
 
     def test_think_with_no_thinking_returned_says_so(self):
@@ -484,7 +491,7 @@ class ThinkAndPromptTests(TrialBase):
         self.assertIn("--think works only with a qwen3 model", err)
 
     def test_the_grouped_prompt_adds_one_positive_rule_and_nothing_else_changes(self):
-        default = trial.build_payload(TEXT, "qwen3:14b", 8192)["messages"][0]["content"]
+        default = trial.build_payload(TEXT, "qwen3:14b", 8192, prompt_name="a2b")["messages"][0]["content"]
         grouped = trial.build_payload(TEXT, "qwen3:14b", 8192, prompt_name="grouped")["messages"][0]["content"]
         self.assertIn("One story or one topic is one item", grouped)
         self.assertNotIn("One story or one topic", default)
@@ -534,7 +541,7 @@ class BadAnswerTests(TrialBase):
 
         out, err = [], io.StringIO()
         with contextlib.redirect_stderr(err):
-            code = trial.run([self.rec_id, other, "--archive", str(self.root), "--think"], client=Seq(), out=out.append)
+            code = trial.run([self.rec_id, other, "--archive", str(self.root), "--think", "--prompt", "a2b"], client=Seq(), out=out.append)
         self.assertEqual(code, 2)
         self.assertIn(f"{self.rec_id}: the model's answer is not JSON", err.getvalue())
         self.assertTrue(any("the answer stopped at the length limit" in line for line in out))
@@ -813,6 +820,17 @@ class NameListRunTests(TrialBase):
         self.assertIn("Never replace another word with a name from the list.", on)
         self.assertLess(on.index("Never replace another word"), on.index("Answer with JSON only."))
 
+    def test_without_prompt_the_name_list_sends_notes_and_keeps_its_report(self):  # slice C, owner answer gap 1
+        client = self.both()
+        self.run_trial(client, "--name-list", "on,off", default_run=True)
+        off = client.payloads[0]["messages"][0]["content"]
+        self.assertEqual(off, trial.build_payload(NAME_TEXT, "qwen3:14b", 8192, False, "notes")["messages"][0]["content"])
+        [report] = self.reports()
+        text = report.read_text(encoding="utf-8")
+        self.assertIn("prompt notes, name list", text)
+        self.assertIn("summary (", text)  # lines as today: the default-run view is not used here
+        self.assertIn("gist", text)
+
     def test_the_terminal_shows_counts_and_never_a_word_or_a_line(self):
         code, out, err = self.run_trial(self.both(), "--name-list", "on,off")
         self.assertEqual((code, err), (0, ""))
@@ -955,7 +973,7 @@ class GateTests(TrialBase):
     def test_without_thresholds_the_model_runs_and_the_header_says_gate_off(self):
         self.gate()
         _, out, _ = self.run_trial(FakeClient(answer([])))
-        self.assertTrue(out[0].endswith("gate off (no thresholds set)"))
+        self.assertTrue(out[0].endswith("gate off (no thresholds set)  prompt a2b"))
 
     def test_a_weak_mean_logprob_stops_the_run_before_the_model(self):
         self.gate(min_mean_logprob=-1.0)
@@ -994,12 +1012,12 @@ class GateTests(TrialBase):
     def test_one_threshold_alone_is_a_gate_that_is_on(self):
         self.gate(max_mean_no_speech=0.9)
         _, out, _ = self.run_trial(FakeClient(answer([])))
-        self.assertTrue(out[0].endswith("gate passed"))
+        self.assertTrue(out[0].endswith("gate passed  prompt a2b"))
 
     def test_a_text_above_all_thresholds_goes_to_the_model_and_the_header_says_passed(self):
         self.gate(min_mean_logprob=-2.0, max_mean_no_speech=0.9, min_chars_per_second=0.5)
         _, out, _ = self.run_trial(FakeClient(answer([])))
-        self.assertTrue(out[0].endswith("gate passed"))
+        self.assertTrue(out[0].endswith("gate passed  prompt a2b"))
 
     def test_a_correction_is_the_owners_text_and_skips_the_gate(self):
         correct.add_correction(self.archive, self.rec_id, "tr-1", TEXT, "Korjattu teksti.")
@@ -1007,18 +1025,18 @@ class GateTests(TrialBase):
         _, out, _ = self.run_trial(FakeClient(answer([])))
         self.assertIn("Correction co-", out[0])
         self.assertNotIn("quality gate:", out[0])
-        self.assertTrue(out[0].endswith("gate skipped (Correction)"))
+        self.assertTrue(out[0].endswith("gate skipped (Correction)  prompt a2b"))
 
     def test_when_no_number_exists_the_header_says_nothing_was_checked(self):
         self.set_text(TEXT, segments=[])  # no segments and no duration: no numbers at all
         _, out, _ = self.run_trial(FakeClient(answer([])))
-        self.assertTrue(out[0].endswith("gate not applied (no numbers)"))
+        self.assertTrue(out[0].endswith("gate not applied (no numbers)  prompt a2b"))
 
     def test_the_gate_off_header_wins_over_no_numbers(self):
         self.set_text(TEXT, segments=[])
         self.gate()
         _, out, _ = self.run_trial(FakeClient(answer([])))
-        self.assertTrue(out[0].endswith("gate off (no thresholds set)"))
+        self.assertTrue(out[0].endswith("gate off (no thresholds set)  prompt a2b"))
 
     def test_a_missing_number_is_not_a_reason_to_stop(self):
         self.set_text(TEXT, segments=[seg(0, 5, None, None)])
@@ -1136,7 +1154,7 @@ class ManyIdsTests(TrialBase):
     def test_several_ids_run_in_order_with_a_blank_line_between(self):
         client = FakeClient(answer([]))
         out = []
-        trial.run([self.rec_id, self.rec_id, "--archive", str(self.root)], client=client, out=out.append)
+        trial.run([self.rec_id, self.rec_id, "--archive", str(self.root), "--prompt", "a2b"], client=client, out=out.append)
         self.assertEqual(len(client.payloads), 2)
         self.assertEqual(out.count(""), 1)
 
@@ -1144,7 +1162,7 @@ class ManyIdsTests(TrialBase):
         client = FakeClient(answer([]))
         out, err = [], io.StringIO()
         with contextlib.redirect_stderr(err):
-            code = trial.run(["rec-0000000000000000", self.rec_id, "--archive", str(self.root)],
+            code = trial.run(["rec-0000000000000000", self.rec_id, "--archive", str(self.root), "--prompt", "a2b"],
                              client=client, out=out.append)
         self.assertEqual(code, 2)
         self.assertEqual(len(client.payloads), 1)
@@ -1291,8 +1309,8 @@ class NotesPromptTests(TrialBase):
         report = Path(out[-1].split(": ", 1)[1]).read_text(encoding="utf-8")
         self.assertIn("prompt notes_fi", report)
 
-    def test_a2b_and_grouped_do_not_change_and_the_default_stays_a2b(self):
-        self.assertEqual(trial.DEFAULT_PROMPT, "a2b")
+    def test_a2b_and_grouped_do_not_change_and_the_default_is_notes(self):
+        self.assertEqual(trial.DEFAULT_PROMPT, "notes")  # slice C
         self.assertIn("one line in English that says what the recording is about", self.prompt("a2b"))
         self.assertIn("one line in English that says what the recording is about", self.prompt("grouped"))
 
@@ -1403,3 +1421,171 @@ class PromptsRunTests(TrialBase):
                           client=never, out=print)
             self.assertIn(message, err.getvalue())
         self.assertEqual(self.reports(), [])
+
+
+# ---- slice C (ADR 0005 amendment 2026-11-30): a default run shows type and span only ------------------------------
+
+C_TEXT = ("Eilen oli kiva päivä ja sitten mentiin kauppaan. Pitää soittaa Mikalle huomenna. Ostetaanko maitoa?\n"
+          "Muistan kun kävimme Prahassa.")
+C_ITEMS = [
+    # the model cut off "sitten" and capitalised the next word; the summary has a name that is not in the span
+    {"type": "memory", "other_name": "", "span": "Mentiin kauppaan", "summary": "Went to the shop with Pekka.",
+     "unsure": False},
+    {"type": "todo", "other_name": "", "span": "soittaa Mikalle huomenna", "summary": "Call Mika on 5 May.",
+     "unsure": True},
+    {"type": "todo", "other_name": "", "span": "Ostetaanko maitoa?", "summary": "Buy milk.", "unsure": False},
+    {"type": "other", "other_name": "place", "span": "kävimme Prahassa", "summary": "Trip to Prague.",
+     "unsure": False},
+    {"type": "memo", "other_name": "", "span": "kävimme Wienissä", "summary": "Vienna.", "unsure": False},
+]
+C_EXPECTED = [
+    "1. [memory]",
+    '   span: "Mentiin kauppaan"',
+    "2. [todo]  UNSURE",
+    '   span: "soittaa Mikalle huomenna"',
+    "3. [NOT a todo: question]",
+    '   span: "Ostetaanko maitoa?"',
+    "   CHECK: todo from a question: a question is not a todo",
+    "4. [other: place]",
+    '   span: "kävimme Prahassa"',
+    "5. [memo]",
+    '   span: "kävimme Wienissä"',
+    "   CHECK: span is NOT in the text (invented?)",
+    "items 5; unsure 1; span not in text 1; merged 0; todo from a question 1",
+]
+
+
+class SpanCaseTests(unittest.TestCase):
+    def test_a_cut_and_capitalised_span_passes_and_a_wrong_word_is_still_flagged(self):
+        text = "Eilen oli kiva päivä ja sitten mentiin kauppaan."
+        items = [{"type": "memory", "other_name": "", "span": "Mentiin kauppaan", "summary": "", "unsure": False},
+                 {"type": "memo", "other_name": "", "span": "Mentiin apteekkiin", "summary": "", "unsure": False}]
+        checked, merged = trial.check_items(items, text)
+        self.assertEqual([i["span_ok"] for i in checked], [True, False])
+        self.assertEqual(checked[0]["problems"], [])
+        self.assertEqual(checked[1]["problems"], ["span is NOT in the text (invented?)"])
+        self.assertEqual(merged, 0)
+
+
+class DefaultRunCorrectionTests(TrialBase):
+    def setUp(self):
+        super().setUp()
+        correct.add_correction(self.archive, self.rec_id, "tr-1", TEXT, C_TEXT)
+
+    def test_the_default_run_sends_notes_and_shows_type_and_span_only(self):
+        client = FakeClient(answer(C_ITEMS, gist="shop, Pekka, Vienna"))
+        code, out, err = self.run_trial(client, default_run=True)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(client.payloads[0]["messages"][0]["content"],
+                         trial.PROMPTS["notes"].format(schema=json.dumps(trial.SCHEMA)))
+        self.assertEqual(client.payloads[0]["messages"][1]["content"], C_TEXT)
+        self.assertTrue(out[0].startswith(f"{self.rec_id}  Correction co-"))
+        self.assertTrue(out[0].endswith("  gate skipped (Correction)"))  # no prompt tag
+        self.assertEqual(out[1:], C_EXPECTED)
+
+    def test_no_line_names_a_gist_a_summary_or_a_guard_message(self):
+        _, out, _ = self.run_trial(FakeClient(answer(C_ITEMS, gist="Trip with Pekka on 5 May")), default_run=True)
+        joined = "\n".join(out).lower()
+        for word in ("gist", "summary", "dropped", "pekka", "vienna", "machine-written", "name "):
+            with self.subTest(word=word):
+                self.assertNotIn(word, joined)
+
+    def test_an_unclear_answer_gives_the_fixed_line_and_names_only_items(self):
+        _, out, _ = self.run_trial(FakeClient(answer(C_ITEMS, quality="unclear", gist="x")), default_run=True)
+        self.assertEqual(out[1:], ["text unclear, please listen", "(the model also returned items; ignored)"])
+        _, out, _ = self.run_trial(FakeClient(answer([], quality="unclear", gist="x")), default_run=True)
+        self.assertEqual(out[1:], ["text unclear, please listen"])
+
+    def test_no_items_says_so_with_the_short_count_line(self):
+        _, out, _ = self.run_trial(FakeClient(answer([])), default_run=True)
+        self.assertEqual(out[1:], ["no items (the model found nothing worth keeping)",
+                                   "items 0; unsure 0; span not in text 0; merged 0"])
+
+    def test_explicit_prompt_notes_keeps_the_lines_of_today(self):
+        item = {**C_ITEMS[1], "summary": "Call Mika tomorrow.", "unsure": False}
+        client = FakeClient(answer([item], gist="a call"))
+        _, out, _ = self.run_trial(client, "--prompt", "notes")
+        self.assertTrue(out[0].endswith("gate skipped (Correction)  prompt notes"))
+        self.assertEqual(out[1:], [
+            "gist (machine-written): a call",
+            "1. [todo]",
+            "   summary (machine-written): Call Mika tomorrow.",
+            '   span: "soittaa Mikalle huomenna"',
+            "items 1; unsure 0; span not in text 0; summary dropped 0; merged 0"])
+
+    def test_explicit_prompt_notes_still_drops_a_false_summary(self):
+        _, out, _ = self.run_trial(FakeClient(answer(C_ITEMS[:1])), "--prompt", "notes")
+        self.assertIn("   CHECK: summary line dropped: name Pekka is not in the span", out)
+
+
+class DefaultRunTranscriptionTests(TrialBase):
+    def original(self):
+        sha = json.loads(self.path.read_text(encoding="utf-8"))["audio"]["sha256"]
+        return self.root / "originals" / "sha256" / sha[:2] / f"{sha}.mp3"
+
+    def run_default(self, *extra, distro=None):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("WSL_DISTRO_NAME", None)
+            if distro:
+                os.environ["WSL_DISTRO_NAME"] = distro
+            return self.run_trial(never, *extra, default_run=True)
+
+    def test_the_listen_line_has_the_audio_path_and_no_model_is_called(self):
+        code, out, err = self.run_default()
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue(self.original().is_file())
+        self.assertEqual(out, [f"{self.rec_id}  Transcription (machine caption) tr-1",
+                               f"machine text only, listen to the clip: {self.original()}"])
+
+    def test_the_windows_line_shows_only_under_wsl(self):
+        _, out, _ = self.run_default(distro="TestDistro")
+        win = "\\\\wsl.localhost\\TestDistro" + str(self.original().resolve()).replace("/", "\\")
+        self.assertEqual(out[1:], [f"machine text only, listen to the clip: {self.original()}", f"Windows path: {win}"])
+        _, out, _ = self.run_default()
+        self.assertFalse(any("Windows path" in line for line in out))
+
+    def test_think_has_no_effect_on_a_transcription(self):
+        _, out, _ = self.run_default("--think")
+        self.assertEqual(out[1], f"machine text only, listen to the clip: {self.original()}")
+        self.assertEqual(len(out), 2)
+
+    def test_a_missing_original_says_not_found_and_the_exit_code_is_2(self):
+        original = self.original()
+        original.parent.chmod(0o700)
+        original.chmod(0o600)
+        original.unlink()
+        code, out, _ = self.run_default()
+        self.assertEqual(code, 2)
+        self.assertEqual(out, [f"{self.rec_id}  Transcription (machine caption) tr-1",
+                               "audio NOT FOUND in the Archive root (run verify)"])
+
+    def test_a_gate_failing_transcription_gets_the_listen_line_not_the_gate_line(self):
+        self.set_text(TEXT, segments=[seg(0, 5, -1.5, 0.1), seg(5, 12, -1.5, 0.4)])
+        self.assertIsNotNone(trial.gate_reason(trial.segment_numbers(json.loads(self.path.read_text(encoding="utf-8"))),
+                                               trial.GATE))
+        code, out, _ = self.run_default()
+        self.assertEqual(code, 0)
+        self.assertEqual(out, [f"{self.rec_id}  Transcription (machine caption) tr-1",
+                               f"machine text only, listen to the clip: {self.original()}"])
+
+    def test_a_record_with_no_text_says_no_text_yet(self):
+        self.set_text("", with_entry=False)
+        code, out, _ = self.run_default()
+        self.assertEqual((code, out), (0, [f"{self.rec_id}  no text yet", "text unclear, please listen"]))
+
+    def test_explicit_prompt_a2b_on_a_transcription_calls_the_model(self):
+        client = FakeClient(answer([GOOD_ITEM]))
+        _, out, _ = self.run_trial(client, "--prompt", "a2b")
+        self.assertEqual(len(client.payloads), 1)
+        self.assertIn("   summary (machine-written): Soittaa Mikalle huomenna.", out)
+
+    def test_the_default_run_writes_nothing(self):
+        def state():
+            return self.snapshot(self.root), self.snapshot(self.state) if self.state.exists() else None
+        before = state()
+        self.run_default()  # Transcription: Listen line
+        self.assertEqual(state(), before)
+        correct.add_correction(self.archive, self.rec_id, "tr-1", TEXT, C_TEXT)
+        before = state()
+        self.run_trial(FakeClient(answer(C_ITEMS)), default_run=True)  # Correction: items
+        self.assertEqual(state(), before)

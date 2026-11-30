@@ -1,17 +1,27 @@
-"""Trial: ask a local model for a gist line and items (memory, todo, memo, other) from one Record's text.
+"""Trial: ask a local model for items (memory, todo, memo, other) from one Record's text.
 
-This is a trial script, not a product feature. It reads Records, sends the newest text (Correction, else
-Transcription) to a local Ollama server on this machine, checks the answer in code and prints the result.
-Without --name-list or a list of prompts it writes nothing: no file, no Record, no log. It prints spans and
-one gist line, not the full text. With --name-list, or with --prompt and two or more variants (grouped,notes), it
-prints counts and ids only, and writes one private report (mode 600) with the lines to
-<State root>/summary-trials/. It never writes into the Archive root (ADR 0005 amendments 2026-11-29).
+This is a trial script, not a product feature. It reads Records and prints the result.
+
+A default run (no --prompt; ADR 0005 amendment 2026-11-30, slice C) works on the newest text:
+- A Correction goes to a local Ollama server on this machine with the `notes` prompt. Each item shows its type,
+  the unsure flag and the Span only: no gist, no summary line, no guard message on them.
+- A Transcription (machine text) goes to no model and no quality gate. It gets the Listen line with the path of
+  the Original. A missing Original gives exit code 2.
+
+Test options keep the output of before slice C: any explicit --prompt (also --prompt notes) shows the gist and the
+summary lines with their guard, and calls the model on a Transcription too. --name-list and --prompt a,b also.
+
+Without --name-list or a list of prompts it writes nothing: no file, no Record, no log. It prints spans, not the
+full text. With --name-list, or with --prompt and two or more variants (grouped,notes), it prints counts and ids
+only, and writes one private report (mode 600) with the lines to <State root>/summary-trials/. It never writes
+into the Archive root (ADR 0005 amendments 2026-11-29).
 
 The owner runs it on the real archive. A coding agent never does. Tests use fictional text and a fake client.
 
     ollama pull qwen3:14b
-    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef [rec-... ...]
+    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef [rec-... ...]  # default run
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --think       # thinking on (the thinking text is never printed)
+    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt a2b  # test option: gist and summary lines
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped  # one topic is one item
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped --name-list on,off  # Name list test
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped,notes  # voice test: both prompts
@@ -23,8 +33,9 @@ Rules (ADR 0005 and AGENTS.md):
 - Text goes only to 127.0.0.1, localhost or ::1. Any other host is refused. OLLAMA_HOST is not read.
 - The model never decides alone. A span that is not in the text, or a summary or gist with a name, a date, a
   number or a family word that is not in its source, is shown with the reason. It is never dropped without a word.
+  (Test options only: a default run does not check or show the gist and the summaries, by design.)
 - A text the quality gate or the model calls unclear, or an empty text, gives "text unclear, please listen"
-  and no summary. The gate runs in code before the model and judges only machine text (a Correction is the
+  and no summary (a default run on machine text gives the Listen line instead). The gate runs in code before the model and judges only machine text (a Correction is the
   owner's own). Its thresholds come from the owner's table (see GATE); `--numbers --all` shows what it would stop.
 """
 from __future__ import annotations
@@ -44,7 +55,7 @@ from datetime import datetime
 from pathlib import Path
 
 from voice_archive import archive as arch
-from voice_archive import backup_log, benchmark, correct, migrate, name_list
+from voice_archive import backup_log, benchmark, correct, migrate, name_list, reading, store
 from voice_archive import records as rec
 
 DEFAULT_MODEL = "qwen3:14b"
@@ -53,6 +64,8 @@ DEFAULT_NUM_CTX = 8192
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 TYPES = ("memory", "todo", "memo", "other")
 UNCLEAR_LINE = "text unclear, please listen"
+LISTEN_LINE = "machine text only, listen to the clip: {path}"  # GLOSSARY: Listen line (slice C)
+NOT_FOUND_LINE = "audio NOT FOUND in the Archive root (run verify)"
 TIMEOUT_SECONDS = 600  # the first load of a 9 GB model is slow
 CONTEXT_WARN_FRACTION = 0.9
 GUARD_PREFIX = 5  # names are compared on their first 5 letters (ADR 0005)
@@ -114,7 +127,7 @@ Answer with JSON only. It must match this JSON schema:
 {schema}
 """
 
-# A variant is a named whole prompt, never a patch on one clip. "a2b" is the default. "grouped" adds one rule in
+# A variant is a named whole prompt, never a patch on one clip. "a2b" was the default until slice C. "grouped" adds one rule in
 # positive wording only (owner rule 2026-11-22: one account is one Memory): the A3 negative rules did not hold.
 _GROUP_OLD = '1. "span" is copied exactly from the transcript, character by character, as one continuous span.\n'
 _GROUP_NEW = (_GROUP_OLD + "   One story or one topic is one item: put all its sentences in one item, with one span that holds\n"
@@ -148,7 +161,7 @@ _NOTES_FI = _NOTES
 for _old, _new in _FI:
     _NOTES_FI = _NOTES_FI.replace(_old, _new)
 PROMPTS = {"a2b": PROMPT, "grouped": _GROUPED, "notes": _NOTES, "notes_fi": _NOTES_FI}
-DEFAULT_PROMPT = "a2b"
+DEFAULT_PROMPT = "notes"  # slice C (ADR 0005 amendment 2026-11-30); a run without --prompt is a default run
 
 
 # Added to the prompt only when an entry's word occurs in the text. Fixed before the test run (ADR 0005 2026-11-29).
@@ -592,27 +605,30 @@ def guard_problems(summary: str, source: str, where: str = "span", list_words: l
     return problems
 
 
-def check_items(items: list[dict], text: str, list_words: list[str] | None = None) -> tuple[list[dict], int]:
+def check_items(items: list[dict], text: str, list_words: list[str] | None = None,
+                guard: bool = True) -> tuple[list[dict], int]:
     """Add `problems` and `show_summary` to each item, then merge duplicates. Returns (items, merged count).
 
-    Nothing is dropped without a word. A duplicate has the same type and label and a span that equals, or is
-    inside, the span of another item; the item with the longer span stays.
+    Nothing is dropped without a word. The span check ignores case: a model often capitalises the first word of a
+    span (slice C). A duplicate has the same type and label and a span that equals, or is inside, the span of
+    another item; the item with the longer span stays. `guard` False (default run) skips the summary-line guard.
     """
-    haystack = _squash(text)
+    haystack = _squash(text).casefold()
     checked = []
     for item in items:
         problems = []
         span = _squash(item["span"])
         if not span:
             problems.append("span is empty")
-        elif span not in haystack:
+        elif span.casefold() not in haystack:
             problems.append("span is NOT in the text (invented?)")
         span_ok = not problems
         # The model ignored the prompt rule "a question is never a todo" (A3 re-run), so code enforces it.
         question_todo = item["type"] == "todo" and ("?" in item["span"] or "？" in item["span"])
         if question_todo:
             problems.append("todo from a question: a question is not a todo")
-        summary_problems = guard_problems(item["summary"], item["span"], list_words=list_words) if span_ok else []
+        summary_problems = guard_problems(item["summary"], item["span"], list_words=list_words) \
+            if span_ok and guard else []
         show_summary = span_ok and not summary_problems
         if summary_problems:
             problems.append("summary line dropped: " + "; ".join(summary_problems))
@@ -659,15 +675,21 @@ def gate_state(gate: dict) -> str:
 
 def render(rec_id: str, source: str, model: str, seconds: float, gate: str, data: dict | None,
            gist_problems: list[str], checked: list[dict], merged: int, warnings: list[str],
-           tags: tuple[str, ...] = (), show_dropped: bool = False) -> list[str]:
+           tags: tuple[str, ...] = (), show_dropped: bool = False, type_and_span: bool = False) -> list[str]:
+    """`type_and_span` (default run, slice C): no gist and no summary line, not even a word about them."""
     lines = [f"{rec_id}  {source}  model {model}  {seconds:.1f} s  gate {gate}" + "".join(f"  {t}" for t in tags)]
     lines += warnings
     if data is None or data["text_quality"] == "unclear":
         lines.append(UNCLEAR_LINE)
-        if data is not None and (data["items"] or data["gist"]):
+        if type_and_span:
+            if data is not None and data["items"]:
+                lines.append("(the model also returned items; ignored)")
+        elif data is not None and (data["items"] or data["gist"]):
             lines.append("(the model also returned a gist or items; ignored)")
         return lines
-    if not data["gist"].strip():
+    if type_and_span:
+        pass
+    elif not data["gist"].strip():
         lines.append("gist: (none)")
     elif gist_problems:
         lines.append("CHECK: gist line dropped: " + "; ".join(gist_problems))
@@ -682,7 +704,9 @@ def render(rec_id: str, source: str, model: str, seconds: float, gate: str, data
         if item["question_todo"]:
             label = "NOT a todo: question"
         lines.append(f"{n}. [{label}]" + ("  UNSURE" if item["unsure"] else ""))
-        if item["show_summary"]:
+        if type_and_span:
+            pass
+        elif item["show_summary"]:
             lines.append(f"   summary (machine-written): {item['summary']}")
         elif show_dropped:
             lines.append(f"   summary (DROPPED): {item['summary']}")
@@ -694,7 +718,8 @@ def render(rec_id: str, source: str, model: str, seconds: float, gate: str, data
     unsure = sum(i["unsure"] for i in checked)
     questions = sum(i["question_todo"] for i in checked)
     lines.append(f"items {len(checked)}; unsure {unsure}; span not in text {bad_span}; "
-                 f"summary dropped {dropped}; merged {merged}" + (f"; todo from a question {questions}" if questions else ""))
+                 + ("" if type_and_span else f"summary dropped {dropped}; ")
+                 + f"merged {merged}" + (f"; todo from a question {questions}" if questions else ""))
     return lines
 
 
@@ -720,10 +745,13 @@ def ask(client, payload: dict, rec_id: str, num_ctx: int, clock, out) -> tuple[d
 
 def answer_lines(rec_id: str, source: str, args, gate: str, text: str, data: dict, message: dict, response: dict,
                  seconds: float, list_words: list[str] | None = None, extra_tags: tuple[str, ...] = (),
-                 show_dropped: bool = False) -> tuple[list[str], list[dict], list[str]]:
-    """Check one answer and render it: (lines, checked items, gist problems)."""
+                 show_dropped: bool = False, type_and_span: bool = False) -> tuple[list[str], list[dict], list[str]]:
+    """Check one answer and render it: (lines, checked items, gist problems).
+
+    `type_and_span` (default run): no guard on the gist or a summary line, and they are not shown.
+    """
     tags = ()
-    if args.prompt != DEFAULT_PROMPT:
+    if not args.default_run:  # an explicit --prompt is a test option, also --prompt notes
         tags += (f"prompt {args.prompt}",)
     if args.think:
         # Only the length of the thinking text is shown, never the text itself.
@@ -731,10 +759,11 @@ def answer_lines(rec_id: str, source: str, args, gate: str, text: str, data: dic
         size = len(thinking) if isinstance(thinking, str) else 0
         tags += (f"think on, {size} thinking chars" if size else "think on, NO thinking returned",)
     good = data["text_quality"] == "good"
-    checked, merged = check_items(data["items"], text, list_words) if good else ([], 0)
-    gist_problems = guard_problems(data["gist"], text, "text", list_words) if good and data["gist"].strip() else []
+    checked, merged = check_items(data["items"], text, list_words, guard=not type_and_span) if good else ([], 0)
+    gist_problems = guard_problems(data["gist"], text, "text", list_words) \
+        if good and data["gist"].strip() and not type_and_span else []
     lines = render(rec_id, source, args.model, seconds, gate, data, gist_problems, checked, merged,
-                   context_warnings(response, args.num_ctx), tags + extra_tags, show_dropped)
+                   context_warnings(response, args.num_ctx), tags + extra_tags, show_dropped, type_and_span)
     return lines, checked, gist_problems
 
 
@@ -759,16 +788,45 @@ def prepare(archive, rec_id: str) -> tuple[str, str | None, str, str | None]:
     return source, text, gate, None
 
 
-def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> None:
+def listen_lines(archive, rec_id: str) -> tuple[list[str], bool] | None:
+    """Default run on machine text (slice C, Q7): (header, Listen line and Windows path; audio found).
+
+    None = the newest text is a Correction, or there is no text: the normal path handles it. No gate, no model.
+    """
+    record = load_record(archive, rec_id)
+    loaded = newest_text(record)
+    if loaded is None or loaded[2]:
+        return None
+    lines = [f"{rec_id}  {loaded[0]}"]
+    original = store.find_original(archive, record["audio"]["sha256"])
+    if original is None:
+        return lines + [NOT_FOUND_LINE], False
+    lines.append(LISTEN_LINE.format(path=original))
+    win = reading.windows_path(original)
+    if win:
+        lines.append(f"Windows path: {win}")
+    return lines, True
+
+
+def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> bool:
+    """One clip in a one-prompt run. False = the clip failed (exit code 2)."""
+    if args.default_run:
+        listen = listen_lines(archive, rec_id)
+        if listen is not None:
+            for line in listen[0]:
+                out(line)
+            return listen[1]
     source, text, gate, stop = prepare(archive, rec_id)
     if stop:
         out(f"{rec_id}  {stop}")
         out(UNCLEAR_LINE)
-        return
+        return True
     payload = build_payload(text, args.model, args.num_ctx, args.think, args.prompt)
     data, message, response, seconds = ask(client or ollama_client(host), payload, rec_id, args.num_ctx, clock, out)
-    for line in answer_lines(rec_id, source, args, gate, text, data, message, response, seconds)[0]:
+    for line in answer_lines(rec_id, source, args, gate, text, data, message, response, seconds,
+                             type_and_span=args.default_run)[0]:
         out(line)
+    return True
 
 
 # ---- Name list test (ADR 0005 amendment 2026-11-29) ---------------------------------------------------------
@@ -946,7 +1004,7 @@ def run_prompts(archive, args, host: str, client, out, clock) -> int:
 
 
 def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
-    parser = argparse.ArgumentParser(description="Trial: gist and items in Records' text, from a local model.")
+    parser = argparse.ArgumentParser(description="Trial: items in Records' text, from a local model.")
     parser.add_argument("ids", nargs="*", help="Record ids, for example rec-0123456789abcdef")
     parser.add_argument("--all", action="store_true",
                         help="with --numbers: every Record that has a Transcription, instead of ids")
@@ -957,8 +1015,10 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
     parser.add_argument("--model", default=DEFAULT_MODEL, help=f"Ollama model tag (default {DEFAULT_MODEL})")
     parser.add_argument("--think", action="store_true",
                         help="ask the model to think first (qwen3 only). The thinking text is never printed")
-    parser.add_argument("--prompt", default=DEFAULT_PROMPT,
-                        help=f"named prompt variant: {', '.join(sorted(PROMPTS))} (default {DEFAULT_PROMPT}). "
+    parser.add_argument("--prompt", default=None,  # None = a default run (slice C)
+                        help=f"test option: named prompt variant: {', '.join(sorted(PROMPTS))}. Without it, a default "
+                             f"run sends {DEFAULT_PROMPT} on a Correction and shows type and span only, and gives the "
+                             "Listen line on a Transcription. Any explicit --prompt shows the gist and summary lines. "
                              "Two or more with commas (grouped,notes): counts here, lines in a private report")
     parser.add_argument("--name-list", choices=sorted(ARMS),
                         help="test the Name list in the prompt: counts here, lines in a private report")
@@ -972,6 +1032,9 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
         parser.error("give Record ids (or --numbers --all)")
     if args.name_list and args.numbers:
         parser.error("--name-list does not work with --numbers")
+    args.default_run = args.prompt is None
+    if args.default_run:
+        args.prompt = DEFAULT_PROMPT
     args.prompts = args.prompt.split(",")
     for name in args.prompts:
         if name not in PROMPTS:
@@ -1007,7 +1070,8 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
             if number:
                 out("")
             try:
-                run_one(archive, rec_id, args, host, client, out, clock)
+                if not run_one(archive, rec_id, args, host, client, out, clock):
+                    failed = True
             except ClipError as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 failed = True

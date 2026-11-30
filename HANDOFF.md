@@ -2,11 +2,11 @@
 
 Milestone: M2 Local Finnish transcription (approved 2026-11-04); M3 approved for labelling tools only; M1 closed (ADR 0003).
 Branch: m3-labels (not pushed; voice-1 fast-forwarded 2026-11-30). main = origin/main = d092701. Commit per slice; push only on owner approval.
-Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B (WER) done; baseline norm 27.8% (101/363). `hotwords` closed (R2, LOG). Default prompt a2b, English only. `--think`, `--prompt grouped|notes|grouped,notes`: test options. Name list in the prompt closed (2 fewer name errors, 3 needed; ADR 0005 2026-11-29).
+Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B (WER) done; baseline norm 27.8% (101/363). `hotwords` closed (R2, LOG). Slice C done: a default run (no `--prompt`) sends `notes` on a Correction and shows type and span only; a Transcription gets the Listen line, no model. `--think`, any explicit `--prompt` (also `notes`), `--name-list`: test options. Name list in the prompt closed (2 fewer name errors, 3 needed; ADR 0005 2026-11-29).
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. Slice C: ADR 0005 amendment 2026-11-30 and docs/plans/2026-11-30-slice-c.md written. OWNER: approve the plan (Listen line text; exit 2 if the Original is missing; gate-failing Transcription gets the Listen line). Then build (Sonnet 5.5 medium).
+1. OWNER: try a default run on one Record with a Correction and one without (a coding agent never runs it). Then choose the next work: M3 slices 3-5 (parked) or reopen the remote ceiling test (deferred, ADR 0005).
 2. Later: test the docs' CLI flags against the parser.
 
 ## Decisions (owner-confirmed, copy literally)
