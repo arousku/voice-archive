@@ -264,3 +264,19 @@ Proposal: send the audio of the 17 clips of (e) and (f) once to Soniox async tra
 - Price: $0.10 per hour (pricing page). A free credit and a card requirement are not stated. The 17 clips cost a few cents.
 - What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, the account e-mail, the Name list words in the context, and the PC's IP address. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
 - One run, then the owner deletes the API key and the project in the Console, and the agent deletes the local key file.
+
+### Amendment 2026-12-01 (j): one-off cloud ASR test with Mistral Voxtral Transcribe 3 (PROPOSED, waits for the owner's "approved")
+
+Status: **PROPOSED.** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: Mistral docs and legal pages, read 2026-12-01. The owner asked for this test ("just for fun"). Earlier Voxtral (Mini 2507) did not list Finnish and scored badly for the owner; these are the newer file models.
+
+Proposal: send the audio of the 17 clips of (e) and (f) once per model to the Mistral API `/v1/audio/transcriptions`, models `voxtral-mini-transcribe-3` and `voxtral-small-transcribe-3` (the docs also write `-3-0`), language `fi`, with the Name list words in `context_bias`. Two runs, 17 requests each. Script: `scripts/voxtral_asr_trial.py` (needs `--send-audio`; key in `<State root>/mistral.key`, mode 600). Same chain and pass rule as (i): `summary_trial.py --text-file --machine-text --name-list on` with GLM-5.3-Flash, reasoning `none`; strict WER and WER without case and punctuation lower than Whisper (LOG slice B), at least 75% of shown summary lines true against the Corrections, at least 8 shown, no name or date change; the owner confirms the non-true marks.
+- Language (docs, languages page): both models "support the following 53 languages for file transcription"; the table has "Finnish | fi". No Finnish WER is published on the pages read.
+- Name hints (docs, bias page): `context_bias`, one form field per entry, keyphrases or free text; it shares the 65 536-token window with the audio. Both models are listed.
+- Output: segment timestamps only (word level returns 400).
+- Training (Commercial ToS 4.2): "Mistral AI will not use Customer Data or Outputs to train its artificial intelligence models except" listed cases (opt-in, Feedback, Order Form, Labs models). **Gap:** DPA 2.3 words it as "unless Customer is or has opted-out of training", which reads differently; no opt-out for the API is described.
+- Retention: **Gap:** no retention period for API audio or transcripts is stated. DPA Exhibit 1: "the duration of the Agreement". DPA 2.3 mentions abuse monitoring on the APIs "except ... when zero data retention has been activated"; ZDR is named but its steps and scope are not described (not read). Human review: not stated.
+- Region: Mistral AI is a French company. **Gap:** no page says that the API is hosted in the EU or lets the owner pick a region; the DPA covers transfers outside the EEA and refers to a subprocessor list (trust.mistral.ai/subprocessors, not read).
+- Local option: **Gap:** no page says whether these file models have open weights; the test is cloud only.
+- Price and account: **Gap:** no per-minute price on the pages read (another source: about $0.0035 per minute for Mini, not verified); API free credits and card requirement are not stated. The 17 clips are a few minutes of audio, so a few cents.
+- What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, the account e-mail, the Name list words in `context_bias`, and the PC's IP address. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
+- Two runs, then the owner deletes the API key in the Mistral console, and the agent deletes the local key file.
