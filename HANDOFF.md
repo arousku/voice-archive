@@ -6,7 +6,7 @@ Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B 
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-0. ADR 0006 APPROVED 2026-12-02 (Privatemode GLM-5.3-Flash `none` + Name list, fallback qwen3:14b). ASR and summary search closed (LOG 2026-12-02). NEXT: grill slice 1 (`va items`, global switch, per-Record `local`, fallback, send log; Opus 5.5 high; Q1 open: `--pending`/`--again` like transcribe), plan in docs/plans/, owner go, code. Update AGENTS.md in that slice. Pushed to d1c01c4.
+0. ADR 0006 APPROVED 2026-12-02 (Privatemode GLM-5.3-Flash `none` + Name list, fallback qwen3:14b). Slice 1 grilled 2026-12-02 (Q1-Q15 yes). NEXT: owner go on docs/plans/2026-12-02-slice-1-items.md, then sub-slices 1a-1d (1a adds schema 4: owner runs `va migrate`). Pushed to d1c01c4.
 1. OWNER: try a default run on one Record with a Correction and one without (a coding agent never runs it). Then choose the next work: M3 slices 3-5 (parked) or reopen the remote ceiling test (deferred, ADR 0005).
 
 ## Decisions (owner-confirmed, copy literally)
