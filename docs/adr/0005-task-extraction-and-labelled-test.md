@@ -219,3 +219,32 @@ Status: **approved by the owner on 2026-12-01 ("(f) approved").** Only this one-
 Proposal: send the same `notes` messages with the Name list (`--name-list on`) on the Whisper Transcriptions of the same 17 clips as (e) to Privatemode `glm-5.3-flash` through the JS SDK, with reasoning `none` and temperature 0. One run (17 requests). Answers go to a mode-600 file in `<State root>/summary-trials/pm-f/` and through the span check and the guard (replayed), never into a Record. Judging waits for the owner's Corrections of the 8 new clips (ADR 0006 Q7). Pass rule as for (e) (LOG 2026-12-01): at least 75% of shown summary lines true, at least 8 shown, no name or date change. A pass makes `none` the default in ADR 0006; a fail keeps `max`.
 - What leaves the machine: the same as the Name-list arm of (e). Nothing new.
 - Same gaps as (d) and (e).
+
+### Amendment 2026-12-01 (g): one-off cloud ASR test with Google Cloud Speech-to-Text, Chirp 3 (PROPOSED, waits for the owner's "approved")
+
+Status: **PROPOSED.** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: `docs/research/asr-alternatives.md` (Google section) and web search 2026-12-01; each fact has its source. Chirp 3 runs only in Google Cloud: there is no local or own-server version.
+
+Proposal: send the audio of the 17 clips of (e) and (f) once to Speech-to-Text V2, model `chirp_3`, language `fi-FI`, region `eu` (multi-region), to learn whether a cloud ASR gives better text than Whisper. Script: `scripts/chirp_asr_trial.py` (needs `--send-audio`; credentials in `<State root>`, mode 600). The text goes through the same chain as run (f): `summary_trial.py --text-file --machine-text --name-list on`, GLM-5.3-Flash with reasoning `none`. Pass rule, fixed before the run: strict WER and WER without case and punctuation lower than Whisper (LOG slice B, 27.8% / norm), and at least 75% of shown summary lines true against the Corrections, at least 8 shown, no name or date change. The owner confirms the non-true marks.
+- Account: a Google Cloud project with billing. The Google AI Pro subscription is not known to include the Cloud API (not found in any source; unverified). Cost: a search snippet says about $0.016 per minute (V2 standard); the pricing page was not read.
+- Language and region: Finnish `fi-FI` is listed as a generally available Chirp 3 language; `eu` multi-region is listed as GA (docs, search 2026-12-01). The pages disagree between snapshots. **Gap:** whether all processing stays in the EU is not verified.
+- Storage: "By default, Cloud Speech-to-Text does not log customer audio data or transcripts" (data-logging page).
+- Training: only if the project opts in to data logging. The trial does not opt in. If someone opts in, Google may keep the data indefinitely, and deleting the project does not delete it (opt-in terms). **Gap:** no page says in plain words that Chirp 3 has the same terms; no Chirp 3 page was found on this.
+- Subprocessors and DPA: Cloud Data Processing Addendum section 11 (authorization, 30 days notice, right to object). The list was not read. **Gap:** human review or abuse monitoring is not stated for Speech.
+- Name hints: the Name list may go in as phrase hints if Chirp 3 supports adaptation. **Gap:** not verified; if it is not supported, the test runs without hints.
+- What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, the Google account details, and the PC's IP address. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
+- One run, then the owner deletes the project and the key, and the agent deletes the local key file.
+
+### Amendment 2026-12-01 (h): one-off cloud ASR test with OpenAI `gpt-4o-transcribe` (PROPOSED, waits for the owner's "approved")
+
+Status: **PROPOSED.** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: `docs/research/asr-alternatives.md` (OpenAI section) and web search 2026-12-01. `gpt-4o-transcribe` runs only through the OpenAI API (the open Whisper weights are what the project already runs).
+
+Proposal: send the audio of the same 17 clips once to `/v1/audio/transcriptions`, model `gpt-4o-transcribe`, language `fi`, with the Name list words in the `prompt` field if the model accepts it. Script: `scripts/openai_asr_trial.py` (needs `--send-audio`; key in `<State root>/openai.key`, mode 600). Same chain and pass rule as (g).
+- Region: the default API is in the US. `eu.api.openai.com` needs approval, Zero Data Retention or modified abuse monitoring, and an amendment (your-data page). The trial uses the default endpoint unless the owner has EU access. **Gap:** the audio is processed in the US.
+- Storage: abuse monitoring logs "up to 30 days" unless law requires more. Zero Data Retention only by OpenAI's approval (your-data page).
+- Training: "data sent to the OpenAI API is not used to train or improve OpenAI models" unless the owner opts in (your-data page; vendor statement, not verified).
+- Finnish: the speech-to-text guide does not name Finnish; `gpt-4o-transcribe` language support is **not verified**. The test itself shows it.
+- Price: the pages disagree: $0.006 per minute (third-party pages) and $2.50 / $10 per 1M audio tokens (OpenAI model page). The owner pays for a few minutes of audio.
+- Prompt field: shown in a reseller's examples; OpenAI's API reference was not read. **Gap:** not verified.
+- Human review: not stated in the pages read.
+- What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, the account details, the Name list words in the prompt, and the PC's IP address. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
+- One run, then the owner deletes the API key in the dashboard and the agent deletes the local key file.
