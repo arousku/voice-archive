@@ -36,7 +36,7 @@ No product code before the go. No real send by the agent. No audio leaves the ma
 - New fields: `processing.items` in (`pending`, `done`, `retry_cloud`); optional `processing.items_local` (bool); `items_run` (object or absent); Items in the existing `derived_items` list (no second place for Items).
 - Rules: `items_run` exists exactly when `processing.items` is `done` or `retry_cloud`. `retry_cloud` needs `items_run.where = "local"` and no `items_local`.
 - `migrate._plan`: the guard "already has transcription data" stays for 1→2 and 2→3 only. Step 3→4 sets `processing.items = "pending"` and keeps all else. A schema 3 Record with a non-empty `derived_items` stops the migration (nothing written).
-- `require_current_schema` then blocks `transcribe`, `correct` and `items` until the owner runs `va migrate`. Owner step before the first `va items`: `va migrate --dry-run`, then `va migrate`.
+- `require_current_schema` then blocks `transcribe`, `correct` and `items` until the owner runs `va migrate`. `va migrate` rewrites the JSON file of every Record in the archive. Owner steps after 1a, before the first `va items`: `va backup` (exit 0), then `va migrate --dry-run`, then `va migrate`, then `va verify`.
 - `va local <ids>` / `va local --off <ids>`: takes the writer lock, writes the Record atomically, adds a change-log line. `va local` on a `retry_cloud` Record sets `processing.items = done` (a local Record never keeps the flag).
 - `va list` shows `local` in a column; `va show` shows `local: yes`.
 
