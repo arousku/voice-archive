@@ -6,7 +6,7 @@ Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B 
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-0. Machine-text items: Privatemode run (e) PASSED with the Name list (18/22, 82%), failed without (LOG 2026-12-01). Next: Q8 product grilling; Q6 reasoning `none` check.
+0. Machine-text items: ADR 0006 PROPOSED (Q8 grilling done 2026-12-01). OWNER: `va correct` the 8 new clips (ids in LOG), approve ADR 0005 (f) (`none` check), then the agent runs (f) and re-marks (e).
 1. OWNER: try a default run on one Record with a Correction and one without (a coding agent never runs it). Then choose the next work: M3 slices 3-5 (parked) or reopen the remote ceiling test (deferred, ADR 0005).
 2. Later: test the docs' CLI flags against the parser.
 
