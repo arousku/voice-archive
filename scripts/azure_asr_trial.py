@@ -97,11 +97,15 @@ def azure_sender(url: str, key: str):
         body, ctype = multipart(audio, filename, definition_json)
         request = urllib.request.Request(url, data=body, method="POST",
                                          headers={"Ocp-Apim-Subscription-Key": key, "Content-Type": ctype})
-        try:
-            with opener.open(request, timeout=300) as response:
-                return json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            raise TrialError(f"Azure answered HTTP {exc.code}: {exc.read()[:300]!r}") from None
+        for wait in (10, 30, 60, None):  # the free tier answers 429 when calls come too fast
+            try:
+                with opener.open(request, timeout=300) as response:
+                    return json.loads(response.read().decode("utf-8"))
+            except urllib.error.HTTPError as exc:
+                if exc.code == 429 and wait is not None:
+                    time.sleep(wait)
+                    continue
+                raise TrialError(f"Azure answered HTTP {exc.code}: {exc.read()[:300]!r}") from None
         except urllib.error.URLError as exc:
             raise TrialError(f"cannot reach Azure: {exc.reason}") from None
 
