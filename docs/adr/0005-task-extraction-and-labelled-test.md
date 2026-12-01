@@ -174,9 +174,9 @@ Proposal: send the audio of the 9 corrected clips (about 4 min) once to Azure AI
 - What leaves the machine: the owner's voice and any voice in the background of the 9 clips, and with `--phrase-list` the capitalised Name list words. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
 - One run, then the owner deletes the Speech resource and the key.
 
-### Amendment 2026-12-01 (c): one-off cloud ASR test with Speechmatics (PROPOSED)
+### Amendment 2026-12-01 (c): one-off cloud ASR test with Speechmatics (APPROVED by the owner 2026-12-01)
 
-Status: **PROPOSED. No audio leaves the machine until the owner writes "approved".** Only this one-off test; the 2026-11-22 rule stands for everything else.
+Status: **approved by the owner on 2026-12-01 ("approved adr 0005c"), after reading the facts and gaps below.** Only this one-off test; the 2026-11-22 rule stands for everything else.
 
 Proposal: send the audio of the 9 corrected clips (about 4 min) once to Speechmatics batch transcription, as the Azure test (amendment (b)). Reason: Azure gave no WER gain; Speechmatics is the other EU cloud ASR in `docs/research/cloud-llm-and-asr-eu.md`.
 - Service: Speechmatics Batch API v2, host `eu1.asr.api.speechmatics.com`, language `fi`, operating point `enhanced`, `additional_vocab` = capitalised Name list words (with `sounds_like` only where the owner gives forms). Script: `scripts/speechmatics_asr_trial.py` (needs `--send-audio`; key in `<State root>/speechmatics.key`, mode 600). Free plan: one-time $100 credit, no card (docs plans page).
