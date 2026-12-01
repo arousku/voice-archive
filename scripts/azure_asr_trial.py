@@ -106,8 +106,9 @@ def azure_sender(url: str, key: str):
                     time.sleep(wait)
                     continue
                 raise TrialError(f"Azure answered HTTP {exc.code}: {exc.read()[:300]!r}") from None
-        except urllib.error.URLError as exc:
-            raise TrialError(f"cannot reach Azure: {exc.reason}") from None
+            except urllib.error.URLError as exc:
+                raise TrialError(f"cannot reach Azure: {exc.reason}") from None
+        raise TrialError("Azure answered HTTP 429 four times")
 
     return send
 
