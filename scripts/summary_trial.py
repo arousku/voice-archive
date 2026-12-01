@@ -166,7 +166,33 @@ assert all(_NOTES.count(old) == 1 for old, _ in _FI)
 _NOTES_FI = _NOTES
 for _old, _new in _FI:
     _NOTES_FI = _NOTES_FI.replace(_old, _new)
-PROMPTS = {"a2b": PROMPT, "grouped": _GROUPED, "notes": _NOTES, "notes_fi": _NOTES_FI}
+# "fewshot" is notes plus three fictional examples before the answer line (ADR 0005 amendment 2026-12-02 (n)). The text
+# of the examples is in that amendment; it is invented, so no real clip leaves the machine. Braces are doubled
+# because PROMPTS entries go through str.format.
+_EXAMPLES = (
+    ("No niin, pitää muistaa soittaa huomenna hammaslääkärille ja varata aika Ollille. Ja sitten se pesukone, se vuotaa "
+     "taas, pitäis kutsua huoltomies ennen perjantaita.",
+     {"text_quality": "good", "gist": "dentist, washing machine, Olli", "items": [
+         {"type": "todo", "other_name": "", "span": "pitää muistaa soittaa huomenna hammaslääkärille ja varata aika Ollille",
+          "summary": "Call the dentist tomorrow and book an appointment for Olli", "unsure": False},
+         {"type": "todo", "other_name": "", "span": "se pesukone, se vuotaa taas, pitäis kutsua huoltomies ennen perjantaita",
+          "summary": "Call a repairman before Friday because the washing machine leaks again", "unsure": False}]}),
+    ("Tänään käytiin Tiinan kanssa uimahallissa. Se oli ensimmäinen kerta kun Tiina uskalsi hypätä syvään päähän, ja se "
+     "oli tosi ylpeä itsestään. Sitten syötiin makkaraa ja mentiin kotiin.",
+     {"text_quality": "good", "gist": "swimming hall, Tiina", "items": [
+         {"type": "memory", "other_name": "",
+          "span": "Se oli ensimmäinen kerta kun Tiina uskalsi hypätä syvään päähän, ja se oli tosi ylpeä itsestään",
+          "summary": "Tiina dared to jump into the deep end for the first time and was proud", "unsure": False}]}),
+    ("Joo no ihan hyvin. Mitäs sulle kuuluu. Joo kyllä, kyllä se sieltä. Okei moi moi.",
+     {"text_quality": "good", "gist": "small talk", "items": []}),
+)
+_EXAMPLES_BLOCK = "\nExamples. They show the format and what to keep and skip. Do not copy their content.\n" + "".join(
+    f"\nExample {n} text: {text}\nExample {n} answer: {json.dumps(answer, ensure_ascii=False)}\n"
+    for n, (text, answer) in enumerate(_EXAMPLES, 1))
+_ANSWER_MARK = "\nAnswer with JSON only."
+assert _NOTES.count(_ANSWER_MARK) == 1
+_FEWSHOT = _NOTES.replace(_ANSWER_MARK, _EXAMPLES_BLOCK.replace("{", "{{").replace("}", "}}") + _ANSWER_MARK)
+PROMPTS = {"a2b": PROMPT, "grouped": _GROUPED, "notes": _NOTES, "notes_fi": _NOTES_FI, "fewshot": _FEWSHOT}
 DEFAULT_PROMPT = "notes"  # slice C (ADR 0005 amendment 2026-11-30); a run without --prompt is a default run
 
 

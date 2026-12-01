@@ -1365,6 +1365,21 @@ class NotesPromptTests(TrialBase):
         self.assertEqual(back, notes)
         self.assertNotEqual(notes_fi, notes)
 
+    def test_fewshot_is_notes_plus_three_fictional_examples_before_the_answer_line(self):
+        notes, fewshot = self.prompt("notes"), self.prompt("fewshot")
+        block = fewshot[len(notes[:notes.index("\nAnswer with JSON only.")]):fewshot.index("\nAnswer with JSON only.")]
+        self.assertEqual(fewshot.replace(block, ""), notes)  # nothing else changed
+        self.assertTrue(block.startswith("\nExamples. They show the format"))
+        self.assertEqual(block.count("\nExample "), 6)  # 3 texts and 3 answers; the heading says "Examples."
+        for word in ("hammaslääkärille", "Tiinan", "moi moi", "Olli"):
+            self.assertIn(word, fewshot)
+        self.assertNotIn("{{", fewshot)  # braces are single after format()
+        self.assertIn('"items": []', fewshot)
+        for line in block.splitlines():
+            if line.startswith("Example") and "answer:" in line:
+                json.loads(line.split("answer: ", 1)[1])  # each example answer is valid JSON
+        self.assertNotEqual(fewshot, notes)
+
     def test_two_prompt_run_takes_notes_and_notes_fi(self):
         client = SequenceClient(answer([NOTE_CALL], gist="a call"), answer([NOTE_CALL], gist="a call"))
         code, out, _ = self.run_trial(client, "--prompt", "notes,notes_fi")

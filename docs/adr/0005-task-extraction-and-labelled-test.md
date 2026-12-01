@@ -323,9 +323,9 @@ Pass rule, fixed before the run, per arm: normalised WER against the newest Corr
 
 - Result (2026-12-02): 17 requests per arm, reasoning 0 tokens, temperature 0.2 sent. Normalised edits over 498 words after the guard: arm A 149 -> 147 (strict 162 -> 159; guard rejected 3 of 16), arm B 149 -> 148 (strict 162 -> 160; guard rejected 1 of 16). The rule needs at least 10 fewer edits: **both arms fail**. The (f) chain was not run. The clean-up changes almost nothing; the errors left are not simple word fixes. Cost well under EUR 0.01.
 
-### Amendment 2026-12-02 (n): one-off cloud LLM test, few-shot examples in the items prompt on Privatemode (PROPOSED, waits for the owner's "approved")
+### Amendment 2026-12-02 (n): one-off cloud LLM test, few-shot examples in the items prompt on Privatemode (APPROVED by the owner 2026-12-02, RUN, FAILED the pass rule)
 
-Status: **PROPOSED.** Only this one-off test; the 2026-11-22 rule stands for everything else. It does not change ADR 0006, which stays PROPOSED. Privacy facts as in (m). Reason: run (f) scores 17 of 20 shown lines true (85%). Few-shot examples might teach the model the owner's style of items. Clean-up of the text (m) and audio preprocessing did not help.
+Status: **approved by the owner on 2026-12-02 ("(n) approved").** Only this one-off test; the 2026-11-22 rule stands for everything else. It does not change ADR 0006, which stays PROPOSED. Privacy facts as in (m). Reason: run (f) scores 17 of 20 shown lines true (85%). Few-shot examples might teach the model the owner's style of items. Clean-up of the text (m) and audio preprocessing did not help.
 
 Proposal: the (f) chain with one change. A new prompt `fewshot` in `scripts/summary_trial.py` is the `notes` prompt plus the block "Examples" below, placed before "Answer with JSON only". Whisper text of the 17 clips (as in (e) and (f)), `glm-5.3-flash`, reasoning `none`, temperature 0.2 (the docs raise lower values), Name list on, text only, through `scripts/privatemode/send.mjs`, then replay through the span check and the guard (`scripts/replay_trial.py`). One run, 17 requests. Only fictional text is added; no real text of another clip is sent (ADR 0006 Q2 stays). The 17 clips are a clean test, so no leave-one-out.
 
@@ -352,3 +352,5 @@ The block starts with: "Examples. They show the format and what to keep and skip
 - What leaves the machine: as in (f) (the Whisper text of the 17 clips, the matching Name list entries, the API key and IP address as transport metadata) plus the three fictional examples. Never audio, a Record id, a time or a Correction.
 - Cost: about 17 requests, 1 000 more tokens each: well under EUR 0.01.
 - One run; the key stays.
+
+- Result (2026-12-02): 17 requests, reasoning 0, temperature 0.2 sent; 22 items, 20 summary lines shown after the span check and guard (guard dropped 2 summaries and 1 gist; span not in text 0; unclear 3). Agent marks against the Corrections (rec-a6ed50e5dbc87e21 left out as before; unsure = not true), 19 judged: **14 true (74%)**, against (f) 17 of 20 (85%). Non-true: rec-2395563207abf5cb x2 ("Zade" copied from the text; the Correction says Sade; one line also unsure), rec-8a780d2302882629 ("berry gummies" for Marianne candies), rec-b0fd2a619d6ed8e8 (unsure), rec-332c9d6402682b5a (cottage for a gift, unsure). The rule needs at least 90% (at most 1 non-true line): **fails, even if the owner overturns the unsure marks (15 of 19, 79%)**. The examples did not help; the run is worse than (f). Cost well under EUR 0.01.
