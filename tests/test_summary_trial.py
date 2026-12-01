@@ -1732,4 +1732,30 @@ class CapitaliseNamesTests(TextFileTests):
         code, _, err = self.run_trial(never, "--machine-text", "--prompt", "notes", "--capitalise-names",
                                       "--text-file", self.write_texts({self.rec_id: "x"}))
         self.assertEqual(code, 2)
-        self.assertIn("needs a Name list", err)
+        self.assertIn("need a Name list", err)
+
+
+class FixNamesTests(TrialBase):
+    """--fix-names (LOG 2026-12-01): a capitalised near-miss of a Name list name becomes the name."""
+
+    def test_a_one_letter_miss_becomes_the_name_and_keeps_its_ending(self):
+        text, fixes = trial.fix_names("Zade kysyi ja Zaden kirja", ["Sade", "napit"])
+        self.assertEqual(text, "Sade kysyi ja Saden kirja")
+        self.assertEqual(fixes, [("Zade", "Sade"), ("Zaden", "Saden")])
+
+    def test_accents_are_ignored_and_the_list_spelling_is_written(self):
+        self.assertEqual(trial.fix_names("Markita soitti", ["Markéta"])[0], "Markéta soitti")
+
+    def test_lowercase_words_and_the_right_name_are_not_touched(self):
+        self.assertEqual(trial.fix_names("zade ja Saden kirja", ["Sade"]), ("zade ja Saden kirja", []))
+
+    def test_short_names_are_not_used(self):
+        self.assertEqual(trial.fix_names("Ami tuli", ["Ari"])[0], "Ami tuli")
+
+    def test_the_model_gets_the_fixed_text(self):
+        (self.root / "name-list.txt").write_text("Mikko: a neighbour\n", encoding="utf-8")
+        self.set_text("Soitin Miikolle eilen.")
+        client = FakeClient(answer([]))
+        _, out, _ = self.run_trial(client, "--machine-text", "--prompt", "notes", "--fix-names")
+        self.assertIn("Soitin Mikkolle eilen.", json.dumps(client.payloads[0], ensure_ascii=False))
+        self.assertIn(f"{self.rec_id}  name fixes 1: Miikolle -> Mikkolle", out)

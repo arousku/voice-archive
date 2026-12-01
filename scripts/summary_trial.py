@@ -639,6 +639,49 @@ def capitalise_names(text: str, list_words: list[str]) -> str:
     return re.sub(r"\w+", fix, text)
 
 
+def _fold(word: str) -> str:
+    """Casefolded, accents removed (Markéta: marketa)."""
+    return "".join(c for c in unicodedata.normalize("NFD", word.casefold()) if not unicodedata.combining(c))
+
+
+def _one_edit(a: str, b: str) -> bool:
+    """True when a and b differ by exactly one letter change, added letter or dropped letter."""
+    if a == b or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b)) == 1
+    short, long = (a, b) if len(a) < len(b) else (b, a)
+    return any(long[:i] + long[i + 1:] == short for i in range(len(long)))
+
+
+def fix_names(text: str, list_words: list[str]) -> tuple[str, list[tuple[str, str]]]:
+    """(text, fixes): a capitalised word whose start is one edit away from a capitalised Name list word of 4 or
+    more letters gets that name as its start, the ending kept (Zaden: Saden). Lowercase words are not touched.
+    """
+    names = [w for w in list_words if w[:1].isupper() and len(w) >= 4]
+    fixes = []
+
+    def fix(match: re.Match) -> str:
+        word = match.group(0)
+        if not word[:1].isupper():
+            return word
+        folded = _fold(word)
+        for name in names:
+            target = _fold(name)
+            if folded.startswith(target):
+                return word  # already the name (or a form of it)
+        for name in names:
+            target = _fold(name)
+            for size in (len(target) - 1, len(target), len(target) + 1):
+                if 0 < size <= len(word) and _one_edit(folded[:size], target):
+                    new = name + word[size:]
+                    fixes.append((word, new))
+                    return new
+        return word
+
+    return re.sub(r"\w+", fix, text), fixes
+
+
 def check_items(items: list[dict], text: str, list_words: list[str] | None = None,
                 guard: bool = True, loose: bool = False) -> tuple[list[dict], int]:
     """Add `problems` and `show_summary` to each item, then merge duplicates. Returns (items, merged count).
@@ -860,6 +903,9 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> bool:
         source, text = f"text file {args.text_file_name}", args.texts[rec_id]
         if args.capitalise_names:
             text = capitalise_names(text, args.capital_words)
+    if args.fix_names and not stop:
+        text, fixes = fix_names(text, args.capital_words)
+        out(f"{rec_id}  name fixes {len(fixes)}: " + ", ".join(f"{a} -> {b}" for a, b in fixes))
     if stop:
         out(f"{rec_id}  {stop}")
         out(UNCLEAR_LINE)
@@ -869,7 +915,8 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> bool:
     for line in answer_lines(rec_id, source, args, gate, text, data, message, response, seconds,
                              extra_tags=(("machine text test",) if args.machine_text else ())
                              + (("text file test",) if args.texts is not None else ())
-                             + (("Name list capitals",) if args.capitalise_names else ()),
+                             + (("Name list capitals",) if args.capitalise_names else ())
+                             + (("name fix test",) if args.fix_names else ()),
                              type_and_span=args.default_run)[0]:
         out(line)
     return True
@@ -1075,6 +1122,9 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
                              "the span check also ignores punctuation")
     parser.add_argument("--capitalise-names", action="store_true",
                         help="test option, with --text-file: capital first letter on Name list words before the model")
+    parser.add_argument("--fix-names", action="store_true",
+                        help="test option, with --machine-text: a capitalised word one edit away from a Name list "
+                             "name becomes that name before the model (Zaden: Saden)")
     parser.add_argument("--name-list", choices=sorted(ARMS),
                         help="test the Name list in the prompt: counts here, lines in a private report")
     parser.add_argument("--host", default=DEFAULT_HOST, help="local Ollama URL (loopback only)")
@@ -1104,6 +1154,8 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
         if not isinstance(texts, dict) or not all(isinstance(v, str) for v in texts.values()):
             parser.error("--text-file must hold a JSON object {rec-id: text}")
         args.texts, args.text_file_name = texts, Path(args.text_file).name
+    if args.fix_names and not args.machine_text:
+        parser.error("--fix-names works only with --machine-text")
     if args.capitalise_names and not args.text_file:
         parser.error("--capitalise-names works only with --text-file")
     for name in args.prompts:
@@ -1134,10 +1186,10 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
             return 2 if failed else 0
         if args.name_list:
             return run_name_list(archive, args, host, client, out, clock)
-        if args.capitalise_names:
+        if args.capitalise_names or args.fix_names:
             names = name_list.load(archive.root, notice=out)
             if names is None:
-                raise TrialError("--capitalise-names needs a Name list file in the Archive root")
+                raise TrialError("--capitalise-names and --fix-names need a Name list file in the Archive root")
             args.capital_words = names.words()
         if len(args.prompts) > 1:
             return run_prompts(archive, args, host, client, out, clock)
