@@ -1,6 +1,6 @@
 # Plan: audio preprocessing sweep (trial, local only)
 
-Status: **PROPOSED, waits for the owner's go.** Build model: Sonnet 5.5, medium effort. No product code: a trial script like `scripts/canary_asr_trial.py`. The audio never leaves the machine.
+Status: **RUN 2026-12-02, no variant passed (LOG).** Build model: Sonnet 5.5, medium effort. No product code: a trial script like `scripts/canary_asr_trial.py`. The audio never leaves the machine.
 
 ## Question
 
