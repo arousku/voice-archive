@@ -162,9 +162,9 @@ Decisions:
 - **Q6-Q7.** First trial: Gemma 4 12B on the same Whisper text of the 9 clips with `notes`. Pass rule, fixed before the run: more than 76% of its summary lines true (qwen3:14b: 16 of 21) and no line changes a name or a date. The agent marks all lines; the owner confirms or changes only the non-true marks (as for qwen3:14b). One run, no prompt edit. A pass makes Gemma 4 the default model.
 - **Q8 and shortlist.** Local models come before cloud, in this order. LLM: Gemma 4 12B; Gemma 4 26B-A4B; Qwen3.5-35B-A3B; Ministral 3 14B (low hope). The two MoE models need part of the model in RAM (WSL memory raised to about 12 of 16 GB; not tested). ASR: Aalto wav2vec2 X-Large Transformer 48L fi-471k; Aalto Conformer or E-Branchformer; Nemotron 3.5 Transcribe (RTX 3060 not in its GPU list; unsure). Each ASR trial uses the best LLM so far and the same rules (80% true, no name or date change). Cloud (for example Bedrock EU on text) only if the local list fails, and only after a written privacy decision (the 2026-11-22 rule stands). Sources: `docs/research/model-candidates-2026-12.md`, `docs/research/cloud-llm-and-asr-eu.md`.
 
-### Amendment 2026-12-01 (b): one-off cloud ASR test with Azure AI Speech (PROPOSED, not decided)
+### Amendment 2026-12-01 (b): one-off cloud ASR test with Azure AI Speech (APPROVED by the owner 2026-12-01)
 
-Status: **proposed by the agent; the owner has not approved it.** Until the owner writes "approved" here, no audio leaves the machine (the 2026-11-22 rule stands).
+Status: **approved by the owner on 2026-12-01 ("approved, go"), after reading the DPA facts below, including the gap.** Only this one-off test; the 2026-11-22 rule stands for everything else. Resource: free tier (F0), Sweden Central.
 
 Proposal: send the audio of the 9 corrected clips (about 4 min) once to Azure AI Speech fast transcription, to learn whether a cloud ASR fixes the name and word errors that limit the summary lines (LOG 2026-12-01: with Sonnet, all errors left came from Whisper).
 - Service: Azure AI Speech, fast transcription API 2025-10-15, locale fi-FI, resource in `swedencentral` (an EU region with fast transcription). Script: `scripts/azure_asr_trial.py` (needs `--send-audio`; key in `<State root>/azure-speech.key`, mode 600).
