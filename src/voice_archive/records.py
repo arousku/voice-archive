@@ -11,9 +11,10 @@ from pathlib import Path, PurePosixPath
 from . import clock
 from .archive import Archive
 
-RECORD_SCHEMA = 3
-READABLE_SCHEMAS = (1, 2, 3)  # 1 and 2 are read only; `migrate` moves them to 3
+RECORD_SCHEMA = 4
+READABLE_SCHEMAS = (1, 2, 3, 4)  # 1 to 3 are read only; `migrate` moves them to 4
 TRANSCRIPTION_STATES = ("pending", "done", "failed")
+ITEMS_STATES = ("pending", "done", "retry_cloud")
 TRANSCRIPTION_ERROR_FIELDS = ("at", "message", "model")
 TRANSCRIPTION_FIELDS = ("id", "created_at", "engine", "engine_version", "model", "model_sha256", "device",
                         "compute_type", "settings", "audio_sha256", "elapsed_seconds", "text", "segments")
@@ -125,7 +126,7 @@ def new_record(sha256: str, relative_path: str, size: int, duration: float | Non
         "transcriptions": [],
         "corrections": [],
         "derived_items": [],
-        "processing": {"transcription": "pending"},
+        "processing": {"transcription": "pending", "items": "pending"},
     }
 
 
@@ -156,8 +157,10 @@ def validate_record(rec: object) -> dict:
             raise RecordError("an import occurrence is missing required fields")
     if not isinstance(rec.get("time"), dict) or not isinstance(rec.get("processing"), dict):
         raise RecordError("missing time or processing block")
-    if rec["schema_version"] == RECORD_SCHEMA:
+    if rec["schema_version"] == 3:
         _validate_v3(rec)
+    elif rec["schema_version"] == 4:
+        _validate_v4(rec)
     return rec
 
 
@@ -196,6 +199,29 @@ def _validate_v3(rec: dict) -> None:
         ids.add(entry["id"])
     if rec["transcriptions"] and processing.get("transcription") == "pending":
         raise RecordError("a Record with a Transcription cannot be pending")
+
+
+def _validate_v4(rec: dict) -> None:
+    """Schema 4 adds the Items state (ADR 0006). Item and items_run fields are checked by the code that writes them."""
+    _validate_v3(rec)
+    processing = rec["processing"]
+    state = processing.get("items")
+    if state not in ITEMS_STATES:
+        raise RecordError(f"processing.items must be one of {', '.join(ITEMS_STATES)}")
+    local = processing.get("items_local")
+    if "items_local" in processing and local is not True:
+        raise RecordError("processing.items_local must be true or absent")
+    items_run = rec.get("items_run")
+    if state == "pending":
+        if items_run is not None:
+            raise RecordError("items_run exists only when processing.items is done or retry_cloud")
+    elif not isinstance(items_run, dict):
+        raise RecordError(f"processing.items {state} needs an items_run object")
+    if state == "retry_cloud" and (items_run.get("where") != "local" or local):
+        raise RecordError("retry_cloud needs items_run.where local and no items_local")
+    items = rec.get("derived_items")
+    if not isinstance(items, list) or not all(isinstance(e, dict) for e in items):
+        raise RecordError("derived_items must be a list of objects")
 
 
 def load_record(path: Path) -> dict:

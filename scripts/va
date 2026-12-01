@@ -28,6 +28,7 @@ Archive root: $VOICE_ARCHIVE_ROOT
   va reading --sample 5      write HTML pages to read a Transcription
   va show <id>               print the current text
   va correct <id>            add a Correction
+  va local <id>              keep a Record on the local model (--off clears)
   va path <id>               print the Original path
   va verify                  check hashes and references
   va backup                  restic Snapshot to pCloud

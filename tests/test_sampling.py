@@ -56,7 +56,7 @@ class SampleBase(ArchiveTestCase):
         record["audio"]["duration_seconds"] = seconds
         record["audio"]["relative_path"] = f"originals/sha256/{sha[:2]}/{sha}.mp3"
         self.shas[record["id"]] = sha
-        record["processing"] = {"transcription": state}
+        record["processing"] = {"transcription": state, "items": "pending"}
         if state == "failed":
             record["processing"]["transcription_error"] = {"at": "2026-11-20T12:00:00+02:00", "message": "x", "model": "m"}
         if with_entry:

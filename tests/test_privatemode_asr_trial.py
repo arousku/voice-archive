@@ -44,7 +44,7 @@ class PrivatemodeAsrTrialTests(ArchiveTestCase):
               "model": "m", "model_sha256": "0" * 64, "device": "cpu", "compute_type": "none", "settings": {},
               "audio_sha256": record["audio"]["sha256"], "elapsed_seconds": 1.0, "text": "Soitin Mikalle eilen.",
               "segments": []}
-        record["processing"] = {"transcription": "done"}
+        record["processing"] = {"transcription": "done", "items": "pending"}
         record["transcriptions"] = [tr]
         record["corrections"] = [{"id": "co-1", "created_at": "2026-11-21T12:00:00+02:00", "based_on": "tr-1",
                                   "text": "Soitin Mikolle eilen.", "note": ""}]

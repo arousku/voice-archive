@@ -65,7 +65,7 @@ class TrialBase(ArchiveTestCase):
 
     def set_text(self, text, with_entry=True, segments=()):
         record = json.loads(self.path.read_text(encoding="utf-8"))
-        record["processing"] = {"transcription": "done" if with_entry else "pending"}
+        record["processing"] = {"transcription": "done" if with_entry else "pending", "items": "pending"}
         record["transcriptions"] = [{
             "id": "tr-1", "created_at": "2026-11-20T12:00:00+02:00", "engine": "dummy", "engine_version": "0",
             "model": "m", "model_sha256": "0" * 64, "device": "cpu", "compute_type": "none", "settings": {},
@@ -540,7 +540,7 @@ class BadAnswerTests(TrialBase):
     def test_a_cut_answer_on_one_clip_does_not_stop_the_next_clip_and_the_exit_code_is_2(self):
         path, other = self.second_record()
         record = json.loads(path.read_text(encoding="utf-8"))
-        record["processing"] = {"transcription": "done"}
+        record["processing"] = {"transcription": "done", "items": "pending"}
         record["transcriptions"] = [{
             "id": "tr-2", "created_at": "2026-11-20T12:00:00+02:00", "engine": "dummy", "engine_version": "0",
             "model": "m", "model_sha256": "0" * 64, "device": "cpu", "compute_type": "none", "settings": {},

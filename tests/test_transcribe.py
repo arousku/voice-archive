@@ -58,7 +58,7 @@ class TranscribeTests(TranscribeBase):
         out = self.pending(asr.DummyBackend(script={SHA_HELLO: SEGS, SHA_WORLD: []}))
         self.assertEqual([(o.record_id, o.status, o.segments) for o in out], [(HELLO, "done", 2), (WORLD, "done", 0)])
         record = self.load(HELLO)
-        self.assertEqual(record["processing"], {"transcription": "done"})
+        self.assertEqual(record["processing"], {"transcription": "done", "items": "pending"})
         [entry] = record["transcriptions"]
         self.assertEqual(entry["audio_sha256"], SHA_HELLO)
         self.assertEqual((entry["engine"], entry["model"], entry["device"]), ("dummy", "dummy-model", "cpu"))
@@ -138,7 +138,7 @@ class TranscribeTests(TranscribeBase):
         self.assertEqual(transcribe.select_pending(self.archive), [])
         self.assertEqual(transcribe.select_pending(self.archive, retry_failed=True), [HELLO])
         self.run_ids(asr.DummyBackend(default=SEGS), [HELLO])
-        self.assertEqual(self.load(HELLO)["processing"], {"transcription": "done"})
+        self.assertEqual(self.load(HELLO)["processing"], {"transcription": "done", "items": "pending"})
 
     def test_failed_again_keeps_done(self):
         self.pending(asr.DummyBackend(default=SEGS))
@@ -366,7 +366,7 @@ class TranscribeCliTests(TranscribeBase):
         code, out, _ = self.cli(asr.DummyBackend(script={SHA_HELLO: KeyboardInterrupt()}), "--pending")
         self.assertEqual(code, 130)
         self.assertIn("interrupted", out)
-        self.assertEqual(self.load(HELLO)["processing"], {"transcription": "pending"})
+        self.assertEqual(self.load(HELLO)["processing"], {"transcription": "pending", "items": "pending"})
 
     def test_bad_flag_combinations(self):
         for args in ([], ["--pending", "--again", HELLO], ["--again"], ["--again", "--all", HELLO],

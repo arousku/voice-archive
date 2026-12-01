@@ -206,6 +206,8 @@ def show_text(archive: Archive, rec_id: str, all_versions: bool = False) -> list
     if record["schema_version"] != rec.RECORD_SCHEMA:
         lines.append(f"record schema {record['schema_version']}: run migrate to see Transcriptions")
         return lines
+    if processing.get("items_local"):
+        lines.append("local: yes")
     error = processing.get("transcription_error")
     if error:
         lines.append(f"last failure {error['at']} ({error['model']}): {error['message']}")

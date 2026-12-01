@@ -1,4 +1,4 @@
-"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show, path, benchmark, reading, sample."""
+"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show, local, path, benchmark, reading, sample."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 from . import archive as arch
 from . import records as rec
 from .records import RECORD_SCHEMA, RecordError
-from . import asr, backup, backup_log, benchmark, correct, importer, migrate, reading, restore_test, sampling, timeline, transcribe, verify as verifier
+from . import asr, backup, backup_log, benchmark, correct, importer, local, migrate, reading, restore_test, sampling, timeline, transcribe, verify as verifier
 from . import name_list as names
 
 
@@ -128,7 +128,7 @@ def cmd_list(args: argparse.Namespace) -> int:
         print(backup_log.status_line(archive, backup.configured_repo()))
         for item in report.inventory:
             print(f"{item['id']}  {item['recorded_at_candidate'] or '-':25}  {item['size_bytes']:>10} B  "
-                  f"x{item['occurrences']}  {item['recorded_at_status']}")
+                  f"x{item['occurrences']}  {item['recorded_at_status']:11}  {'local' if item['local'] else '-'}")
     return 0
 
 
@@ -358,6 +358,14 @@ def cmd_show(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_local(args: argparse.Namespace) -> int:
+    """Sets or clears the `local` flag. Prints ids only."""
+    archive = arch.open_archive(_require_root(args))
+    for outcome in local.set_local(archive, args.ids, off=args.off):
+        print(f"{outcome.record_id}  {outcome.status}" + (f"  ({outcome.detail})" if outcome.detail else ""))
+    return 0
+
+
 def cmd_path(args: argparse.Namespace) -> int:
     """Prints the Original's absolute path per Record id, so the owner can play the audio. No text."""
     archive = arch.open_archive(_require_root(args))
@@ -459,7 +467,7 @@ def build_parser() -> argparse.ArgumentParser:
     _archive_arg(ver)
     ver.set_defaults(func=cmd_verify)
 
-    mig = sub.add_parser("migrate", help="move schema 1 and 2 records to schema 3 (raw values kept)")
+    mig = sub.add_parser("migrate", help="move schema 1 to 3 records to schema 4 (raw values kept)")
     _archive_arg(mig)
     mig.add_argument("--dry-run", action="store_true", help="show the changes, write nothing")
     _timeline_arg(mig)
@@ -517,6 +525,12 @@ def build_parser() -> argparse.ArgumentParser:
     shw.add_argument("id", help="Record id")
     shw.add_argument("--all", action="store_true", help="print the text of every version")
     shw.set_defaults(func=cmd_show)
+
+    loc = sub.add_parser("local", help="keep Records on the local model for Items (never sent to the cloud, ADR 0006)")
+    _archive_arg(loc)
+    loc.add_argument("ids", nargs="+", help="Record ids")
+    loc.add_argument("--off", action="store_true", help="clear the flag")
+    loc.set_defaults(func=cmd_local)
 
     pth = sub.add_parser("path", help="print the Original's path for Record ids (to play the audio); no text")
     _archive_arg(pth)
