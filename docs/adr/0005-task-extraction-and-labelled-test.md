@@ -188,3 +188,16 @@ Proposal: send the audio of the 9 corrected clips (about 4 min) once to Speechma
 - What leaves the machine: the owner's voice and any voice in the background of the 9 clips, the account e-mail, and the capitalised Name list words. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
 - Compared with Azure (b): weaker region promise (support access outside the EU, possible storage outside the EEA), up to 7 days of storage (shortened by the delete), clearer training default (off).
 - One run, then the owner deletes the API key in the Portal and the agent deletes the local key file.
+
+### Amendment 2026-12-01 (d): one-off cloud LLM test with Privatemode (PROPOSED)
+
+Status: **PROPOSED. No transcript text leaves the machine until the owner writes "approved".** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: `docs/research/private-cloud-llm-eu.md` (notes C1-C5, read 2026-12-01).
+
+Proposal: send the `notes` prompt with the Speechmatics text of the 9 corrected clips (the same messages that qwen3:14b got; a few thousand tokens) to Privatemode (Edgeless Systems, Germany), through the local Privatemode proxy (Docker, `127.0.0.1:8080`). Models: `glm-5.3-flash` (EuroEval Finnish rank score 1.31), `glm-5.3` and `gpt-oss-120b`. Answers go to a mode-600 file in the State root and through the same span check and guard (replayed with a fake client), never into a Record. API key in `<State root>/privatemode.key` (mode 600).
+- Processing (Trust page): prompts and responses "are processed exclusively within the EU" (Scaleway, France; Lyceum, Germany).
+- Retention and training (Trust page): prompts and responses "aren't stored after a request completes" and "aren't used for training". Metadata is kept up to 90 days: IP address, timestamp, API key, token usage, request path, status code, response time.
+- Confidential computing: the workers run in confidential VMs with NVIDIA confidential-computing GPUs. The local proxy checks the attestation evidence before it sends data, and encrypts the prompt end to end, so Edgeless cannot read it. Limits: attestation runs when trust is first set up, not per request; by default the proxy reads the reference values from a service that Edgeless runs; message size and timing can show prompt length. The proxyless API gives no attestation: the test does not use it.
+- DPA: "This DPA applies uniformly to all users of the Service"; "no separate signature is required (Art. 28(9) GDPR)". Terms: "These Terms apply to all users and entities using the Service, including businesses and individuals." **Gap:** the DPA does not mention training (the Trust page does).
+- Screening and human review: the pages read name none; with end-to-end encryption Edgeless cannot read the content. **Gap:** not stated in plain words in the DPA.
+- What leaves the machine: the Speechmatics text of the 9 clips (the owner's speech, family names, a young child mentioned), the `notes` prompt, the API key, and the PC's IP address.
+- One run per model, then the owner may delete the API key in the Portal.
