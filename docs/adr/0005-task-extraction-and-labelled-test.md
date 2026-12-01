@@ -248,3 +248,19 @@ Proposal: send the audio of the same 17 clips once to `/v1/audio/transcriptions`
 - Human review: not stated in the pages read.
 - What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, the account details, the Name list words in the prompt, and the PC's IP address. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
 - One run, then the owner deletes the API key in the dashboard and the agent deletes the local key file.
+
+### Amendment 2026-12-01 (i): one-off cloud ASR test with Soniox (PROPOSED, waits for the owner's "approved")
+
+Status: **PROPOSED.** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: Soniox docs and pricing pages, read 2026-12-01 (sources named per fact). The owner dropped (g) Google and (h) OpenAI for now (fear of data hoarding); both stay PROPOSED and unused.
+
+Proposal: send the audio of the 17 clips of (e) and (f) once to Soniox async transcription, model `stt-async-v6`, language `fi`, EU region, with the Name list words as context. Script: `scripts/soniox_asr_trial.py` (needs `--send-audio`; key in `<State root>/soniox.key`, mode 600). Same chain and pass rule as (g): `summary_trial.py --text-file --machine-text --name-list on` with GLM-5.3-Flash, reasoning `none`; strict WER and WER without case and punctuation lower than Whisper (LOG slice B), at least 75% of shown summary lines true against the Corrections, at least 8 shown, no name or date change. The owner confirms the non-true marks.
+- Language (docs, supported languages): Finnish `fi` is listed; all languages work in async and real-time. Async model `stt-async-v6`.
+- Region (docs, data residency): "Audio and transcripts remain in the EU for both processing and storage." The region is chosen per project in the Console; access is by request ("Request access") and stays pending until Soniox approves. **Gap:** the pages do not say whether a free or pay-as-you-go account can get it. Step 0 of the test: the owner requests EU access; no audio is sent until it is approved. Without EU access, the test does not run.
+- Storage (docs, security and privacy): audio and transcripts stored by the async API "are automatically deleted after 30 days"; the owner "can delete all stored audio and transcripts at any time via the Soniox Console or API". The script deletes each file and transcript right after it reads the text, also after an error, and warns if the delete fails. **Gap:** no page says whether backups or logs keep a copy.
+- Training (docs, security and privacy): "No model training – your audio and transcripts are never used to improve Soniox models or services." No opt-in is shown. Vendor statement, not verified. **Gap:** no signed DPA read; the pages were not checked for the terms of an individual account.
+- Logs (privacy policy, search result): Soniox logs "do not contain Customer Content" (raw audio, transcripts, prompts). Operational metadata, usage data and security logs are kept.
+- Human access: **Gap:** not stated on any page read.
+- Name hints: Soniox has a context feature ("custom vocabulary" in the v5/v6 changelog). **Gap:** its page was not read. If the context field takes terms, the Name list words go in; otherwise the test runs without hints.
+- Price: $0.10 per hour (pricing page). A free credit and a card requirement are not stated. The 17 clips cost a few cents.
+- What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, the account e-mail, the Name list words in the context, and the PC's IP address. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
+- One run, then the owner deletes the API key and the project in the Console, and the agent deletes the local key file.
