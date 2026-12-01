@@ -322,3 +322,33 @@ Pass rule, fixed before the run, per arm: normalised WER against the newest Corr
 - One run per arm, key stays (as for (e) and (f)).
 
 - Result (2026-12-02): 17 requests per arm, reasoning 0 tokens, temperature 0.2 sent. Normalised edits over 498 words after the guard: arm A 149 -> 147 (strict 162 -> 159; guard rejected 3 of 16), arm B 149 -> 148 (strict 162 -> 160; guard rejected 1 of 16). The rule needs at least 10 fewer edits: **both arms fail**. The (f) chain was not run. The clean-up changes almost nothing; the errors left are not simple word fixes. Cost well under EUR 0.01.
+
+### Amendment 2026-12-02 (n): one-off cloud LLM test, few-shot examples in the items prompt on Privatemode (PROPOSED, waits for the owner's "approved")
+
+Status: **PROPOSED.** Only this one-off test; the 2026-11-22 rule stands for everything else. It does not change ADR 0006, which stays PROPOSED. Privacy facts as in (m). Reason: run (f) scores 17 of 20 shown lines true (85%). Few-shot examples might teach the model the owner's style of items. Clean-up of the text (m) and audio preprocessing did not help.
+
+Proposal: the (f) chain with one change. A new prompt `fewshot` in `scripts/summary_trial.py` is the `notes` prompt plus the block "Examples" below, placed before "Answer with JSON only". Whisper text of the 17 clips (as in (e) and (f)), `glm-5.3-flash`, reasoning `none`, temperature 0.2 (the docs raise lower values), Name list on, text only, through `scripts/privatemode/send.mjs`, then replay through the span check and the guard (`scripts/replay_trial.py`). One run, 17 requests. Only fictional text is added; no real text of another clip is sent (ADR 0006 Q2 stays). The 17 clips are a clean test, so no leave-one-out.
+
+Pass rule, fixed before the run: at least 90% of the shown summary lines true against the Corrections, at least 17 shown (the run must not win by showing fewer lines), no name or date change. The agent marks, the owner confirms the non-true marks. Reference: (f) 17 of 20 (85%). A pass is not adopted by itself; it then needs the prompt in the product ADR.
+
+Examples block (fictional; the names Olli and Tiina are not on the Name list; owner reviews before "approved"):
+
+Example 1 text: "No niin, pitää muistaa soittaa huomenna hammaslääkärille ja varata aika Ollille. Ja sitten se pesukone, se vuotaa taas, pitäis kutsua huoltomies ennen perjantaita."
+```
+{"text_quality": "good", "gist": "dentist, washing machine, Olli", "items": [
+ {"type": "todo", "other_name": "", "span": "pitää muistaa soittaa huomenna hammaslääkärille ja varata aika Ollille", "summary": "Call the dentist tomorrow and book an appointment for Olli", "unsure": false},
+ {"type": "todo", "other_name": "", "span": "se pesukone, se vuotaa taas, pitäis kutsua huoltomies ennen perjantaita", "summary": "Call a repairman before Friday because the washing machine leaks again", "unsure": false}]}
+```
+Example 2 text: "Tänään käytiin Tiinan kanssa uimahallissa. Se oli ensimmäinen kerta kun Tiina uskalsi hypätä syvään päähän, ja se oli tosi ylpeä itsestään. Sitten syötiin makkaraa ja mentiin kotiin."
+```
+{"text_quality": "good", "gist": "swimming hall, Tiina", "items": [
+ {"type": "memory", "other_name": "", "span": "Se oli ensimmäinen kerta kun Tiina uskalsi hypätä syvään päähän, ja se oli tosi ylpeä itsestään", "summary": "Tiina dared to jump into the deep end for the first time and was proud", "unsure": false}]}
+```
+Example 3 text: "Joo no ihan hyvin. Mitäs sulle kuuluu. Joo kyllä, kyllä se sieltä. Okei moi moi."
+```
+{"text_quality": "good", "gist": "small talk", "items": []}
+```
+The block starts with: "Examples. They show the format and what to keep and skip. Do not copy their content."
+- What leaves the machine: as in (f) (the Whisper text of the 17 clips, the matching Name list entries, the API key and IP address as transport metadata) plus the three fictional examples. Never audio, a Record id, a time or a Correction.
+- Cost: about 17 requests, 1 000 more tokens each: well under EUR 0.01.
+- One run; the key stays.
