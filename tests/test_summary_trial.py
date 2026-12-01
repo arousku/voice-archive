@@ -696,8 +696,8 @@ class PlantedFaultTests(TrialBase):
         self.assertEqual(out[-1], "items 3; unsure 0; span not in text 1; summary dropped 2; merged 0")
         self.assertFalse(any("summary (machine-written)" in line for line in out))
 
-    # Known gaps, pinned so that a change in the guards is noticed. Each of these is wrong but passes (or, for
-    # "Eve", is right but flagged). If a guard starts to catch one, move it above as a flagged fault.
+    # Known gaps, pinned so that a change in the guards is noticed. Each of these is wrong but passes.
+    # If a guard starts to catch one, move it above as a flagged fault.
 
     def test_known_gap_a_wrong_common_noun_passes(self):
         # pyörä is a bike, not a car: no guard compares common nouns (the A5 wrongly translated noun).
@@ -719,9 +719,9 @@ class PlantedFaultTests(TrialBase):
         # The memo is a maybe, not a task: the guards check facts, not the type (only a question in a todo is caught).
         self.assertEqual(self.problems_after(2, type="todo"), [[], [], []])
 
-    def test_known_gap_eve_is_read_as_a_name(self):
+    def test_eve_is_on_the_holiday_allowlist(self):  # was a known gap until the guard fix (LOG 2026-12-01 Q3)
         self.assertEqual(self.problems_after(1, summary="Three days at a cottage near Tampere on Midsummer Eve 2021."),
-                         [[], ["summary line dropped: name Eve is not in the span"], []])
+                         [[], [], []])
 
 
 # Fictional Name list. The words in the notes occur nowhere else, so a leak is visible.
@@ -776,7 +776,56 @@ class NameListGuardTests(unittest.TestCase):
     def test_without_a_list_the_guard_is_as_before(self):
         self.assertEqual(trial.guard_problems("Aino calls mummi.", "Soita."), [])
         self.assertEqual(trial.guard_problems("Pekka gets the car.", "Pekan auto."), [])  # sentence start
-        self.assertEqual(trial.guard_problems("The car for Pekka.", "Pekan auto."), ["name Pekka is not in the span"])
+        # Since the guard fix (LOG 2026-12-01 Q3) a name also passes in an inflected form, as in Name list matching.
+        self.assertEqual(trial.guard_problems("The car for Pekka.", "Pekan auto."), [])
+        self.assertEqual(trial.guard_problems("The car for Pekka.", "Penan auto."), ["name Pekka is not in the span"])
+
+
+class GuardFixTests(unittest.TestCase):
+    """Guard fix (LOG 2026-12-01, grilling Q3). Fictional names; one rule per test, expected values by hand."""
+
+    def problems(self, summary, span):
+        return trial.guard_problems(summary, span)
+
+    def test_a_name_passes_in_an_inflected_form_in_any_case(self):
+        self.assertEqual(self.problems("The car for Pekka.", "pekan auto"), [])
+        self.assertEqual(self.problems("A gift for Lotta.", "lahja lotalle"), [])
+
+    def test_a_name_passes_for_a_d_to_t_form_in_the_span(self):
+        # Kide: Kiteen. Neither the 5-letter start nor the kk/pp/tt forms of Name list matching catch it.
+        self.assertEqual(self.problems("Change the seat of Kide.", "vaihtaa se Kiteen turvaistuin"), [])
+        self.assertEqual(self.problems("Change the seat of Kide.", "vaihtaa se kiteen turvaistuin"), [])
+
+    def test_a_different_name_is_still_flagged(self):
+        # Q2: a different name is a change. Lotte is not a form of the word in the span.
+        self.assertEqual(self.problems("A reminder to Lotte.", "Muistutan lotailta asiasta."),
+                         ["name Lotte is not in the span"])
+        self.assertEqual(self.problems("A reminder to Kide.", "Muistutan Kalle asiasta."),
+                         ["name Kide is not in the span"])
+
+    def test_an_acronym_of_two_to_four_capitals_is_skipped(self):
+        self.assertEqual(self.problems("Finish the AI feature.", "tekoälyfeature valmiiksi"), [])
+        self.assertEqual(self.problems("Ask the HR team and NATO.", "kysy"), [])
+
+    def test_five_capitals_or_a_mixed_word_is_still_a_name(self):
+        self.assertEqual(self.problems("Ask the UNICX team.", "kysy"), ["name UNICX is not in the span"])
+        self.assertEqual(self.problems("Ask the Ai team.", "kysy"), ["name Ai is not in the span"])
+
+    def test_holiday_words_are_not_names(self):
+        self.assertEqual(self.problems("A card for Father's Day.", "kortti isänpäivänä"), [])
+        self.assertEqual(self.problems("Party on New Year's Eve.", "juhlat"), [])
+
+    def test_a_holiday_word_does_not_hide_a_wrong_family_word(self):
+        self.assertEqual(self.problems("A card for Mother's Day.", "kortti isänpäivänä"),
+                         ["family word Mother is not in the span"])
+
+    def test_days_and_months_are_still_compared_by_meaning(self):
+        self.assertEqual(self.problems("A card on Sunday in November.", "kortti sunnuntaina marraskuussa"), [])
+        self.assertEqual(self.problems("A card on Sunday.", "kortti lauantaina"), ["date Sunday is not in the span"])
+
+    def test_known_gap_a_name_inside_a_compound_word_is_flagged(self):
+        # ASR wrote a first and last name as one word; the last name is not at the start of a word.
+        self.assertEqual(self.problems("A book by Ranta.", "Mattirannan kirja"), ["name Ranta is not in the span"])
 
 
 NAME_TEXT = "Pitää soittaa mummille huomenna.\nPekan auto pitää hakea korjaamolta."
@@ -1633,11 +1682,27 @@ class MachineTextTests(TrialBase):
         code, out, _ = self.run_trial(never, "--machine-text", default_run=True)
         self.assertEqual((code, out), (0, [f"{self.rec_id}  no text yet", "text unclear, please listen"]))
 
-    def test_it_does_not_work_with_the_name_list_numbers_or_two_prompts(self):
-        for extra in (["--name-list", "on"], ["--numbers"], ["--prompt", "grouped,notes"]):
+    def test_it_does_not_work_with_numbers_or_two_prompts(self):
+        for extra in (["--numbers"], ["--prompt", "grouped,notes"]):
             with self.subTest(extra=extra):
                 with self.assertRaises(SystemExit):
                     self.run_trial(never, "--machine-text", *extra, default_run=True)
+
+    def test_with_the_name_list_the_transcription_text_goes_to_the_model(self):  # LOG 2026-12-01 Q4
+        path = self.root / "name-list.txt"
+        path.write_text(LIST_FILE, encoding="utf-8")
+        os.chmod(path, 0o600)
+        self.set_text(NAME_TEXT)
+        correct.add_correction(self.archive, self.rec_id, "tr-1", NAME_TEXT, C_TEXT)
+        client = FakeClient(answer([CALL], gist="a call"))
+        code, out, err = self.run_trial(client, "--machine-text", "--name-list", "on", "--prompt", "notes")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(len(client.payloads), 1)
+        self.assertEqual(client.payloads[0]["messages"][1]["content"], NAME_TEXT)
+        self.assertIn("- Pekka: walrusnote {x}\n- mummi: otternote {x}\n", client.payloads[0]["messages"][0]["content"])
+        [report] = sorted((self.state / "summary-trials").glob("*"))
+        self.assertIn("Transcription (machine caption) tr-1", report.read_text(encoding="utf-8"))
+        self.assertIn("machine text test", report.read_text(encoding="utf-8"))
 
     def test_with_prompt_notes_the_summary_lines_come_from_the_transcription(self):
         correct.add_correction(self.archive, self.rec_id, "tr-1", TEXT, C_TEXT)

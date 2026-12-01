@@ -448,8 +448,12 @@ _STEMS = sorted(
     + [(stem, ("holiday", key)) for stem, key in _FI_HOLIDAYS.items()],
     key=lambda pair: -len(pair[0]))
 LABELS = {"number": "number", "date": "date", "time": "time word", "holiday": "holiday name"}
-# Capitalised words that are not names: the language adjectives the prompt itself uses.
-NOT_NAMES = {"finnish", "czech", "english"}
+# Capitalised words that are not names: the language adjectives the prompt itself uses, and the short English
+# holiday words (guard fix, LOG 2026-12-01 Q3: "Father's Day", "New Year's Eve"). Days, months and the holiday names
+# themselves (Christmas ...) are not here: they are compared by meaning above, which is stricter.
+NOT_NAMES = {"finnish", "czech", "english", "day", "eve", "new", "year", "valentine", "independence"}
+# An all-capital word of 2-4 letters is an acronym (AI, HR, NATO), not a name (Q3).
+_ACRONYM = re.compile(r"[A-ZÅÄÖ]{2,4}")
 
 # Family words (ADR 0005 amendment 2026-11-29, voice; table in docs/plans/2026-11-29-voice-slice.md). An English
 # family word in a line needs a Finnish or Czech form of the same family member in the source. Stems match the
@@ -579,8 +583,8 @@ def guard_problems(summary: str, source: str, where: str = "span", list_words: l
     A family word (wife, child, Grandma ...) needs a Finnish or Czech form of the same member in the source.
     A number, a date (day or month), a time word (tomorrow, today, yesterday, clock) or a holiday name is compared by meaning
     across Finnish and English. A name is a capitalised word that does not start a sentence, is not a language
-    adjective and has more than one letter; it counts as found when its first 5 letters start a word of the
-    source. A name at the start of a sentence is not checked: a known gap. `where` names the source in the
+    adjective, holiday word or acronym (2-4 capitals) and has more than one letter; it counts as found as
+    name_in_source says. A name at the start of a sentence is not checked: a known gap. `where` names the source in the
     message: "span" for an Item, "text" for the gist (a Span belongs to an Item).
 
     With `list_words` (the Name list), a list word anywhere in the summary, in any case, must have a form in the
@@ -611,11 +615,25 @@ def guard_problems(summary: str, source: str, where: str = "span", list_words: l
             if key not in source_keys:
                 problems.append(f"{LABELS[key[0]]} {word} is not in the {where}")
         elif len(word) > 1 and word[0].isupper() and word.lower() not in NOT_NAMES \
-                and not _sentence_start(summary, position):
-            prefix = word.lower()[:GUARD_PREFIX]
-            if not any(w.startswith(prefix) for w in source_words):
+                and not _ACRONYM.fullmatch(word) and not _sentence_start(summary, position):
+            if not name_in_source(word, source, source_words):
                 problems.append(f"name {word} is not in the {where}")
     return problems
+
+
+def name_in_source(word: str, source: str, source_words: list[str]) -> bool:
+    """A name counts as found when its first 5 letters start a source word, or when a source word is a form of it
+    as in Name list matching (name_list.present: case ignored, Pekka: Pekan), or of its d-to-t form (Kide: Kiteen).
+    Guard fix, LOG 2026-12-01 Q3. The d-to-t form is the guard's own: the Name list matching does not use it.
+    """
+    prefix = word.lower()[:GUARD_PREFIX]
+    if any(w.startswith(prefix) for w in source_words):
+        return True
+    forms = [word]
+    at = word.lower().rfind("d")
+    if at > 0:
+        forms.append(word[:at] + "t" + word[at + 1:])
+    return bool(name_list.present(source, forms))
 
 
 def _no_punctuation(text: str) -> str:
@@ -965,7 +983,7 @@ def keep_report(report: list[str], head: int, out) -> None:
 
 def run_clip_name_list(archive, rec_id: str, args, names, client, out, report: list[str], clock) -> dict | None:
     """Every arm for one clip: {arm: counts}, or None when no model ran."""
-    source, text, gate, stop = prepare(archive, rec_id)
+    source, text, gate, stop = prepare(archive, rec_id, args.machine_text)
     if stop:
         out(f"{rec_id}  no model run ({'quality gate' if source else 'no text'})")
         report.extend(["", f"{rec_id}  {stop}", UNCLEAR_LINE])
@@ -985,7 +1003,8 @@ def run_clip_name_list(archive, rec_id: str, args, names, client, out, report: l
         data, message, response, seconds = ask(client, payload, rec_id, args.num_ctx, clock, out)
         lines, checked, gist_problems = answer_lines(
             rec_id, source, args, gate, text, data, message, response, seconds, list_words,
-            (f"name list {arm}, entries sent {len(entries)}",), show_dropped=True)
+            (f"name list {arm}, entries sent {len(entries)}",) + (("machine text test",) if args.machine_text else ()),
+            show_dropped=True)
         report.extend(["", *lines])
         results[arm] = arm_counts(data, checked, gist_problems, list_words)
         if not entries:
@@ -1048,7 +1067,7 @@ def prompt_counts(data: dict, checked: list[dict], gist_problems: list[str]) -> 
 
 def run_clip_prompts(archive, rec_id: str, args, client, out, report: list[str], clock, width: int) -> dict | None:
     """Every prompt for one clip: {prompt: counts}, or None when no model ran."""
-    source, text, gate, stop = prepare(archive, rec_id)
+    source, text, gate, stop = prepare(archive, rec_id, args.machine_text)
     if stop:
         out(f"{rec_id}  no model run ({'quality gate' if source else 'no text'})")
         report.extend(["", f"{rec_id}  {stop}", UNCLEAR_LINE])
@@ -1141,8 +1160,8 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
     if args.default_run:
         args.prompt = DEFAULT_PROMPT
     args.prompts = args.prompt.split(",")
-    if args.machine_text and (args.name_list or args.numbers or "," in args.prompt):
-        parser.error("--machine-text does not work with --name-list, --numbers or two or more prompts")
+    if args.machine_text and (args.numbers or "," in args.prompt):  # --name-list: LOG 2026-12-01 Q4
+        parser.error("--machine-text does not work with --numbers or two or more prompts")
     args.texts = None
     if args.text_file:
         if not args.machine_text:
