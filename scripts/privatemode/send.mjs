@@ -13,7 +13,7 @@ const answers = {};
 for (const [id, p] of Object.entries(payloads)) {
   const t0 = Date.now();
   const r = await client.chat.completions.create({
-    model, messages: p.messages, temperature: 0, ...(effort ? { reasoning_effort: effort } : {}),
+    model, messages: p.messages, temperature: Number(process.env.TEMP ?? 0), ...(effort ? { reasoning_effort: effort } : {}),
     response_format: { type: 'json_schema', json_schema: { name: 'notes', schema: p.format, strict: false } },
   });
   answers[id] = JSON.parse(r.choices[0].message.content);
