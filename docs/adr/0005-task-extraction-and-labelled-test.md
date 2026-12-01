@@ -220,9 +220,9 @@ Proposal: send the same `notes` messages with the Name list (`--name-list on`) o
 - What leaves the machine: the same as the Name-list arm of (e). Nothing new.
 - Same gaps as (d) and (e).
 
-### Amendment 2026-12-01 (g): one-off cloud ASR test with Google Cloud Speech-to-Text, Chirp 3 (PROPOSED, waits for the owner's "approved")
+### Amendment 2026-12-01 (g): one-off cloud ASR test with Google Cloud Speech-to-Text, Chirp 3 (APPROVED by the owner 2026-12-01)
 
-Status: **PROPOSED.** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: `docs/research/asr-alternatives.md` (Google section) and web search 2026-12-01; each fact has its source. Chirp 3 runs only in Google Cloud: there is no local or own-server version.
+Status: **approved by the owner on 2026-12-01 ("(g) approved"), who accepts the privacy gaps below to see how big the difference is.** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: `docs/research/asr-alternatives.md` (Google section) and web search 2026-12-01; each fact has its source. Chirp 3 runs only in Google Cloud: there is no local or own-server version.
 
 Proposal: send the audio of the 17 clips of (e) and (f) once to Speech-to-Text V2, model `chirp_3`, language `fi-FI`, region `eu` (multi-region), to learn whether a cloud ASR gives better text than Whisper. Script: `scripts/chirp_asr_trial.py` (needs `--send-audio`; credentials in `<State root>`, mode 600). The text goes through the same chain as run (f): `summary_trial.py --text-file --machine-text --name-list on`, GLM-5.3-Flash with reasoning `none`. Pass rule, fixed before the run: strict WER and WER without case and punctuation lower than Whisper (LOG slice B, 27.8% / norm), and at least 75% of shown summary lines true against the Corrections, at least 8 shown, no name or date change. The owner confirms the non-true marks.
 - Account: a Google Cloud project with billing. The Google AI Pro subscription is not known to include the Cloud API (not found in any source; unverified). Cost: a search snippet says about $0.016 per minute (V2 standard); the pricing page was not read.
@@ -234,9 +234,9 @@ Proposal: send the audio of the 17 clips of (e) and (f) once to Speech-to-Text V
 - What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, the Google account details, and the PC's IP address. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
 - One run, then the owner deletes the project and the key, and the agent deletes the local key file.
 
-### Amendment 2026-12-01 (h): one-off cloud ASR test with OpenAI `gpt-4o-transcribe` (PROPOSED, waits for the owner's "approved")
+### Amendment 2026-12-01 (h): one-off cloud ASR test with OpenAI `gpt-4o-transcribe` (APPROVED by the owner 2026-12-01)
 
-Status: **PROPOSED.** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: `docs/research/asr-alternatives.md` (OpenAI section) and web search 2026-12-01. `gpt-4o-transcribe` runs only through the OpenAI API (the open Whisper weights are what the project already runs).
+Status: **approved by the owner on 2026-12-01 ("(h) approved"), who accepts the privacy gaps below to see how big the difference is.** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: `docs/research/asr-alternatives.md` (OpenAI section) and web search 2026-12-01. `gpt-4o-transcribe` runs only through the OpenAI API (the open Whisper weights are what the project already runs).
 
 Proposal: send the audio of the same 17 clips once to `/v1/audio/transcriptions`, model `gpt-4o-transcribe`, language `fi`, with the Name list words in the `prompt` field if the model accepts it. Script: `scripts/openai_asr_trial.py` (needs `--send-audio`; key in `<State root>/openai.key`, mode 600). Same chain and pass rule as (g).
 - Region: the default API is in the US. `eu.api.openai.com` needs approval, Zero Data Retention or modified abuse monitoring, and an amendment (your-data page). The trial uses the default endpoint unless the owner has EU access. **Gap:** the audio is processed in the US.
