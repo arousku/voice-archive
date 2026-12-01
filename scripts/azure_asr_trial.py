@@ -5,7 +5,7 @@ privacy decision (ADR 0005 amendment), and only with --send-audio.
 
 Reads the Records and their audio; writes nothing into the Archive. The API key comes from
 <State root>/azure-speech.key (mode 600 or stricter, else a hard stop). The host is
-https://NAME.cognitiveservices.azure.com only (the resource must be in an EU region: the owner creates it in
+https://NAME.cognitiveservices.azure.com, or with --region the regional host of an EU region (the owner created it in
 swedencentral). Request: fast transcription, api-version 2025-10-15, locale fi-FI, profanity filter off; with
 --phrase-list, the capitalised Name list words go in `phraseList`. The text goes to a new mode-600 JSON file
 {rec-id: text} in <State root>/summary-trials/, for `summary_trial.py --machine-text --text-file F`. The terminal
@@ -31,6 +31,8 @@ from voice_archive import archive as arch, backup_log, benchmark, name_list, rec
 
 API_VERSION = "2025-10-15"
 KEY_FILE = "azure-speech.key"
+EU_REGIONS = ("swedencentral", "northeurope", "westeurope", "francecentral", "germanywestcentral", "italynorth")
+_PATH = f"/speechtotext/transcriptions:transcribe?api-version={API_VERSION}"
 _RESOURCE = re.compile(r"[a-z0-9][a-z0-9-]{1,62}[a-z0-9]")
 
 
@@ -54,7 +56,14 @@ def read_key(path: Path) -> str:
 def endpoint(resource: str) -> str:
     if not _RESOURCE.fullmatch(resource):
         raise TrialError("--resource must be the Speech resource name (lowercase letters, digits, hyphens)")
-    return f"https://{resource}.cognitiveservices.azure.com/speechtotext/transcriptions:transcribe?api-version={API_VERSION}"
+    return f"https://{resource}.cognitiveservices.azure.com{_PATH}"
+
+
+def region_endpoint(region: str) -> str:
+    """A resource with no custom name uses the regional host. EU regions with fast transcription only."""
+    if region not in EU_REGIONS:
+        raise TrialError(f"--region must be one of {', '.join(EU_REGIONS)} (EU, fast transcription)")
+    return f"https://{region}.api.cognitive.microsoft.com{_PATH}"
 
 
 def definition(phrases: list[str]) -> dict:
@@ -119,7 +128,10 @@ def run(argv: list[str], sender=None, out=print) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("ids", nargs="+")
     parser.add_argument("--archive", default=os.environ.get("VOICE_ARCHIVE_ROOT"))
-    parser.add_argument("--resource", required=True, help="Azure Speech resource name (EU region)")
+    where = parser.add_mutually_exclusive_group(required=True)
+    where.add_argument("--resource", help="Azure Speech resource name (custom domain; resource in an EU region)")
+    where.add_argument("--region", help="regional endpoint, for a resource with no custom domain: "
+                                        + ", ".join(EU_REGIONS))
     parser.add_argument("--send-audio", action="store_true", help="required: the audio leaves this machine")
     parser.add_argument("--phrase-list", action="store_true", help="send the capitalised Name list words")
     args = parser.parse_args(argv)
@@ -128,7 +140,7 @@ def run(argv: list[str], sender=None, out=print) -> int:
             raise TrialError("this sends audio to Azure: add --send-audio (only after the owner's written decision)")
         if not args.archive:
             raise TrialError("no archive root: use --archive or VOICE_ARCHIVE_ROOT")
-        url = endpoint(args.resource)
+        url = endpoint(args.resource) if args.resource else region_endpoint(args.region)
         archive = arch.open_archive(Path(args.archive))
         phrases = []
         if args.phrase_list:

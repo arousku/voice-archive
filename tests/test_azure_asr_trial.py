@@ -89,6 +89,12 @@ class AzureTrialTests(ArchiveTestCase):
         self.assertEqual(trial.endpoint("va-speech"), "https://va-speech.cognitiveservices.azure.com/speechtotext/"
                                                       "transcriptions:transcribe?api-version=2025-10-15")
 
+    def test_only_eu_regions_are_accepted(self):
+        self.assertEqual(trial.region_endpoint("swedencentral"), "https://swedencentral.api.cognitive.microsoft.com/"
+                                                                 "speechtotext/transcriptions:transcribe?api-version=2025-10-15")
+        with self.assertRaises(trial.TrialError):
+            trial.region_endpoint("eastus")
+
     def test_a_key_file_readable_by_others_is_a_hard_stop(self):
         key = self.tmp / "k"
         key.write_text("secret", encoding="utf-8")
