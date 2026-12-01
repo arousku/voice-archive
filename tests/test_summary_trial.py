@@ -1757,6 +1757,14 @@ class TextFileTests(TrialBase):
         self.assertIn("text file asr-texts.json", out[0])
         self.assertIn("text file test", out[0])
 
+    def test_the_name_list_path_also_sends_the_file_text(self):
+        """Bug seen 2026-12-01: --name-list ignored --text-file and sent the Whisper text (LOG, run (k))."""
+        (self.root / "name-list.txt").write_text("Mikko: a neighbour\n", encoding="utf-8")
+        client = FakeClient(answer([]))
+        self.run_trial(client, "--machine-text", "--prompt", "notes", "--name-list", "on",
+                       "--text-file", self.write_texts({self.rec_id: self.ASR}))
+        self.assertIn(self.ASR, json.dumps(client.payloads[0], ensure_ascii=False))
+
     def test_a_span_with_added_capitals_and_punctuation_is_found(self):
         item = {**GOOD_ITEM, "span": "Soittaa Mikalle, huomenna.", "summary": "Call Mikko tomorrow."}
         _, out, _ = self.run_trial(FakeClient(answer([item])), "--machine-text", "--prompt", "notes",

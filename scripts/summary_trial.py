@@ -915,12 +915,7 @@ def run_one(archive, rec_id: str, args, host: str, client, out, clock) -> bool:
                 out(line)
             return listen[1]
     source, text, gate, stop = prepare(archive, rec_id, args.machine_text)
-    if args.texts is not None and not stop:  # the Record's own gate result stands; only the text is swapped
-        if rec_id not in args.texts:
-            raise ClipError(f"{rec_id}: not in the --text-file")
-        source, text = f"text file {args.text_file_name}", args.texts[rec_id]
-        if args.capitalise_names:
-            text = capitalise_names(text, args.capital_words)
+    source, text = swap_text(args, rec_id, source, text, stop)
     if args.fix_names and not stop:
         text, fixes = fix_names(text, args.capital_words)
         out(f"{rec_id}  name fixes {len(fixes)}: " + ", ".join(f"{a} -> {b}" for a, b in fixes))
@@ -981,9 +976,22 @@ def keep_report(report: list[str], head: int, out) -> None:
         out(f"private report (text and names): {path}")
 
 
+def swap_text(args, rec_id: str, source, text, stop):
+    """With --text-file the Record's own gate result stands; only the text is swapped (all three run paths)."""
+    if args.texts is None or stop:
+        return source, text
+    if rec_id not in args.texts:
+        raise ClipError(f"{rec_id}: not in the --text-file")
+    text = args.texts[rec_id]
+    if args.capitalise_names:
+        text = capitalise_names(text, args.capital_words)
+    return f"text file {args.text_file_name}", text
+
+
 def run_clip_name_list(archive, rec_id: str, args, names, client, out, report: list[str], clock) -> dict | None:
     """Every arm for one clip: {arm: counts}, or None when no model ran."""
     source, text, gate, stop = prepare(archive, rec_id, args.machine_text)
+    source, text = swap_text(args, rec_id, source, text, stop)
     if stop:
         out(f"{rec_id}  no model run ({'quality gate' if source else 'no text'})")
         report.extend(["", f"{rec_id}  {stop}", UNCLEAR_LINE])
@@ -1068,6 +1076,7 @@ def prompt_counts(data: dict, checked: list[dict], gist_problems: list[str]) -> 
 def run_clip_prompts(archive, rec_id: str, args, client, out, report: list[str], clock, width: int) -> dict | None:
     """Every prompt for one clip: {prompt: counts}, or None when no model ran."""
     source, text, gate, stop = prepare(archive, rec_id, args.machine_text)
+    source, text = swap_text(args, rec_id, source, text, stop)
     if stop:
         out(f"{rec_id}  no model run ({'quality gate' if source else 'no text'})")
         report.extend(["", f"{rec_id}  {stop}", UNCLEAR_LINE])
