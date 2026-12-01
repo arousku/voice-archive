@@ -211,3 +211,11 @@ Proposal (grilling 2026-12-01 Q4-Q7, LOG): send the `notes` messages with the Wh
 - The Corrections never leave the machine: the agent judges against them locally.
 - Same gaps as (d): the DPA does not mention training; screening is not stated in the DPA; metadata (IP address, token counts) is kept up to 90 days.
 - Two runs (17 requests each), then the owner may delete the API key in the Portal.
+
+### Amendment 2026-12-01 (f): Privatemode reasoning `none` check (PROPOSED)
+
+Status: **PROPOSED.** The owner approves it before the run. Only this one-off test; the 2026-11-22 rule stands for everything else. Source: product grilling 2026-12-01 Q6 (ADR 0006). Facts as in (d); nothing new was read.
+
+Proposal: send the same `notes` messages with the Name list (`--name-list on`) on the Whisper Transcriptions of the same 17 clips as (e) to Privatemode `glm-5.3-flash` through the JS SDK, with reasoning `none` and temperature 0. One run (17 requests). Answers go to a mode-600 file in `<State root>/summary-trials/pm-f/` and through the span check and the guard (replayed), never into a Record. Judging waits for the owner's Corrections of the 8 new clips (ADR 0006 Q7). Pass rule as for (e) (LOG 2026-12-01): at least 75% of shown summary lines true, at least 8 shown, no name or date change. A pass makes `none` the default in ADR 0006; a fail keeps `max`.
+- What leaves the machine: the same as the Name-list arm of (e). Nothing new.
+- Same gaps as (d) and (e).

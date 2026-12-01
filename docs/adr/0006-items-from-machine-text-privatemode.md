@@ -1,0 +1,32 @@
+# Items, Summary lines and Gist from machine text: Privatemode default, local fallback
+
+Status: **PROPOSED** (product grilling 2026-12-01, Q1-Q15, owner said yes to all). It becomes APPROVED only when the owner writes "approved". No product code before approval. Approval also waits for the `none` check (ADR 0005 amendment (f)) and the re-mark of run (e) (Q7).
+
+Evidence: ADR 0005 amendments 2026-12-01, (d) and (e); LOG 2026-12-01. Privatemode `glm-5.3-flash` with the Name list, reasoning `max`, on the Whisper text of 17 clips: 18 of 22 shown summary lines true (82%), no name or date change: pass. Without the Name list: 19 of 28 (68%) and a name change: fail. Local qwen3:14b: 14 of 21 (67%): no pass. Facts on Privatemode: `docs/research/private-cloud-llm-eu.md` (C1-C5).
+
+## What this ADR replaces
+
+- AGENTS.md "no remote LLM" and "no cloud text without the owner seeing the exact text": replaced for this path only. When the global switch is on (Q1), the Whisper text of a Record goes to Privatemode without a per-text review. AGENTS.md is updated after approval. Every other cloud use still needs its own written decision.
+- ADR 0005 amendment 2026-12-01, "Items come from the newest text, machine text or a Correction": replaced. The model always gets the Whisper text (Q8). A Correction is for the owner and for judging only. Reason: colloquial Corrections broke the summaries (holdout, 1 of 9 true).
+
+## Decisions
+
+- **Q1. When the cloud is used.** One global switch in the config, off by default. When it is on, every Record goes to Privatemode. A per-Record `local` flag keeps a Record on qwen3:14b.
+- **Q2. What leaves the machine per clip.** The Whisper text of the Record, the `notes` prompt, and the Name list entries whose word occurs in that text. Never the audio, the Record id, a file name, the Recorded time, a Correction or other clips. The API key and the PC's IP address go as transport metadata. A test checks that the payload holds no Record id, date or time.
+- **Q3. Key handling.** The key is in `<State root>/privatemode.key`, mode 600. A wrong mode (group or other bits) stops the run, as for the restic password file. The key is never logged, never in a Record and never in the backup. The owner sets a spending limit in the Privatemode Portal (for example €5 per month).
+- **Q4. Failure and offline.** Offline, failed attestation, timeout or bad JSON: the Record falls back to qwen3:14b at once, and the Record notes the model used. A failed attestation is never retried silently; the run shows a warning.
+- **Q5. Local record of sends.** Each send adds one line to `<State root>/cloud-sends.jsonl`: Record id, time, model, reasoning level, token counts, attestation result. Never text.
+- **Q6. Reasoning level.** `max` until the `none` check (ADR 0005 amendment (f)) is judged. A pass makes `none` the default; a fail keeps `max`.
+- **Q7. The 8 new clips.** The owner corrects them with `va correct` (words as said). The agent re-marks run (e) and the `none` run against these Corrections. If run (e) with the Name list then fails the pass rule, this ADR stops.
+- **Q8. Model input.** Always the Whisper text (see "What this ADR replaces").
+- **Q9. The check.** Every Summary line shows its Span (a quote from the Whisper text) and an audio time link. The span check drops a line whose Span is not in the text. The guard drops a line with a name, number or date that is not in the source. Every line is marked machine-written with the model name. The same checks run for the cloud and the local model.
+- **Q10. Gaps and re-checks.** The owner accepts three gaps: the DPA does not mention training; screening is not stated in the DPA; metadata (IP address, API key, token usage, times) is kept up to 90 days. The agent re-reads the Trust page, the DPA and the prices before the owner first turns the switch on, and once a year after that. Attestation uses the Edgeless default reference values.
+- **Q11. Fallback quality.** qwen3:14b lines carry a "local model" mark. The Record gets a "retry cloud" flag; the next run with the switch on replaces those lines. A `local` Record never gets the flag.
+- **Q12. Cloud ASR.** Not in this ADR. More cloud ASR tests are a separate, parked track. Each test needs its own one-off amendment with a research step first, because it sends audio.
+- **Q13. When the model runs.** A separate command (for example `va items`) that the owner starts. No automatic run after `va transcribe` yet.
+- **Q14. Storage.** Items, Summary lines and the Gist are derived data in the Record, with the model, the reasoning level, the prompt name and the date. A rerun replaces them; the Transcription stays the source. They are in the restic backup with the Record.
+- **Q15. Scope.** Items, Summary lines and the Gist only. The automatic Todo list and the Growth log come in a later ADR, after real use of `va items`.
+
+## Cost
+
+Run (e), Name-list arm: 17 requests, 15 261 input and 31 887 output tokens at reasoning `max`. At €0.20 / €0.65 per 1M tokens (C1) that is about €0.024, or about €0.0015 per clip. Prices change: they are re-checked with Q10.
