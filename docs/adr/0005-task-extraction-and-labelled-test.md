@@ -202,9 +202,9 @@ Proposal: send the `notes` prompt with the Speechmatics text of the 9 corrected 
 - What leaves the machine: the Speechmatics text of the 9 clips (the owner's speech, family names, a young child mentioned), the `notes` prompt, the API key, and the PC's IP address.
 - One run per model, then the owner may delete the API key in the Portal.
 
-### Amendment 2026-12-01 (e): the Privatemode test on 8 new clips and with the Name list (PROPOSED)
+### Amendment 2026-12-01 (e): the Privatemode test on 8 new clips and with the Name list (APPROVED by the owner 2026-12-01)
 
-Status: **PROPOSED. Not approved until the owner writes "approved".** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts as in (d) (`docs/research/private-cloud-llm-eu.md`, C1-C5); nothing new was read.
+Status: **approved by the owner on 2026-12-01 ("ok", then "nah go", away from the PC; the run before the 8 Corrections, which are needed only for the judging).** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts as in (d) (`docs/research/private-cloud-llm-eu.md`, C1-C5); nothing new was read.
 
 Proposal (grilling 2026-12-01 Q4-Q7, LOG): send the `notes` messages with the Whisper Transcriptions of 17 clips to Privatemode `glm-5.3-flash` through the JS SDK (client-side attestation, end-to-end encryption), as in (d). The 17 clips are the 9 of (d) and 8 new ones that no model has seen; the owner corrects the 8 with `va correct` before the run. Two arms, one run each: without and with `--name-list on`. Reasoning `max`, temperature 0. Pass rule: LOG 2026-12-01, fixed before the run. Answers go to a mode-600 file in the State root and through the span check and the guard (replayed), never into a Record.
 - New against (d): the Whisper text of the 8 new clips (the owner's speech; it can name family, places and plans), and, in the Name-list arm, the Name list entries whose word occurs in a clip's text (names of family and places, with the owner's notes).
