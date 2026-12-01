@@ -234,7 +234,7 @@ Proposal: send the audio of the 17 clips of (e) and (f) once to Speech-to-Text V
 - What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, the Google account details, and the PC's IP address. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
 - One run, then the owner deletes the project and the key, and the agent deletes the local key file.
 
-### Amendment 2026-12-01 (h): one-off cloud ASR test with OpenAI `gpt-4o-transcribe` (APPROVED by the owner 2026-12-01)
+### Amendment 2026-12-01 (h): one-off cloud ASR test with OpenAI `gpt-4o-transcribe` (APPROVED by the owner 2026-12-01, NOT RUN: the owner skipped it)
 
 Status: **approved by the owner on 2026-12-01 ("(h) approved"), who accepts the privacy gaps below to see how big the difference is.** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: `docs/research/asr-alternatives.md` (OpenAI section) and web search 2026-12-01. `gpt-4o-transcribe` runs only through the OpenAI API (the open Whisper weights are what the project already runs).
 
@@ -265,7 +265,7 @@ Proposal: send the audio of the 17 clips of (e) and (f) once to Soniox async tra
 - What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, the account e-mail, the Name list words in the context, and the PC's IP address. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
 - One run, then the owner deletes the API key and the project in the Console, and the agent deletes the local key file.
 
-### Amendment 2026-12-01 (j): one-off cloud ASR test with Mistral Voxtral Transcribe 3 (APPROVED by the owner 2026-12-01)
+### Amendment 2026-12-01 (j): one-off cloud ASR test with Mistral Voxtral Transcribe 3 (APPROVED by the owner 2026-12-01, NOT RUN: Mistral billing and training opt-out, the owner dropped it)
 
 Status: **approved by the owner on 2026-12-01 ("(j) approved"), after reading the gaps below.** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: Mistral docs and legal pages, read 2026-12-01. The owner asked for this test ("just for fun"). Earlier Voxtral (Mini 2507) did not list Finnish and scored badly for the owner; these are the newer file models.
 
