@@ -6,7 +6,7 @@ Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B 
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-0. Machine-text items: ADR 0006 PROPOSED; runs (e) Name-list 18/22 and (f) `none` 17/20 judged against Corrections, both pass (LOG 2026-12-01). OWNER: read ADR 0006, write 'approved';
+0. Machine-text items: ADR 0006 PROPOSED; runs (e) 18/22 and (f) `none` 17/20 pass; (k) Speechmatics fails the pre-fixed rule (LOG 2026-12-01). ASR search closed: Whisper stays. OWNER: read ADR 0006, write 'approved'; delete the Speechmatics key in the Portal.
 1. OWNER: try a default run on one Record with a Correction and one without (a coding agent never runs it). Then choose the next work: M3 slices 3-5 (parked) or reopen the remote ceiling test (deferred, ADR 0005).
 2. Later: test the docs' CLI flags against the parser.
 
