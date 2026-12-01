@@ -6,7 +6,7 @@ Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B 
 Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-0. Machine-text items: Privatemode run (e) PASSED with the Name list (18/22, 82%), failed without (LOG 2026-12-01). Next: Q8 product grilling; Q6 reasoning `none` check; guard gap "kuuteen".
+0. Machine-text items: Privatemode run (e) PASSED with the Name list (18/22, 82%), failed without (LOG 2026-12-01). Next: Q8 product grilling; Q6 reasoning `none` check.
 1. OWNER: try a default run on one Record with a Correction and one without (a coding agent never runs it). Then choose the next work: M3 slices 3-5 (parked) or reopen the remote ceiling test (deferred, ADR 0005).
 2. Later: test the docs' CLI flags against the parser.
 

@@ -414,9 +414,9 @@ def _squash(text: str) -> str:
 # "one" is left out: too common in English ("no one"). Known gaps: other times in words ("next week", "tonight")
 # and a name at the start of a sentence.
 _NUMBER_STEMS = {
-    1: ("yksi", "yhden", "yhtä", "ykkö"), 2: ("kaksi", "kahden", "kahta", "kahdel", "kakko"),
-    3: ("kolme", "kolmo"), 4: ("neljä", "neljän", "nelon"), 5: ("viisi", "viiden", "vitonen"),
-    6: ("kuusi", "kuuden", "kutonen"), 7: ("seitsemä", "seiska"), 8: ("kahdeksa", "kahdeks", "kasi"),
+    1: ("yksi", "yhden", "yhtä", "ykkö"), 2: ("kaksi", "kahden", "kahta", "kahte", "kahdel", "kakko"),
+    3: ("kolme", "kolmo"), 4: ("neljä", "neljän", "nelon"), 5: ("viisi", "viiden", "viite", "viitt", "vitonen"),
+    6: ("kuusi", "kuuden", "kuute", "kuutt", "kutonen"), 7: ("seitsemä", "seiska"), 8: ("kahdeksa", "kahdeks", "kasi"),
     9: ("yhdeksä", "yhdeks", "ysi"), 10: ("kymmen", "kymppi"), 100: ("sadan",),
 }
 _DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -438,7 +438,7 @@ _EN_HOLIDAYS = {"christmas": "christmas", "easter": "easter", "midsummer": "mids
 
 EN_WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
             "eleven": 11, "twelve": 12, "hundred": 100}
-FI_EXACT = {"sata": 100, "sataa": 100}  # whole words only: "satama" (harbour) is not a number
+FI_EXACT = {"sata": 100, "sataa": 100, "yhteen": 1}  # whole words only: "satama" (harbour), "yhteinen" (common)
 EN_DATES = {**dict(zip(_EN_DAYS, _DAYS)), **dict(zip(_EN_MONTHS, _MONTHS))}
 _STEMS = sorted(
     [(stem, ("number", value)) for value, stems in _NUMBER_STEMS.items() for stem in stems]

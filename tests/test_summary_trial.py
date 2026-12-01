@@ -451,6 +451,16 @@ class GuardTests(TrialBase):
         self.assertEqual(self.problems("Tulee kahdeksalta.", "tulee kello 8"), [])
         self.assertEqual(self.problems("Tulee kahdeksalta.", "tulee kello 9"), ["number kahdeksalta is not in the span"])
 
+    def test_illative_and_partitive_number_forms_give_their_value(self):
+        cases = {"kahteen": 2, "viiteen": 5, "viittä": 5, "kuuteen": 6, "kuutta": 6, "yhteen": 1}
+        for word, value in cases.items():
+            with self.subTest(word=word):
+                self.assertEqual(trial._word_key(word), ("number", value))
+        self.assertEqual(self.problems("They leave at six.", "lähdetään kuuteen mennessä"), [])
+
+    def test_common_is_not_a_number(self):
+        self.assertIsNone(trial._word_key("yhteinen"))
+
     def test_harbour_is_not_a_number(self):
         self.assertEqual(self.problems("Menee satamaan.", "menee ulos"), [])
 
