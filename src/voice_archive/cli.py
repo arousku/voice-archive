@@ -1,4 +1,4 @@
-"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show, local, path, benchmark, reading, sample."""
+"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show, local, items, path, benchmark, reading, sample."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 from . import archive as arch
 from . import records as rec
 from .records import RECORD_SCHEMA, RecordError
-from . import asr, backup, backup_log, benchmark, correct, importer, local, migrate, reading, restore_test, sampling, timeline, transcribe, verify as verifier
+from . import asr, backup, backup_log, benchmark, correct, importer, items, local, migrate, reading, restore_test, sampling, timeline, transcribe, verify as verifier
 from . import name_list as names
 
 
@@ -358,6 +358,44 @@ def cmd_show(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_items(args: argparse.Namespace) -> int:
+    """Items from the newest Transcription, with the local model (ADR 0006). Prints ids and counts, never text."""
+    if args.pending == bool(args.again):
+        raise arch.ArchiveError("use exactly one of --pending or --again")
+    if args.again and bool(args.ids) == args.all:
+        raise arch.ArchiveError("--again needs Record ids or --all, not both")
+    if args.pending and (args.ids or args.all):
+        raise arch.ArchiveError("--pending takes no Record ids; use --again <id>")
+    if args.again and args.limit is not None:
+        raise arch.ArchiveError("--limit works only with --pending")
+    archive = arch.open_archive(_require_root(args))
+    migrate.require_current_schema(archive, "items")
+    client = items.ollama_client()  # refuses a host that is not this machine
+    if backup_log.last_good_backup(archive.root, backup.configured_repo()) is None:
+        print(backup.NOT_PROTECTED)
+    if args.pending:
+        ids = items.select_pending(archive, args.limit)
+    else:
+        ids = items.select_all(archive) if args.all else args.ids
+    if not ids:
+        print("0 Record(s) to run")
+        print(backup_log.status_line(archive, backup.configured_repo()))
+        return 0
+    print(f"{len(ids)} Record(s), local model {items.DEFAULT_MODEL}", flush=True)
+    try:
+        outcomes = items.run_items(archive, ids, bool(args.again), client, notice=lambda line: print(line, flush=True))
+    except KeyboardInterrupt:
+        print("interrupted: the current Record is left as it was")
+        print(backup_log.status_line(archive, backup.configured_repo()))
+        return 130
+    counts: dict[str, int] = {}
+    for item in outcomes:
+        counts[item.status] = counts.get(item.status, 0) + 1
+    print(", ".join(f"{n} {status}" for status, n in sorted(counts.items())) or "nothing to do")
+    print(backup_log.status_line(archive, backup.configured_repo()))
+    return 1 if counts.get("pending") or counts.get("error") else 0
+
+
 def cmd_local(args: argparse.Namespace) -> int:
     """Sets or clears the `local` flag. Prints ids only."""
     archive = arch.open_archive(_require_root(args))
@@ -525,6 +563,15 @@ def build_parser() -> argparse.ArgumentParser:
     shw.add_argument("id", help="Record id")
     shw.add_argument("--all", action="store_true", help="print the text of every version")
     shw.set_defaults(func=cmd_show)
+
+    itm = sub.add_parser("items", help="make Items and Summary lines from the Transcription with the local model (ADR 0006)")
+    _archive_arg(itm)
+    itm.add_argument("ids", nargs="*", help="Record ids (with --again)")
+    itm.add_argument("--pending", action="store_true", help="Records with a Transcription and no Items yet")
+    itm.add_argument("--again", action="store_true", help="replace the stored Items (not when an Item has a decision)")
+    itm.add_argument("--all", action="store_true", help="with --again: every Record")
+    itm.add_argument("--limit", type=_positive_int, help="with --pending: at most N Records")
+    itm.set_defaults(func=cmd_items)
 
     loc = sub.add_parser("local", help="keep Records on the local model for Items (never sent to the cloud, ADR 0006)")
     _archive_arg(loc)

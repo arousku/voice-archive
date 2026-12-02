@@ -63,18 +63,21 @@ from pathlib import Path
 from voice_archive import archive as arch
 from voice_archive import backup_log, benchmark, correct, migrate, name_list, reading, store
 from voice_archive import records as rec
+from voice_archive import items
+# Moved to voice_archive/items.py (ADR 0006 slice 1b, plan Q9). Re-exported: the tests and the options below use them here.
+from voice_archive.items import (  # noqa: F401
+    _ANSWER_LINE, DEFAULT_PROMPT, GUARD_PREFIX, NAME_BLOCK, PROMPT, PROMPTS, SCHEMA, TYPES, _no_punctuation, _squash,
+    _word_key, check_items, family_member, guard_problems, name_in_source, voice_line, written_list_words)
 
 DEFAULT_MODEL = "qwen3:14b"
 DEFAULT_HOST = "http://127.0.0.1:11434"
 DEFAULT_NUM_CTX = 8192
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
-TYPES = ("memory", "todo", "memo", "other")
 UNCLEAR_LINE = "text unclear, please listen"
 LISTEN_LINE = "machine text only, listen to the clip: {path}"  # GLOSSARY: Listen line (slice C)
 NOT_FOUND_LINE = "audio NOT FOUND in the Archive root (run verify)"
 TIMEOUT_SECONDS = 600  # the first load of a 9 GB model is slow
 CONTEXT_WARN_FRACTION = 0.9
-GUARD_PREFIX = 5  # names are compared on their first 5 letters (ADR 0005)
 
 # The quality gate (slice A2b). None = that check is off. Values come from the owner's table of 16 clips (2026-11-22):
 # the two clips that were silence or child noise had a mean no_speech_prob of 0.47 and 0.58 and all 14 others 0.01 to 0.13; the clips that were
@@ -84,129 +87,7 @@ GUARD_PREFIX = 5  # names are compared on their first 5 letters (ADR 0005)
 # window: all segments of one window share them.
 GATE = {"max_mean_no_speech": 0.30, "min_chars_per_second": 1.0, "min_mean_logprob": -1.0}
 
-SCHEMA = {
-    "type": "object",
-    "properties": {
-        "text_quality": {"type": "string", "enum": ["good", "unclear"]},
-        "gist": {"type": "string"},
-        "items": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "type": {"type": "string", "enum": list(TYPES)},
-                    "other_name": {"type": "string"},
-                    "span": {"type": "string"},
-                    "summary": {"type": "string"},
-                    "unsure": {"type": "boolean"},
-                },
-                "required": ["type", "other_name", "span", "summary", "unsure"],
-            },
-        },
-    },
-    "required": ["text_quality", "gist", "items"],
-}
 
-PROMPT = """You read one machine-made transcript (speech recognition) of a voice recording made by a Finnish family.
-The text may be in Finnish, in Czech or in both. It may contain recognition errors.
-
-First write "gist": one line in English that says what the recording is about. Use only what the text says.
-Then list the items worth keeping. Item types:
-- memory: a short account of something that happened.
-- todo: something the speaker intends or must do LATER (a future intention or an obligation). A present action
-  ("I am going there") is not a todo. A wish about the moment ("let us have a drink") is not a todo.
-- memo: a thought, an idea or a note the speaker would want to keep.
-- other: anything else worth keeping. Put a short label in other_name. For the other types, other_name is "".
-
-Rules:
-1. "span" is copied exactly from the transcript, character by character, as one continuous span.
-2. "summary" is one line in English. It holds only facts that are in the span. Write names as they are in the
-   span. Do not add a name, a date, a number, a time or a deadline that is not in the span.
-3. Add an item only if the speaker would still care about it in a week. Skip small talk and trivia. Missing an
-   item is better than inventing one. Do not repeat an item.
-4. If a part is garbled or you are not sure, set "unsure" to true for that item.
-5. If the whole text is garbled or has no clear meaning, set "text_quality" to "unclear", "gist" to "" and
-   return no items. Do not guess.
-6. If nothing is worth keeping, set "text_quality" to "good", write the gist and return no items.
-
-Answer with JSON only. It must match this JSON schema:
-{schema}
-"""
-
-# A variant is a named whole prompt, never a patch on one clip. "a2b" was the default until slice C. "grouped" adds one rule in
-# positive wording only (owner rule 2026-11-22: one account is one Memory): the A3 negative rules did not hold.
-_GROUP_OLD = '1. "span" is copied exactly from the transcript, character by character, as one continuous span.\n'
-_GROUP_NEW = (_GROUP_OLD + "   One story or one topic is one item: put all its sentences in one item, with one span that holds\n"
-              "   them all.\n")
-assert _GROUP_OLD in PROMPT
-_GROUPED = PROMPT.replace(_GROUP_OLD, _GROUP_NEW)
-# "notes" is grouped with two blocks replaced (ADR 0005 amendment 2026-11-29, voice): the gist is a topic list,
-# and a summary line has no subject. The last sentence of rule 2 keeps its old negative wording on purpose.
-_GIST_OLD = 'First write "gist": one line in English that says what the recording is about. Use only what the text says.\n'
-_GIST_NEW = ('First write "gist": one line in English that lists one to five topics of the recording, separated by commas. A topic\n'
-             'is a thing, a place, an activity or a person, in one to three words. Write the topics in lower case; a name keeps\n'
-             'its capital. Use only topics that the text mentions.\n')
-_RULE2_OLD = ('2. "summary" is one line in English. It holds only facts that are in the span. Write names as they are in the\n'
-              '   span. Do not add a name, a date, a number, a time or a deadline that is not in the span.\n')
-_RULE2_NEW = ('2. "summary" is one short note in English with no subject, like a diary entry: begin with the verb or the thing.\n'
-              '   When the text says that another person did something, begin with that person. Refer to a person with the text\'s\n'
-              '   own word for them: a name exactly as it is in the span, a family word in English. Where you would write "he" or\n'
-              '   "she", repeat that word. With no such word, leave the person out. Say who did something only when the text says\n'
-              '   who. Join a place or a reason to an event only when the text joins them. It holds only facts that are in the\n'
-              '   span. Write names as they are in the span. Do not add a name, a date, a number, a time or a deadline that is\n'
-              '   not in the span.\n')
-assert _GIST_OLD in _GROUPED and _RULE2_OLD in _GROUPED
-_NOTES = _GROUPED.replace(_GIST_OLD, _GIST_NEW).replace(_RULE2_OLD, _RULE2_NEW)
-# "notes_fi" is notes with the summary line in Finnish (owner grilling 2026-11-30, after the holdout: one trial run,
-# then Finnish lines or type and span only). The gist stays English: slice C removes it. The family-word guard
-# checks English words only, so it never drops a Finnish line (known gap).
-_FI = (("one short note in English with no subject", "one short note in Finnish with no subject"),
-       ("a family word in English", "a family word in Finnish"))
-assert all(_NOTES.count(old) == 1 for old, _ in _FI)
-_NOTES_FI = _NOTES
-for _old, _new in _FI:
-    _NOTES_FI = _NOTES_FI.replace(_old, _new)
-# "fewshot" is notes plus three fictional examples before the answer line (ADR 0005 amendment 2026-12-02 (n)). The text
-# of the examples is in that amendment; it is invented, so no real clip leaves the machine. Braces are doubled
-# because PROMPTS entries go through str.format.
-_EXAMPLES = (
-    ("No niin, pitää muistaa soittaa huomenna hammaslääkärille ja varata aika Ollille. Ja sitten se pesukone, se vuotaa "
-     "taas, pitäis kutsua huoltomies ennen perjantaita.",
-     {"text_quality": "good", "gist": "dentist, washing machine, Olli", "items": [
-         {"type": "todo", "other_name": "", "span": "pitää muistaa soittaa huomenna hammaslääkärille ja varata aika Ollille",
-          "summary": "Call the dentist tomorrow and book an appointment for Olli", "unsure": False},
-         {"type": "todo", "other_name": "", "span": "se pesukone, se vuotaa taas, pitäis kutsua huoltomies ennen perjantaita",
-          "summary": "Call a repairman before Friday because the washing machine leaks again", "unsure": False}]}),
-    ("Tänään käytiin Tiinan kanssa uimahallissa. Se oli ensimmäinen kerta kun Tiina uskalsi hypätä syvään päähän, ja se "
-     "oli tosi ylpeä itsestään. Sitten syötiin makkaraa ja mentiin kotiin.",
-     {"text_quality": "good", "gist": "swimming hall, Tiina", "items": [
-         {"type": "memory", "other_name": "",
-          "span": "Se oli ensimmäinen kerta kun Tiina uskalsi hypätä syvään päähän, ja se oli tosi ylpeä itsestään",
-          "summary": "Tiina dared to jump into the deep end for the first time and was proud", "unsure": False}]}),
-    ("Joo no ihan hyvin. Mitäs sulle kuuluu. Joo kyllä, kyllä se sieltä. Okei moi moi.",
-     {"text_quality": "good", "gist": "small talk", "items": []}),
-)
-_EXAMPLES_BLOCK = "\nExamples. They show the format and what to keep and skip. Do not copy their content.\n" + "".join(
-    f"\nExample {n} text: {text}\nExample {n} answer: {json.dumps(answer, ensure_ascii=False)}\n"
-    for n, (text, answer) in enumerate(_EXAMPLES, 1))
-_ANSWER_MARK = "\nAnswer with JSON only."
-assert _NOTES.count(_ANSWER_MARK) == 1
-_FEWSHOT = _NOTES.replace(_ANSWER_MARK, _EXAMPLES_BLOCK.replace("{", "{{").replace("}", "}}") + _ANSWER_MARK)
-PROMPTS = {"a2b": PROMPT, "grouped": _GROUPED, "notes": _NOTES, "notes_fi": _NOTES_FI, "fewshot": _FEWSHOT}
-DEFAULT_PROMPT = "notes"  # slice C (ADR 0005 amendment 2026-11-30); a run without --prompt is a default run
-
-
-# Added to the prompt only when an entry's word occurs in the text. Fixed before the test run (ADR 0005 2026-11-29).
-NAME_BLOCK = """Name list. Each word below names one specific person, place or thing in this transcript.
-{entries}
-For these words:
-- Write the word exactly as the list spells it, also when the transcript has an inflected form. Never translate it.
-- Use the note only to understand who or what it is. Do not copy facts from the note into the gist or a summary.
-- Do not write a name that is not in the span (for the gist: not in the transcript).
-- Never replace another word with a name from the list.
-"""
-_ANSWER_LINE = "\nAnswer with JSON only."
-assert PROMPT.count(_ANSWER_LINE) == 1
 ARMS = {"on": ("on",), "off": ("off",), "on,off": ("off", "on")}
 REPORT_DIR = "summary-trials"
 REPORT_NOTE = "Contains transcript text and names. Private: read it locally; share it only as AGENTS.md allows."
@@ -361,13 +242,9 @@ def check_host(host: str) -> str:
 
 def build_payload(text: str, model: str, num_ctx: int, think: bool = False, prompt_name: str = DEFAULT_PROMPT,
                   entries: tuple = ()) -> dict:
-    prompt = PROMPTS[prompt_name].format(schema=json.dumps(SCHEMA))
-    if entries:  # inserted after format(): a note may hold braces
-        block = NAME_BLOCK.format(entries="\n".join(f"- {e.word}: {e.note}" for e in entries))
-        prompt = prompt.replace(_ANSWER_LINE, "\n" + block + _ANSWER_LINE)
     payload = {
         "model": model,
-        "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": text}],
+        "messages": items.build_messages(text, entries, prompt_name),
         "format": SCHEMA,
         "stream": False,
         "options": {"temperature": 0, "num_ctx": num_ctx},
@@ -413,258 +290,11 @@ def ollama_client(host: str, show_body: bool = True):
 # ---- check --------------------------------------------------------------------------------------------------
 
 def parse_answer(content: str) -> dict:
-    """The model's JSON, checked against the schema in code. Raises TrialError, prints no items."""
+    """items.parse_answer, with the failure as a BadAnswer of this script (one clip fails, the others run)."""
     try:
-        data = json.loads(content)
-    except ValueError as exc:
-        raise BadAnswer(f"the model's answer is not JSON ({exc}); no items shown") from None
-    if not isinstance(data, dict) or data.get("text_quality") not in ("good", "unclear") \
-            or not isinstance(data.get("gist"), str) or not isinstance(data.get("items"), list):
-        raise BadAnswer("the model's answer does not match the schema (text_quality, gist, items); no items shown")
-    for i, item in enumerate(data["items"], 1):
-        ok = isinstance(item, dict) and item.get("type") in TYPES \
-            and all(isinstance(item.get(k), str) for k in ("other_name", "span", "summary")) \
-            and isinstance(item.get("unsure"), bool)
-        if not ok:
-            raise BadAnswer(f"item {i} does not match the schema; no items shown")
-    return data
-
-
-def _squash(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip()
-
-
-# Words that carry a checkable fact, as keys: ("number", 8), ("date", "mon"), ("time", "tomorrow"). A key in the
-# summary must also be in the source, in either language. Finnish words are stems (prefix match, including the
-# slang kasi, ysi, seiska); English words are whole words, days and months only when capitalised ("may" is a verb).
-# "one" is left out: too common in English ("no one"). Known gaps: other times in words ("next week", "tonight")
-# and a name at the start of a sentence.
-_NUMBER_STEMS = {
-    1: ("yksi", "yhden", "yhtä", "ykkö"), 2: ("kaksi", "kahden", "kahta", "kahte", "kahdel", "kakko"),
-    3: ("kolme", "kolmo"), 4: ("neljä", "neljän", "nelon"), 5: ("viisi", "viiden", "viite", "viitt", "vitonen"),
-    6: ("kuusi", "kuuden", "kuute", "kuutt", "kutonen"), 7: ("seitsemä", "seiska"), 8: ("kahdeksa", "kahdeks", "kasi"),
-    9: ("yhdeksä", "yhdeks", "ysi"), 10: ("kymmen", "kymppi"), 100: ("sadan",),
-}
-_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-_FI_DAYS = ("maanantai", "tiistai", "keskiviikko", "torstai", "perjantai", "lauantai", "sunnuntai")
-_EN_DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
-_FI_MONTHS = ("tammikuu", "helmikuu", "maaliskuu", "huhtikuu", "toukokuu", "kesäkuu", "heinäkuu", "elokuu",
-              "syyskuu", "lokakuu", "marraskuu", "joulukuu")
-_EN_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
-              "november", "december")
-_FI_TIME = {"huomen": "tomorrow", "huomis": "tomorrow", "tänään": "today", "eilen": "yesterday",
-            "eilis": "yesterday", "kello": "clock"}
-_EN_TIME = {"tomorrow": "tomorrow", "today": "today", "yesterday": "yesterday", "clock": "clock"}
-
-# Holiday names are written with a capital letter in English and without one in Finnish: compared by meaning, so a
-# right translation passes and an invented holiday is still flagged. Known gap: "Eve" (jouluaatto) is read as a name.
-_FI_HOLIDAYS = {"joulu": "christmas", "pääsiäi": "easter", "juhannu": "midsummer", "halloween": "halloween"}
-_EN_HOLIDAYS = {"christmas": "christmas", "easter": "easter", "midsummer": "midsummer", "halloween": "halloween"}
-
-EN_WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-            "eleven": 11, "twelve": 12, "hundred": 100}
-FI_EXACT = {"sata": 100, "sataa": 100, "yhteen": 1}  # whole words only: "satama" (harbour), "yhteinen" (common)
-EN_DATES = {**dict(zip(_EN_DAYS, _DAYS)), **dict(zip(_EN_MONTHS, _MONTHS))}
-_STEMS = sorted(
-    [(stem, ("number", value)) for value, stems in _NUMBER_STEMS.items() for stem in stems]
-    + [(stem, ("date", key)) for stem, key in zip(_FI_DAYS, _DAYS)]
-    + [(stem, ("date", key)) for stem, key in zip(_FI_MONTHS, _MONTHS)]
-    + [(stem, ("time", key)) for stem, key in _FI_TIME.items()]
-    + [(stem, ("holiday", key)) for stem, key in _FI_HOLIDAYS.items()],
-    key=lambda pair: -len(pair[0]))
-LABELS = {"number": "number", "date": "date", "time": "time word", "holiday": "holiday name"}
-# Capitalised words that are not names: the language adjectives the prompt itself uses, and the short English
-# holiday words (guard fix, LOG 2026-12-01 Q3: "Father's Day", "New Year's Eve"). Days, months and the holiday names
-# themselves (Christmas ...) are not here: they are compared by meaning above, which is stricter.
-NOT_NAMES = {"finnish", "czech", "english", "day", "eve", "new", "year", "valentine", "independence"}
-# An all-capital word of 2-4 letters is an acronym (AI, HR, NATO), not a name (Q3).
-_ACRONYM = re.compile(r"[A-ZÅÄÖ]{2,4}")
-
-# Family words (ADR 0005 amendment 2026-11-29, voice; table in docs/plans/2026-11-29-voice-slice.md). An English
-# family word in a line needs a Finnish or Czech form of the same family member in the source. Stems match the
-# start of a source word; the longest stem wins, so "manželka" (wife) is not "manžel" (husband) and "bratranec"
-# (cousin) is not "bratr" (brother). A leading "pikku" or "iso" is taken off only when the whole word matches no
-# stem, so "isoäiti" stays grandmother and is not mother. Short Czech words match only as exact forms. Left out on
-# purpose, because they also mean any man or woman: mies, ukko, muija, eukko, žena.
-# member: (English words, stems, exact forms)
-FAMILY = {
-    "wife": (("wife", "wives"), ("vaimo", "manželk"), ()),
-    "husband": (("husband", "husbands"), ("aviomie", "manžel"), ()),
-    "child": (("child", "children", "kid", "kids"),
-              ("lapsi", "lapse", "lapsu", "lasta", "lasten", "laps", "muksu", "tenav", "penska", "kakara",
-               "dítě", "dítět", "dět"), ()),
-    "baby": (("baby", "babies"), ("vauva", "mimin"), ()),
-    "son": (("son", "sons", "boy", "boys"), ("poika", "poja", "poiki", "poji", "kluk", "klouč"), ("syn",)),
-    "daughter": (("daughter", "daughters", "girl", "girls"),
-                 ("tytär", "tyttär", "tytt", "tytö", "likka", "likan", "dcer", "holk", "holčič"), ()),
-    "mother": (("mother", "mothers", "mom", "mum", "mommy"),
-               ("äiti", "äidi", "äite", "mutsi", "mami", "mamin", "matk", "matce"), ("máma",)),
-    "father": (("father", "fathers", "dad", "daddy"), ("isä", "isi", "iskä", "faija", "tatín", "otec", "otc"),
-               ("táta",)),
-    "parent": (("parent", "parents"), ("vanhem", "rodič"), ()),
-    "grandmother": (("grandmother", "grandmothers", "grandma", "granny"),
-                    ("mummi", "mummo", "mumm", "isoäi", "isoäid", "mamma", "babič"), ()),
-    "grandfather": (("grandfather", "grandfathers", "grandpa"),
-                    ("vaari", "ukki", "ukin", "pappa", "papa", "paappa", "isois", "děd"), ()),
-    "grandparent": (("grandparent", "grandparents"), ("isovanhem", "prarodič"), ()),
-    "brother": (("brother", "brothers"), ("veli", "velje", "velji", "broidi", "bratr", "brách"), ()),
-    "sister": (("sister", "sisters"), ("sisko", "sisar", "systeri", "sestr", "ségr"), ()),
-    "sibling": (("sibling", "siblings"), ("sisaru", "sourozen"), ()),
-    "aunt": (("aunt", "aunts"), ("täti", "tädi", "teta", "tety", "tetu", "tetě"), ()),
-    "uncle": (("uncle", "uncles"), ("setä", "sedä", "eno", "strýc", "strejd"), ()),
-    "cousin": (("cousin", "cousins"), ("serkku", "serku", "bratranec", "sestřenic"), ()),
-    "family": (("family", "families"), ("perhe", "rodin"), ()),
-}
-# A wider word also accepts the source words of the members it covers ("child" passes for a son).
-FAMILY_COVERS = {"child": ("son", "daughter", "baby"), "parent": ("mother", "father"),
-                 "grandparent": ("grandmother", "grandfather"), "sibling": ("brother", "sister")}
-EN_FAMILY = {word: member for member, (words, _, _) in FAMILY.items() for word in words}
-FAMILY_ACCEPTS = {member: {member, *FAMILY_COVERS.get(member, ())} for member in FAMILY}
-_FAMILY_STEMS = sorted(((stem, member) for member, (_, stems, _) in FAMILY.items() for stem in stems),
-                       key=lambda pair: -len(pair[0]))
-_FAMILY_EXACT = {form: member for member, (_, _, forms) in FAMILY.items() for form in forms}
-_FAMILY_PREFIXES = ("pikku", "iso")
-
-
-def _family_stem(word: str) -> str | None:
-    if word in _FAMILY_EXACT:
-        return _FAMILY_EXACT[word]
-    for stem, member in _FAMILY_STEMS:
-        if word.startswith(stem):
-            return member
-    return None
-
-
-def family_member(word: str) -> str | None:
-    """The family member that a Finnish or Czech source word names, or None. `word` is lower case."""
-    member = _family_stem(word)
-    if member is None:
-        for prefix in _FAMILY_PREFIXES:
-            if word.startswith(prefix) and len(word) > len(prefix):
-                member = _family_stem(word[len(prefix):])
-                break
-    return member
-
-
-# A voice line (ADR 0005 amendment 2026-11-29, voice): the whole word "I", or "we" or "the speaker" in any case.
-# "my", "our" and "us" do not count: the rule names only these three.
-_VOICE_I = re.compile(r"(?<![\w-])I(?![\w-])")
-_VOICE_OTHER = re.compile(r"(?<![\w-])(?:we|the\s+speaker)(?![\w-])", re.IGNORECASE)
-
-
-def voice_line(line: str) -> bool:
-    return bool(_VOICE_I.search(line) or _VOICE_OTHER.search(line))
-
-
-def _tokens(text: str) -> list[tuple[str, int]]:
-    return [(m.group(), m.start()) for m in re.finditer(r"[^\W\d_]+|\d+", text)]
-
-
-def _word_key(word: str) -> tuple[str, object] | None:
-    if word.isdigit():
-        return ("number", int(word))
-    lower = word.lower()
-    if lower in EN_WORDS:
-        return ("number", EN_WORDS[lower])
-    if lower in FI_EXACT:
-        return ("number", FI_EXACT[lower])
-    if word[0].isupper() and lower in EN_DATES:
-        return ("date", EN_DATES[lower])
-    if lower in _EN_TIME:
-        return ("time", _EN_TIME[lower])
-    if lower in _EN_HOLIDAYS:
-        return ("holiday", _EN_HOLIDAYS[lower])
-    for stem, key in _STEMS:
-        if lower.startswith(stem):
-            return key
-    return None
-
-
-def _keys(text: str) -> set:
-    return {key for word, _ in _tokens(text) if (key := _word_key(word)) is not None}
-
-
-def _sentence_start(text: str, position: int) -> bool:
-    before = text[:position].rstrip(" \t\n\"'“”(«")
-    return not before or before[-1] in ".!?:"
-
-
-def written_list_words(line: str, list_words: list[str]) -> list[tuple[str, int, int]]:
-    """(word as written, start, end) of every list word that stands in `line` as a whole word, case ignored.
-
-    Stricter than the match on the Span side: on English text a prefix match would catch common words
-    ("Ann" in "announced").
-    """
-    out = []
-    for word in list_words:
-        pattern = rf"(?<![\w-]){re.escape(word)}(?![\w-])"
-        out += [(m.group(), m.start(), m.end()) for m in re.finditer(pattern, line, re.IGNORECASE)]
-    return sorted(out, key=lambda hit: hit[1])
-
-
-def guard_problems(summary: str, source: str, where: str = "span", list_words: list[str] | None = None) -> list[str]:
-    """Numbers, dates, time words and names in the summary that are not in the source. Empty list = it passes.
-
-    A family word (wife, child, Grandma ...) needs a Finnish or Czech form of the same member in the source.
-    A number, a date (day or month), a time word (tomorrow, today, yesterday, clock) or a holiday name is compared by meaning
-    across Finnish and English. A name is a capitalised word that does not start a sentence, is not a language
-    adjective, holiday word or acronym (2-4 capitals) and has more than one letter; it counts as found as
-    name_in_source says. A name at the start of a sentence is not checked: a known gap. `where` names the source in the
-    message: "span" for an Item, "text" for the gist (a Span belongs to an Item).
-
-    With `list_words` (the Name list), a list word anywhere in the summary, in any case, must have a form in the
-    source (name_list.present); the other checks skip it.
-    """
-    source_words = [w.lower() for w, _ in _tokens(source)]
-    source_members = {m for w in source_words if (m := family_member(unicodedata.normalize("NFC", w))) is not None}
-    source_keys = _keys(source)
-    problems = []
-    covered = []
-    if list_words:
-        summary = unicodedata.normalize("NFC", summary)
-        found = name_list.present(source, list_words)
-        for word, start, end in written_list_words(summary, list_words):
-            covered.append(range(start, end))
-            if word.casefold() not in found:
-                problems.append(f"list name {word} is not in the {where}")
-    for word, position in _tokens(summary):
-        if any(position in span for span in covered):
-            continue
-        member = EN_FAMILY.get(word.lower())
-        if member is not None:  # checked by meaning, also with a capital ("Grandma"): never as a name
-            if not FAMILY_ACCEPTS[member] & source_members:
-                problems.append(f"family word {word} is not in the {where}")
-            continue
-        key = _word_key(word)
-        if key is not None:
-            if key not in source_keys:
-                problems.append(f"{LABELS[key[0]]} {word} is not in the {where}")
-        elif len(word) > 1 and word[0].isupper() and word.lower() not in NOT_NAMES \
-                and not _ACRONYM.fullmatch(word) and not _sentence_start(summary, position):
-            if not name_in_source(word, source, source_words):
-                problems.append(f"name {word} is not in the {where}")
-    return problems
-
-
-def name_in_source(word: str, source: str, source_words: list[str]) -> bool:
-    """A name counts as found when its first 5 letters start a source word, or when a source word is a form of it
-    as in Name list matching (name_list.present: case ignored, Pekka: Pekan), or of its d-to-t form (Kide: Kiteen).
-    Guard fix, LOG 2026-12-01 Q3. The d-to-t form is the guard's own: the Name list matching does not use it.
-    """
-    prefix = word.lower()[:GUARD_PREFIX]
-    if any(w.startswith(prefix) for w in source_words):
-        return True
-    forms = [word]
-    at = word.lower().rfind("d")
-    if at > 0:
-        forms.append(word[:at] + "t" + word[at + 1:])
-    return bool(name_list.present(source, forms))
-
-
-def _no_punctuation(text: str) -> str:
-    """Punctuation (Unicode P*) becomes a space, then white space is squashed: for ASR text with no punctuation."""
-    return _squash("".join(" " if unicodedata.category(c).startswith("P") else c for c in text))
+        return items.parse_answer(content)
+    except items.BadAnswer as exc:
+        raise BadAnswer(str(exc)) from None
 
 
 def capitalise_names(text: str, list_words: list[str]) -> str:
@@ -725,55 +355,6 @@ def fix_names(text: str, list_words: list[str]) -> tuple[str, list[tuple[str, st
 
     return re.sub(r"\w+", fix, text), fixes
 
-
-def check_items(items: list[dict], text: str, list_words: list[str] | None = None,
-                guard: bool = True, loose: bool = False) -> tuple[list[dict], int]:
-    """Add `problems` and `show_summary` to each item, then merge duplicates. Returns (items, merged count).
-
-    Nothing is dropped without a word. The span check ignores case: a model often capitalises the first word of a
-    span (slice C). A duplicate has the same type and label and a span that equals, or is inside, the span of
-    another item; the item with the longer span stays. `guard` False (default run) skips the summary-line guard.
-    `loose` (--text-file): the span check also ignores punctuation, for ASR text that has none (Aalto trial).
-    """
-    flat = _no_punctuation if loose else _squash
-    haystack = flat(text).casefold()
-    checked = []
-    for item in items:
-        problems = []
-        span = _squash(item["span"])
-        if not span:
-            problems.append("span is empty")
-        elif flat(span).casefold() not in haystack:
-            problems.append("span is NOT in the text (invented?)")
-        span_ok = not problems
-        # The model ignored the prompt rule "a question is never a todo" (A3 re-run), so code enforces it.
-        question_todo = item["type"] == "todo" and ("?" in item["span"] or "？" in item["span"])
-        if question_todo:
-            problems.append("todo from a question: a question is not a todo")
-        summary_problems = guard_problems(item["summary"], item["span"], list_words=list_words) \
-            if span_ok and guard else []
-        show_summary = span_ok and not summary_problems
-        if summary_problems:
-            problems.append("summary line dropped: " + "; ".join(summary_problems))
-        checked.append({**item, "problems": problems, "show_summary": show_summary, "span_ok": span_ok,
-                        "question_todo": question_todo, "squashed": span, "summary_problems": summary_problems})
-    kept, merged = [], 0
-    for i, item in enumerate(checked):
-        duplicate = False
-        for j, other in enumerate(checked):
-            if i == j or not item["span_ok"] or not other["span_ok"]:
-                continue
-            if (item["type"], item["other_name"]) != (other["type"], other["other_name"]):
-                continue
-            if item["squashed"] in other["squashed"] and \
-                    (item["squashed"] != other["squashed"] or i > j):
-                duplicate = True
-                break
-        if duplicate:
-            merged += 1
-        else:
-            kept.append(item)
-    return kept, merged
 
 
 # ---- print --------------------------------------------------------------------------------------------------

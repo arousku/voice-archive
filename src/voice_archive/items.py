@@ -1,0 +1,798 @@
+"""Items from machine text (ADR 0006, slice 1b): the `notes` prompt, the answer parser, the span check and the guard.
+
+Moved from scripts/summary_trial.py (plan Q9); the script imports them from here. `run_items` is the product path:
+the newest Transcription goes to a local Ollama, the checked Items are stored in the Record. Nothing here prints or
+logs transcript text. A Correction never goes to a model (ADR 0006 Q8).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Callable
+
+from . import migrate, name_list, store
+from . import records as rec
+from .archive import Archive, ArchiveError, append_change, atomic_write_bytes, dumps_json, lock_with_wait
+
+
+TYPES = ("memory", "todo", "memo", "other")
+GUARD_PREFIX = 5  # names are compared on their first 5 letters (ADR 0005)
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "text_quality": {"type": "string", "enum": ["good", "unclear"]},
+        "gist": {"type": "string"},
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "type": {"type": "string", "enum": list(TYPES)},
+                    "other_name": {"type": "string"},
+                    "span": {"type": "string"},
+                    "summary": {"type": "string"},
+                    "unsure": {"type": "boolean"},
+                },
+                "required": ["type", "other_name", "span", "summary", "unsure"],
+            },
+        },
+    },
+    "required": ["text_quality", "gist", "items"],
+}
+
+PROMPT = """You read one machine-made transcript (speech recognition) of a voice recording made by a Finnish family.
+The text may be in Finnish, in Czech or in both. It may contain recognition errors.
+
+First write "gist": one line in English that says what the recording is about. Use only what the text says.
+Then list the items worth keeping. Item types:
+- memory: a short account of something that happened.
+- todo: something the speaker intends or must do LATER (a future intention or an obligation). A present action
+  ("I am going there") is not a todo. A wish about the moment ("let us have a drink") is not a todo.
+- memo: a thought, an idea or a note the speaker would want to keep.
+- other: anything else worth keeping. Put a short label in other_name. For the other types, other_name is "".
+
+Rules:
+1. "span" is copied exactly from the transcript, character by character, as one continuous span.
+2. "summary" is one line in English. It holds only facts that are in the span. Write names as they are in the
+   span. Do not add a name, a date, a number, a time or a deadline that is not in the span.
+3. Add an item only if the speaker would still care about it in a week. Skip small talk and trivia. Missing an
+   item is better than inventing one. Do not repeat an item.
+4. If a part is garbled or you are not sure, set "unsure" to true for that item.
+5. If the whole text is garbled or has no clear meaning, set "text_quality" to "unclear", "gist" to "" and
+   return no items. Do not guess.
+6. If nothing is worth keeping, set "text_quality" to "good", write the gist and return no items.
+
+Answer with JSON only. It must match this JSON schema:
+{schema}
+"""
+
+# A variant is a named whole prompt, never a patch on one clip. "a2b" was the default until slice C. "grouped" adds one rule in
+# positive wording only (owner rule 2026-11-22: one account is one Memory): the A3 negative rules did not hold.
+_GROUP_OLD = '1. "span" is copied exactly from the transcript, character by character, as one continuous span.\n'
+_GROUP_NEW = (_GROUP_OLD + "   One story or one topic is one item: put all its sentences in one item, with one span that holds\n"
+              "   them all.\n")
+assert _GROUP_OLD in PROMPT
+_GROUPED = PROMPT.replace(_GROUP_OLD, _GROUP_NEW)
+# "notes" is grouped with two blocks replaced (ADR 0005 amendment 2026-11-29, voice): the gist is a topic list,
+# and a summary line has no subject. The last sentence of rule 2 keeps its old negative wording on purpose.
+_GIST_OLD = 'First write "gist": one line in English that says what the recording is about. Use only what the text says.\n'
+_GIST_NEW = ('First write "gist": one line in English that lists one to five topics of the recording, separated by commas. A topic\n'
+             'is a thing, a place, an activity or a person, in one to three words. Write the topics in lower case; a name keeps\n'
+             'its capital. Use only topics that the text mentions.\n')
+_RULE2_OLD = ('2. "summary" is one line in English. It holds only facts that are in the span. Write names as they are in the\n'
+              '   span. Do not add a name, a date, a number, a time or a deadline that is not in the span.\n')
+_RULE2_NEW = ('2. "summary" is one short note in English with no subject, like a diary entry: begin with the verb or the thing.\n'
+              '   When the text says that another person did something, begin with that person. Refer to a person with the text\'s\n'
+              '   own word for them: a name exactly as it is in the span, a family word in English. Where you would write "he" or\n'
+              '   "she", repeat that word. With no such word, leave the person out. Say who did something only when the text says\n'
+              '   who. Join a place or a reason to an event only when the text joins them. It holds only facts that are in the\n'
+              '   span. Write names as they are in the span. Do not add a name, a date, a number, a time or a deadline that is\n'
+              '   not in the span.\n')
+assert _GIST_OLD in _GROUPED and _RULE2_OLD in _GROUPED
+_NOTES = _GROUPED.replace(_GIST_OLD, _GIST_NEW).replace(_RULE2_OLD, _RULE2_NEW)
+# "notes_fi" is notes with the summary line in Finnish (owner grilling 2026-11-30, after the holdout: one trial run,
+# then Finnish lines or type and span only). The gist stays English: slice C removes it. The family-word guard
+# checks English words only, so it never drops a Finnish line (known gap).
+_FI = (("one short note in English with no subject", "one short note in Finnish with no subject"),
+       ("a family word in English", "a family word in Finnish"))
+assert all(_NOTES.count(old) == 1 for old, _ in _FI)
+_NOTES_FI = _NOTES
+for _old, _new in _FI:
+    _NOTES_FI = _NOTES_FI.replace(_old, _new)
+# "fewshot" is notes plus three fictional examples before the answer line (ADR 0005 amendment 2026-12-02 (n)). The text
+# of the examples is in that amendment; it is invented, so no real clip leaves the machine. Braces are doubled
+# because PROMPTS entries go through str.format.
+_EXAMPLES = (
+    ("No niin, pitää muistaa soittaa huomenna hammaslääkärille ja varata aika Ollille. Ja sitten se pesukone, se vuotaa "
+     "taas, pitäis kutsua huoltomies ennen perjantaita.",
+     {"text_quality": "good", "gist": "dentist, washing machine, Olli", "items": [
+         {"type": "todo", "other_name": "", "span": "pitää muistaa soittaa huomenna hammaslääkärille ja varata aika Ollille",
+          "summary": "Call the dentist tomorrow and book an appointment for Olli", "unsure": False},
+         {"type": "todo", "other_name": "", "span": "se pesukone, se vuotaa taas, pitäis kutsua huoltomies ennen perjantaita",
+          "summary": "Call a repairman before Friday because the washing machine leaks again", "unsure": False}]}),
+    ("Tänään käytiin Tiinan kanssa uimahallissa. Se oli ensimmäinen kerta kun Tiina uskalsi hypätä syvään päähän, ja se "
+     "oli tosi ylpeä itsestään. Sitten syötiin makkaraa ja mentiin kotiin.",
+     {"text_quality": "good", "gist": "swimming hall, Tiina", "items": [
+         {"type": "memory", "other_name": "",
+          "span": "Se oli ensimmäinen kerta kun Tiina uskalsi hypätä syvään päähän, ja se oli tosi ylpeä itsestään",
+          "summary": "Tiina dared to jump into the deep end for the first time and was proud", "unsure": False}]}),
+    ("Joo no ihan hyvin. Mitäs sulle kuuluu. Joo kyllä, kyllä se sieltä. Okei moi moi.",
+     {"text_quality": "good", "gist": "small talk", "items": []}),
+)
+_EXAMPLES_BLOCK = "\nExamples. They show the format and what to keep and skip. Do not copy their content.\n" + "".join(
+    f"\nExample {n} text: {text}\nExample {n} answer: {json.dumps(answer, ensure_ascii=False)}\n"
+    for n, (text, answer) in enumerate(_EXAMPLES, 1))
+_ANSWER_MARK = "\nAnswer with JSON only."
+assert _NOTES.count(_ANSWER_MARK) == 1
+_FEWSHOT = _NOTES.replace(_ANSWER_MARK, _EXAMPLES_BLOCK.replace("{", "{{").replace("}", "}}") + _ANSWER_MARK)
+PROMPTS = {"a2b": PROMPT, "grouped": _GROUPED, "notes": _NOTES, "notes_fi": _NOTES_FI, "fewshot": _FEWSHOT}
+DEFAULT_PROMPT = "notes"  # slice C (ADR 0005 amendment 2026-11-30); a run without --prompt is a default run
+
+
+# Added to the prompt only when an entry's word occurs in the text. Fixed before the test run (ADR 0005 2026-11-29).
+NAME_BLOCK = """Name list. Each word below names one specific person, place or thing in this transcript.
+{entries}
+For these words:
+- Write the word exactly as the list spells it, also when the transcript has an inflected form. Never translate it.
+- Use the note only to understand who or what it is. Do not copy facts from the note into the gist or a summary.
+- Do not write a name that is not in the span (for the gist: not in the transcript).
+- Never replace another word with a name from the list.
+"""
+_ANSWER_LINE = "\nAnswer with JSON only."
+assert PROMPT.count(_ANSWER_LINE) == 1
+
+
+class BadAnswer(ValueError):
+    """The model's answer is not usable (cut JSON, wrong schema)."""
+
+
+def parse_answer(content: str) -> dict:
+    """The model's JSON, checked against the schema in code. Raises TrialError, prints no items."""
+    try:
+        data = json.loads(content)
+    except ValueError as exc:
+        raise BadAnswer(f"the model's answer is not JSON ({exc}); no items shown") from None
+    if not isinstance(data, dict) or data.get("text_quality") not in ("good", "unclear") \
+            or not isinstance(data.get("gist"), str) or not isinstance(data.get("items"), list):
+        raise BadAnswer("the model's answer does not match the schema (text_quality, gist, items); no items shown")
+    for i, item in enumerate(data["items"], 1):
+        ok = isinstance(item, dict) and item.get("type") in TYPES \
+            and all(isinstance(item.get(k), str) for k in ("other_name", "span", "summary")) \
+            and isinstance(item.get("unsure"), bool)
+        if not ok:
+            raise BadAnswer(f"item {i} does not match the schema; no items shown")
+    return data
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
+# Words that carry a checkable fact, as keys: ("number", 8), ("date", "mon"), ("time", "tomorrow"). A key in the
+# summary must also be in the source, in either language. Finnish words are stems (prefix match, including the
+# slang kasi, ysi, seiska); English words are whole words, days and months only when capitalised ("may" is a verb).
+# "one" is left out: too common in English ("no one"). Known gaps: other times in words ("next week", "tonight")
+# and a name at the start of a sentence.
+_NUMBER_STEMS = {
+    1: ("yksi", "yhden", "yhtä", "ykkö"), 2: ("kaksi", "kahden", "kahta", "kahte", "kahdel", "kakko"),
+    3: ("kolme", "kolmo"), 4: ("neljä", "neljän", "nelon"), 5: ("viisi", "viiden", "viite", "viitt", "vitonen"),
+    6: ("kuusi", "kuuden", "kuute", "kuutt", "kutonen"), 7: ("seitsemä", "seiska"), 8: ("kahdeksa", "kahdeks", "kasi"),
+    9: ("yhdeksä", "yhdeks", "ysi"), 10: ("kymmen", "kymppi"), 100: ("sadan",),
+}
+_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+_FI_DAYS = ("maanantai", "tiistai", "keskiviikko", "torstai", "perjantai", "lauantai", "sunnuntai")
+_EN_DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_FI_MONTHS = ("tammikuu", "helmikuu", "maaliskuu", "huhtikuu", "toukokuu", "kesäkuu", "heinäkuu", "elokuu",
+              "syyskuu", "lokakuu", "marraskuu", "joulukuu")
+_EN_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+              "november", "december")
+_FI_TIME = {"huomen": "tomorrow", "huomis": "tomorrow", "tänään": "today", "eilen": "yesterday",
+            "eilis": "yesterday", "kello": "clock"}
+_EN_TIME = {"tomorrow": "tomorrow", "today": "today", "yesterday": "yesterday", "clock": "clock"}
+
+# Holiday names are written with a capital letter in English and without one in Finnish: compared by meaning, so a
+# right translation passes and an invented holiday is still flagged. Known gap: "Eve" (jouluaatto) is read as a name.
+_FI_HOLIDAYS = {"joulu": "christmas", "pääsiäi": "easter", "juhannu": "midsummer", "halloween": "halloween"}
+_EN_HOLIDAYS = {"christmas": "christmas", "easter": "easter", "midsummer": "midsummer", "halloween": "halloween"}
+
+EN_WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+            "eleven": 11, "twelve": 12, "hundred": 100}
+FI_EXACT = {"sata": 100, "sataa": 100, "yhteen": 1}  # whole words only: "satama" (harbour), "yhteinen" (common)
+EN_DATES = {**dict(zip(_EN_DAYS, _DAYS)), **dict(zip(_EN_MONTHS, _MONTHS))}
+_STEMS = sorted(
+    [(stem, ("number", value)) for value, stems in _NUMBER_STEMS.items() for stem in stems]
+    + [(stem, ("date", key)) for stem, key in zip(_FI_DAYS, _DAYS)]
+    + [(stem, ("date", key)) for stem, key in zip(_FI_MONTHS, _MONTHS)]
+    + [(stem, ("time", key)) for stem, key in _FI_TIME.items()]
+    + [(stem, ("holiday", key)) for stem, key in _FI_HOLIDAYS.items()],
+    key=lambda pair: -len(pair[0]))
+LABELS = {"number": "number", "date": "date", "time": "time word", "holiday": "holiday name"}
+# Capitalised words that are not names: the language adjectives the prompt itself uses, and the short English
+# holiday words (guard fix, LOG 2026-12-01 Q3: "Father's Day", "New Year's Eve"). Days, months and the holiday names
+# themselves (Christmas ...) are not here: they are compared by meaning above, which is stricter.
+NOT_NAMES = {"finnish", "czech", "english", "day", "eve", "new", "year", "valentine", "independence"}
+# An all-capital word of 2-4 letters is an acronym (AI, HR, NATO), not a name (Q3).
+_ACRONYM = re.compile(r"[A-ZÅÄÖ]{2,4}")
+
+# Family words (ADR 0005 amendment 2026-11-29, voice; table in docs/plans/2026-11-29-voice-slice.md). An English
+# family word in a line needs a Finnish or Czech form of the same family member in the source. Stems match the
+# start of a source word; the longest stem wins, so "manželka" (wife) is not "manžel" (husband) and "bratranec"
+# (cousin) is not "bratr" (brother). A leading "pikku" or "iso" is taken off only when the whole word matches no
+# stem, so "isoäiti" stays grandmother and is not mother. Short Czech words match only as exact forms. Left out on
+# purpose, because they also mean any man or woman: mies, ukko, muija, eukko, žena.
+# member: (English words, stems, exact forms)
+FAMILY = {
+    "wife": (("wife", "wives"), ("vaimo", "manželk"), ()),
+    "husband": (("husband", "husbands"), ("aviomie", "manžel"), ()),
+    "child": (("child", "children", "kid", "kids"),
+              ("lapsi", "lapse", "lapsu", "lasta", "lasten", "laps", "muksu", "tenav", "penska", "kakara",
+               "dítě", "dítět", "dět"), ()),
+    "baby": (("baby", "babies"), ("vauva", "mimin"), ()),
+    "son": (("son", "sons", "boy", "boys"), ("poika", "poja", "poiki", "poji", "kluk", "klouč"), ("syn",)),
+    "daughter": (("daughter", "daughters", "girl", "girls"),
+                 ("tytär", "tyttär", "tytt", "tytö", "likka", "likan", "dcer", "holk", "holčič"), ()),
+    "mother": (("mother", "mothers", "mom", "mum", "mommy"),
+               ("äiti", "äidi", "äite", "mutsi", "mami", "mamin", "matk", "matce"), ("máma",)),
+    "father": (("father", "fathers", "dad", "daddy"), ("isä", "isi", "iskä", "faija", "tatín", "otec", "otc"),
+               ("táta",)),
+    "parent": (("parent", "parents"), ("vanhem", "rodič"), ()),
+    "grandmother": (("grandmother", "grandmothers", "grandma", "granny"),
+                    ("mummi", "mummo", "mumm", "isoäi", "isoäid", "mamma", "babič"), ()),
+    "grandfather": (("grandfather", "grandfathers", "grandpa"),
+                    ("vaari", "ukki", "ukin", "pappa", "papa", "paappa", "isois", "děd"), ()),
+    "grandparent": (("grandparent", "grandparents"), ("isovanhem", "prarodič"), ()),
+    "brother": (("brother", "brothers"), ("veli", "velje", "velji", "broidi", "bratr", "brách"), ()),
+    "sister": (("sister", "sisters"), ("sisko", "sisar", "systeri", "sestr", "ségr"), ()),
+    "sibling": (("sibling", "siblings"), ("sisaru", "sourozen"), ()),
+    "aunt": (("aunt", "aunts"), ("täti", "tädi", "teta", "tety", "tetu", "tetě"), ()),
+    "uncle": (("uncle", "uncles"), ("setä", "sedä", "eno", "strýc", "strejd"), ()),
+    "cousin": (("cousin", "cousins"), ("serkku", "serku", "bratranec", "sestřenic"), ()),
+    "family": (("family", "families"), ("perhe", "rodin"), ()),
+}
+# A wider word also accepts the source words of the members it covers ("child" passes for a son).
+FAMILY_COVERS = {"child": ("son", "daughter", "baby"), "parent": ("mother", "father"),
+                 "grandparent": ("grandmother", "grandfather"), "sibling": ("brother", "sister")}
+EN_FAMILY = {word: member for member, (words, _, _) in FAMILY.items() for word in words}
+FAMILY_ACCEPTS = {member: {member, *FAMILY_COVERS.get(member, ())} for member in FAMILY}
+_FAMILY_STEMS = sorted(((stem, member) for member, (_, stems, _) in FAMILY.items() for stem in stems),
+                       key=lambda pair: -len(pair[0]))
+_FAMILY_EXACT = {form: member for member, (_, _, forms) in FAMILY.items() for form in forms}
+_FAMILY_PREFIXES = ("pikku", "iso")
+
+
+def _family_stem(word: str) -> str | None:
+    if word in _FAMILY_EXACT:
+        return _FAMILY_EXACT[word]
+    for stem, member in _FAMILY_STEMS:
+        if word.startswith(stem):
+            return member
+    return None
+
+
+def family_member(word: str) -> str | None:
+    """The family member that a Finnish or Czech source word names, or None. `word` is lower case."""
+    member = _family_stem(word)
+    if member is None:
+        for prefix in _FAMILY_PREFIXES:
+            if word.startswith(prefix) and len(word) > len(prefix):
+                member = _family_stem(word[len(prefix):])
+                break
+    return member
+
+
+# A voice line (ADR 0005 amendment 2026-11-29, voice): the whole word "I", or "we" or "the speaker" in any case.
+# "my", "our" and "us" do not count: the rule names only these three.
+_VOICE_I = re.compile(r"(?<![\w-])I(?![\w-])")
+_VOICE_OTHER = re.compile(r"(?<![\w-])(?:we|the\s+speaker)(?![\w-])", re.IGNORECASE)
+
+
+def voice_line(line: str) -> bool:
+    return bool(_VOICE_I.search(line) or _VOICE_OTHER.search(line))
+
+
+def _tokens(text: str) -> list[tuple[str, int]]:
+    return [(m.group(), m.start()) for m in re.finditer(r"[^\W\d_]+|\d+", text)]
+
+
+def _word_key(word: str) -> tuple[str, object] | None:
+    if word.isdigit():
+        return ("number", int(word))
+    lower = word.lower()
+    if lower in EN_WORDS:
+        return ("number", EN_WORDS[lower])
+    if lower in FI_EXACT:
+        return ("number", FI_EXACT[lower])
+    if word[0].isupper() and lower in EN_DATES:
+        return ("date", EN_DATES[lower])
+    if lower in _EN_TIME:
+        return ("time", _EN_TIME[lower])
+    if lower in _EN_HOLIDAYS:
+        return ("holiday", _EN_HOLIDAYS[lower])
+    for stem, key in _STEMS:
+        if lower.startswith(stem):
+            return key
+    return None
+
+
+def _keys(text: str) -> set:
+    return {key for word, _ in _tokens(text) if (key := _word_key(word)) is not None}
+
+
+def _sentence_start(text: str, position: int) -> bool:
+    before = text[:position].rstrip(" \t\n\"'“”(«")
+    return not before or before[-1] in ".!?:"
+
+
+def written_list_words(line: str, list_words: list[str]) -> list[tuple[str, int, int]]:
+    """(word as written, start, end) of every list word that stands in `line` as a whole word, case ignored.
+
+    Stricter than the match on the Span side: on English text a prefix match would catch common words
+    ("Ann" in "announced").
+    """
+    out = []
+    for word in list_words:
+        pattern = rf"(?<![\w-]){re.escape(word)}(?![\w-])"
+        out += [(m.group(), m.start(), m.end()) for m in re.finditer(pattern, line, re.IGNORECASE)]
+    return sorted(out, key=lambda hit: hit[1])
+
+
+def guard_problems(summary: str, source: str, where: str = "span", list_words: list[str] | None = None) -> list[str]:
+    """Numbers, dates, time words and names in the summary that are not in the source. Empty list = it passes.
+
+    A family word (wife, child, Grandma ...) needs a Finnish or Czech form of the same member in the source.
+    A number, a date (day or month), a time word (tomorrow, today, yesterday, clock) or a holiday name is compared by meaning
+    across Finnish and English. A name is a capitalised word that does not start a sentence, is not a language
+    adjective, holiday word or acronym (2-4 capitals) and has more than one letter; it counts as found as
+    name_in_source says. A name at the start of a sentence is not checked: a known gap. `where` names the source in the
+    message: "span" for an Item, "text" for the gist (a Span belongs to an Item).
+
+    With `list_words` (the Name list), a list word anywhere in the summary, in any case, must have a form in the
+    source (name_list.present); the other checks skip it.
+    """
+    source_words = [w.lower() for w, _ in _tokens(source)]
+    source_members = {m for w in source_words if (m := family_member(unicodedata.normalize("NFC", w))) is not None}
+    source_keys = _keys(source)
+    problems = []
+    covered = []
+    if list_words:
+        summary = unicodedata.normalize("NFC", summary)
+        found = name_list.present(source, list_words)
+        for word, start, end in written_list_words(summary, list_words):
+            covered.append(range(start, end))
+            if word.casefold() not in found:
+                problems.append(f"list name {word} is not in the {where}")
+    for word, position in _tokens(summary):
+        if any(position in span for span in covered):
+            continue
+        member = EN_FAMILY.get(word.lower())
+        if member is not None:  # checked by meaning, also with a capital ("Grandma"): never as a name
+            if not FAMILY_ACCEPTS[member] & source_members:
+                problems.append(f"family word {word} is not in the {where}")
+            continue
+        key = _word_key(word)
+        if key is not None:
+            if key not in source_keys:
+                problems.append(f"{LABELS[key[0]]} {word} is not in the {where}")
+        elif len(word) > 1 and word[0].isupper() and word.lower() not in NOT_NAMES \
+                and not _ACRONYM.fullmatch(word) and not _sentence_start(summary, position):
+            if not name_in_source(word, source, source_words):
+                problems.append(f"name {word} is not in the {where}")
+    return problems
+
+
+def name_in_source(word: str, source: str, source_words: list[str]) -> bool:
+    """A name counts as found when its first 5 letters start a source word, or when a source word is a form of it
+    as in Name list matching (name_list.present: case ignored, Pekka: Pekan), or of its d-to-t form (Kide: Kiteen).
+    Guard fix, LOG 2026-12-01 Q3. The d-to-t form is the guard's own: the Name list matching does not use it.
+    """
+    prefix = word.lower()[:GUARD_PREFIX]
+    if any(w.startswith(prefix) for w in source_words):
+        return True
+    forms = [word]
+    at = word.lower().rfind("d")
+    if at > 0:
+        forms.append(word[:at] + "t" + word[at + 1:])
+    return bool(name_list.present(source, forms))
+
+def _no_punctuation(text: str) -> str:
+    """Punctuation (Unicode P*) becomes a space, then white space is squashed: for ASR text with no punctuation."""
+    return _squash("".join(" " if unicodedata.category(c).startswith("P") else c for c in text))
+
+def check_items(items: list[dict], text: str, list_words: list[str] | None = None,
+                guard: bool = True, loose: bool = False) -> tuple[list[dict], int]:
+    """Add `problems` and `show_summary` to each item, then merge duplicates. Returns (items, merged count).
+
+    Nothing is dropped without a word. The span check ignores case: a model often capitalises the first word of a
+    span (slice C). A duplicate has the same type and label and a span that equals, or is inside, the span of
+    another item; the item with the longer span stays. `guard` False (default run) skips the summary-line guard.
+    `loose` (--text-file): the span check also ignores punctuation, for ASR text that has none (Aalto trial).
+    """
+    flat = _no_punctuation if loose else _squash
+    haystack = flat(text).casefold()
+    checked = []
+    for item in items:
+        problems = []
+        span = _squash(item["span"])
+        if not span:
+            problems.append("span is empty")
+        elif flat(span).casefold() not in haystack:
+            problems.append("span is NOT in the text (invented?)")
+        span_ok = not problems
+        # The model ignored the prompt rule "a question is never a todo" (A3 re-run), so code enforces it.
+        question_todo = item["type"] == "todo" and ("?" in item["span"] or "？" in item["span"])
+        if question_todo:
+            problems.append("todo from a question: a question is not a todo")
+        summary_problems = guard_problems(item["summary"], item["span"], list_words=list_words) \
+            if span_ok and guard else []
+        show_summary = span_ok and not summary_problems
+        if summary_problems:
+            problems.append("summary line dropped: " + "; ".join(summary_problems))
+        checked.append({**item, "problems": problems, "show_summary": show_summary, "span_ok": span_ok,
+                        "question_todo": question_todo, "squashed": span, "summary_problems": summary_problems})
+    kept, merged = [], 0
+    for i, item in enumerate(checked):
+        duplicate = False
+        for j, other in enumerate(checked):
+            if i == j or not item["span_ok"] or not other["span_ok"]:
+                continue
+            if (item["type"], item["other_name"]) != (other["type"], other["other_name"]):
+                continue
+            if item["squashed"] in other["squashed"] and \
+                    (item["squashed"] != other["squashed"] or i > j):
+                duplicate = True
+                break
+        if duplicate:
+            merged += 1
+        else:
+            kept.append(item)
+    return kept, merged
+
+
+# ---- product path (slice 1b): the local model --------------------------------------------------------------
+
+DEFAULT_MODEL = "qwen3:14b"
+DEFAULT_HOST = "http://127.0.0.1:11434"
+NUM_CTX = 8192
+TEMPERATURE = 0
+TIMEOUT_SECONDS = 600  # the first load of a 9 GB model is slow
+CONTEXT_FRACTION = 0.9  # a prompt this full may have been cut: the Record stays pending
+LOCK_WAIT_SECONDS = 1800.0  # a backup can hold the lock for a long time; the model run is costly to drop
+LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+
+
+class ItemsError(Exception):
+    """One Record could not get Items. It stays as it was. The message never holds text or an answer body."""
+
+
+def build_messages(text: str, entries: tuple = (), prompt_name: str = DEFAULT_PROMPT) -> list[dict]:
+    """The chat messages: the prompt (with the Name list block when `entries` is not empty) and the text.
+
+    Nothing else goes in: no Record id, no date, no file name (ADR 0006 Q2).
+    """
+    prompt = PROMPTS[prompt_name].format(schema=json.dumps(SCHEMA))
+    if entries:  # inserted after format(): a note may hold braces
+        block = NAME_BLOCK.format(entries="\n".join(f"- {e.word}: {e.note}" for e in entries))
+        prompt = prompt.replace(_ANSWER_LINE, "\n" + block + _ANSWER_LINE)
+    return [{"role": "system", "content": prompt}, {"role": "user", "content": text}]
+
+
+def local_payload(text: str, entries: tuple, model: str, num_ctx: int = NUM_CTX) -> dict:
+    payload = {"model": model, "messages": build_messages(text, entries), "format": SCHEMA, "stream": False,
+               "options": {"temperature": TEMPERATURE, "num_ctx": num_ctx}}
+    if model.lower().startswith(("qwen3", "gemma4")):
+        payload["think"] = False  # thinking would fill the context (trial, 2026-12-01)
+    return payload
+
+
+def check_host(host: str) -> str:
+    """Refuse every host but this machine: a text sent elsewhere would be a remote LLM call (AGENTS.md)."""
+    parsed = urllib.parse.urlparse(host)
+    if parsed.scheme != "http" or parsed.hostname not in LOOPBACK:
+        raise ItemsError(f"refused: {host} is not a local Ollama (only http://127.0.0.1, localhost or [::1])")
+    return host.rstrip("/")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None  # a loopback server must not send the text on to another host
+
+
+def ollama_client(host: str = DEFAULT_HOST, timeout: float = TIMEOUT_SECONDS):
+    """A function that posts one chat payload to the local Ollama and returns the decoded answer.
+
+    An HTTP error body is never shown: it can repeat the prompt.
+    """
+    host = check_host(host)
+    opener = urllib.request.build_opener(_NoRedirect)
+
+    def client(payload: dict) -> dict:
+        request = urllib.request.Request(f"{host}/api/chat", data=json.dumps(payload).encode("utf-8"),
+                                         headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with opener.open(request, timeout=timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raise ItemsError(f"Ollama answered HTTP {exc.code}") from None
+        except (urllib.error.URLError, ConnectionError, TimeoutError, OSError):
+            raise ItemsError(f"cannot reach Ollama at {host}. Is it running? Try: ollama serve") from None
+        except ValueError:
+            raise ItemsError("Ollama sent an answer that is not JSON") from None
+    return client
+
+
+@dataclass
+class Outcome:
+    record_id: str
+    status: str  # done | pending | skipped | error
+    detail: str = ""
+    model: str = ""
+    items: int = 0
+    dropped: dict | None = None
+    tokens: tuple[int, int] | None = None
+
+
+def _now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def newest_transcription(record: dict) -> dict | None:
+    """The newest Transcription with its text. Never a Correction (ADR 0006 Q8)."""
+    return record["transcriptions"][-1] if record["transcriptions"] else None
+
+
+def select_pending(archive: Archive, limit: int | None = None) -> list[str]:
+    """Ids of Records with a `done` Transcription and `processing.items` pending, in file order."""
+    ids = []
+    for path in rec.record_files(archive):
+        try:
+            record = rec.load_record(path)
+        except rec.RecordError:
+            ids.append(path.stem)  # reported as an error per Record, so the run cannot look clean
+            continue
+        processing = record["processing"]
+        if processing.get("transcription") == "done" and processing.get("items") == "pending":
+            ids.append(record["id"])
+    return ids[:limit] if limit is not None else ids
+
+
+def select_all(archive: Archive) -> list[str]:
+    return [path.stem for path in rec.record_files(archive)]
+
+
+def _segment_ranges(entry: dict, haystack: str) -> list[tuple[int, int, dict]] | None:
+    """(start, end, segment) of each non-empty segment inside `haystack` (the squashed, case-folded text).
+
+    None when the segments do not add up to the text (a text that was not built from them).
+    """
+    ranges, position, pieces = [], 0, []
+    for segment in entry["segments"]:
+        piece = _squash(segment["text"]).casefold()
+        if not piece:
+            continue
+        if pieces:
+            position += 1  # the joining space
+        ranges.append((position, position + len(piece), segment))
+        pieces.append(piece)
+        position += len(piece)
+    return ranges if " ".join(pieces) == haystack else None
+
+
+def item_times(entry: dict, span: str) -> tuple[float | None, float | None]:
+    """(start, end) in seconds: the first and the last segment that holds a part of the Span.
+
+    The segments are the only time source. When they do not add up to the text, the Span gets the edges of
+    the whole text; with no segments both are None.
+    """
+    segments = [s for s in entry["segments"] if s["text"].strip()]
+    if not segments:
+        return None, None
+    haystack = _squash(entry["text"]).casefold()
+    needle = _squash(span).casefold()
+    ranges = _segment_ranges(entry, haystack)
+    at = haystack.find(needle) if needle else -1
+    if ranges is None or at < 0:
+        return segments[0]["start"], segments[-1]["end"]
+    hit = [seg for a, b, seg in ranges if a < at + len(needle) and b > at]
+    return (hit[0]["start"], hit[-1]["end"]) if hit else (segments[0]["start"], segments[-1]["end"])
+
+
+def build_result(data: dict, entry: dict, list_words: list[str] | None) -> tuple[list[dict], str | None, dict]:
+    """(stored Items, gist or None, drop counts) from one parsed answer, after the span check and the guard.
+
+    A Span that is not in the text drops the whole Item. A guard failure drops only the Summary line (summary is
+    None). A todo from a question and a duplicate Item are dropped too (as in the trial). Counts only, never text.
+    """
+    text = entry["text"]
+    dropped = {"items_span": 0, "summary_lines": 0, "gist": 0, "todo_questions": 0, "duplicates": 0}
+    if data["text_quality"] != "good":
+        return [], None, dropped
+    checked, merged = check_items(data["items"], text, list_words)
+    dropped["duplicates"] = merged
+    stored = []
+    for item in checked:
+        if not item["span_ok"]:
+            dropped["items_span"] += 1
+            continue
+        if item["question_todo"]:
+            dropped["todo_questions"] += 1
+            continue
+        if not item["show_summary"]:
+            dropped["summary_lines"] += 1
+        start, end = item_times(entry, item["span"])
+        stored.append({"id": f"it-{len(stored) + 1}", "type": item["type"], "other_name": item["other_name"],
+                       "span": item["span"], "summary": item["summary"] if item["show_summary"] else None,
+                       "unsure": item["unsure"], "start": start, "end": end, "decision": "open"})
+    gist = data["gist"].strip() or None
+    if gist and guard_problems(gist, text, "text", list_words):
+        gist = None
+        dropped["gist"] = 1
+    return stored, gist, dropped
+
+
+def _answer(client, payload: dict) -> tuple[dict, tuple[int, int] | None]:
+    """One model call: (parsed answer, tokens in/out). Raises ItemsError."""
+    response = client(payload)
+    message = response.get("message") if isinstance(response, dict) else None
+    if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+        raise ItemsError("Ollama's answer has no message content")
+    used = response.get("prompt_eval_count")
+    window = payload["options"]["num_ctx"]
+    if response.get("done_reason") == "length":
+        raise ItemsError("the answer stopped at the length limit; Items may be missing")
+    if isinstance(used, int) and used >= window * CONTEXT_FRACTION:
+        raise ItemsError(f"the prompt used {used} of {window} tokens: the text may be cut")
+    try:
+        data = parse_answer(message["content"])
+    except BadAnswer as exc:
+        raise ItemsError(str(exc)) from None
+    out = response.get("eval_count")
+    tokens = (used, out) if isinstance(used, int) and isinstance(out, int) else None
+    return data, tokens
+
+
+def _decided(record: dict) -> bool:
+    return any(item.get("decision", "open") != "open" for item in record["derived_items"])
+
+
+def _eligible(record: dict, again: bool) -> str | None:
+    """Why a Record is skipped, or None."""
+    processing = record["processing"]
+    if processing.get("transcription") != "done" or newest_transcription(record) is None:
+        return "no Transcription yet"
+    if not again and processing.get("items") != "pending":
+        return "Items already done"
+    if again and _decided(record):
+        return "an Item has a decision; Items kept"
+    return None
+
+
+def run_items(archive: Archive, ids: list[str], again: bool, client, notice: Callable[[str], None] = print,
+              model: str = DEFAULT_MODEL, lock_wait: float = LOCK_WAIT_SECONDS,
+              sleep: Callable[[float], None] = time.sleep) -> list[Outcome]:
+    """Local Items for the Records in `ids`. With again=False only `pending` Records are touched.
+
+    The model runs without the archive lock. Each write takes the lock and reads the Record again.
+    KeyboardInterrupt propagates; the Record being worked on is left as it was.
+    """
+    migrate.require_current_schema(archive, "items")
+    names = name_list.load(archive.root, notice=notice)  # a broken list stops the run before the first call
+    list_words = names.words() if names else None
+    outcomes = []
+    for rec_id in ids:
+        try:
+            outcome = _one(archive, rec_id, again, client, notice, model, names, list_words, lock_wait, sleep)
+        except OSError as exc:  # atomic writes: the Record file is old or new, never half
+            outcome = Outcome(rec_id, "error", f"write failed: {exc}")
+        outcomes.append(outcome)
+        notice(outcome_line(outcome))
+    return outcomes
+
+
+def outcome_line(o: Outcome) -> str:
+    """Counts only. Never text."""
+    if o.status == "done":
+        d = o.dropped or {}
+        parts = [o.record_id, f"local {o.model}", f"items {o.items}",
+                 f"dropped span {d.get('items_span', 0)} line {d.get('summary_lines', 0)}"]
+        extra = {"gist": d.get("gist", 0), "question": d.get("todo_questions", 0), "duplicate": d.get("duplicates", 0)}
+        shown = [f"{name} {n}" for name, n in extra.items() if n]
+        if shown:
+            parts[-1] += "; " + ", ".join(shown)
+        if o.tokens:
+            parts.append(f"tokens {o.tokens[0]}/{o.tokens[1]}")
+        return "  ".join(parts)
+    return f"{o.record_id}  {o.status}" + (f"  ({o.detail})" if o.detail else "")
+
+
+def _one(archive, rec_id, again, client, notice, model, names, list_words, lock_wait, sleep) -> Outcome:
+    path = rec.find_record_path(archive, rec_id)
+    if path is None:
+        return Outcome(rec_id, "error", "no such Record")
+    try:
+        record = rec.load_record(path)
+    except rec.RecordError as exc:
+        return Outcome(rec_id, "error", str(exc))
+    why = _eligible(record, again)
+    if why:
+        return Outcome(rec_id, "skipped", why)
+    entry = newest_transcription(record)
+    text = entry["text"]
+    tokens = None
+    if text.strip():
+        entries = tuple(name_list.matching_entries(text, names)) if names else ()
+        try:
+            data, tokens = _answer(client, local_payload(text, entries, model))
+        except ItemsError as exc:
+            return Outcome(rec_id, "pending", str(exc), model)
+        quality = data["text_quality"]
+    else:  # nothing to read: no model call
+        entries, quality = (), "empty"
+        data = {"text_quality": "empty", "gist": "", "items": []}
+    stored, gist, dropped = build_result(data, entry, list_words)
+    run = {"created_at": _now(), "transcription_id": entry["id"], "where": "local", "model": model,
+           "reasoning": "none", "temperature": TEMPERATURE, "prompt": DEFAULT_PROMPT, "name_list": bool(entries),
+           "text_quality": quality, "gist": gist, "dropped": dropped}
+    try:
+        lock = lock_with_wait(archive, lock_wait, sleep, notice)
+    except ArchiveError as exc:
+        return Outcome(rec_id, "pending", f"{exc}; Items dropped, Record left as it was", model)
+    try:
+        current = rec.load_record(path)  # read again: a Correction, a Transcription or `va local` may have changed it
+        why = _eligible(current, again)
+        if why:
+            return Outcome(rec_id, "skipped", f"{why} (changed meanwhile)")
+        if newest_transcription(current)["id"] != entry["id"]:
+            return Outcome(rec_id, "pending", "a newer Transcription arrived meanwhile; run again", model)
+        current["derived_items"] = stored
+        current["items_run"] = run
+        current["processing"]["items"] = "done"
+        rec.validate_record(current)
+        append_change(archive, {"at": run["created_at"], "command": "items", "record": rec_id,
+                                "transcription": entry["id"], "where": "local", "model": model,
+                                "items": len(stored), "dropped": dropped})
+        atomic_write_bytes(path, dumps_json(current))
+    except rec.RecordError as exc:
+        return Outcome(rec_id, "error", f"{exc}; Items dropped")
+    finally:
+        lock.__exit__(None, None, None)
+    return Outcome(rec_id, "done", "", model, len(stored), dropped, tokens)
+
+
+def _clock(seconds: float) -> str:
+    whole = int(seconds)
+    return f"{whole // 60}:{whole % 60:02d}"
+
+
+def show_lines(archive: Archive, record: dict) -> list[str]:
+    """Lines for `va show`: the stored Items. This prints Spans and Summary lines, so it is part of `show` only."""
+    run = record.get("items_run")
+    if not run or record["schema_version"] != rec.RECORD_SCHEMA:
+        return []
+    mark = f"machine-written, {run['model']}" + (", local model" if run["where"] == "local" else "")
+    lines = [f"Items ({len(record['derived_items'])}; {mark}; {run['created_at']})"]
+    if run.get("gist"):
+        lines.append(f"gist: {run['gist']}")
+    original = store.find_original(archive, record["audio"]["sha256"])
+    for item in record["derived_items"]:
+        kind = item["type"] + (f": {item['other_name']}" if item["type"] == "other" and item["other_name"] else "")
+        lines.append(f"{item['id']}  [{kind}]" + ("  UNSURE" if item["unsure"] else ""))
+        lines.append(f"  summary: {item['summary']}" if item["summary"] else "  summary: (none; dropped by the check)")
+        lines.append(f"  span: \"{item['span']}\"")
+        if item["start"] is not None and item["end"] is not None:
+            link = f"  audio {_clock(item['start'])}-{_clock(item['end'])}"
+            if original is not None:
+                link += f"  {original}#t={item['start']},{item['end']}"
+            lines.append(link)
+    if not record["derived_items"]:
+        lines.append("no Items (nothing worth keeping, or text unclear)")
+    return lines
