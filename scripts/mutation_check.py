@@ -217,8 +217,8 @@ def main() -> int:
     survivors = []
     with tempfile.TemporaryDirectory(prefix="mutation-") as tmp:
         base = Path(tmp) / "base"
-        for name in ("src", "tests", "examples", "docs", "scripts"):  # docs: test_docs_size reads RECOVERY.md
-            shutil.copytree(ROOT / name, base / name, ignore=shutil.ignore_patterns("__pycache__"))
+        for name in ("src", "tests", "examples", "docs", "scripts", "node"):  # docs: test_docs_size reads RECOVERY.md
+            shutil.copytree(ROOT / name, base / name, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))
         shutil.copy(ROOT / "HANDOFF.md", base / "HANDOFF.md")
         baseline = run_tests(base)  # a worktree has no .venv: its few launcher failures are tolerated, not hidden
         if baseline:
