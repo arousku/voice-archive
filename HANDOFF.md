@@ -7,8 +7,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 ## Next
 1. OWNER before the first cloud run: `cd node/privatemode && npm ci`. Agent re-reads the Privatemode Trust page, DPA and prices first (ADR 0006 Q10). Only then `cloud = true` in items.toml, then `va items --pending --limit 3`. Default stays `cloud = false`.
 2. 9 tests fail in the mutation copy's baseline (cause not checked).
-3. OWNER decides 3 open points from 1b: the test_verify_cli allow-list for urllib in items.py; no quality gate in `va items`; the plan says nothing about the extra drops (todo from a question, duplicate Item).
-4. Try a default `transcribe` run on one Record with a Correction and one without; then choose: M3 slices 3-5 (parked) or the remote ceiling test (deferred, ADR 0005).
+3. Try a default `transcribe` run on one Record with a Correction and one without; then choose: M3 slices 3-5 (parked) or the remote ceiling test (deferred, ADR 0005).
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
