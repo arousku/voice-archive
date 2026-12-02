@@ -101,9 +101,12 @@ class VerifyAndCliTests(ArchiveTestCase):
                 stripped = line.strip()
                 if stripped.startswith(("import ", "from ")):
                     words = stripped.replace(",", " ").split()
-                    self.assertFalse(
-                        any(w.split(".")[0] in banned for w in words[1:2]), f"{path.name}: {stripped}"
-                    )
+                    module = words[1].split(".")[0] if len(words) > 1 else ""
+                    # ADR 0006: items.py talks to the local Ollama with urllib, and to nothing else. It refuses a
+                    # host that is not this machine (test_items.py checks that).
+                    if path.name == "items.py" and module == "urllib":
+                        continue
+                    self.assertFalse(module in banned, f"{path.name}: {stripped}")
 
     def test_cli_verify_exits_1_on_problem(self):
         self.import_two()

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from . import backup_log, migrate
+from . import backup_log, items, migrate
 from . import records as rec
 from .archive import Archive, ArchiveError, append_change, atomic_write_bytes, dumps_json, lock_with_wait
 
@@ -225,6 +225,7 @@ def show_text(archive: Archive, rec_id: str, all_versions: bool = False) -> list
     versions = [f"{t['id']} Transcription {t['model']} {t['created_at']}" for t in record["transcriptions"]]
     versions += [f"{c['id']} Correction on {c['based_on']} {c['created_at']}" for c in record["corrections"]]
     lines.append("versions: " + "; ".join(versions))
+    lines += items.show_lines(archive, record)
     if all_versions:
         for entry in record["transcriptions"] + record["corrections"]:
             label = "Transcription (machine caption)" if entry["id"].startswith("tr-") else "Correction"
