@@ -1,35 +1,24 @@
 # HANDOFF (max 40 lines, 4 000 bytes; history in docs/LOG.md)
 
-Milestone: M2 Local Finnish transcription (approved 2026-11-04); M3 approved for labelling tools only; M1 closed (ADR 0003).
-Branch: m3-labels (not pushed; voice-1 fast-forwarded 2026-11-30). main = origin/main = d092701. Commit per slice; push only on owner approval.
-Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B (WER) done; baseline norm 27.8% (101/363). `hotwords` closed (R2, LOG). Slice C done: a default run (no `--prompt`) sends `notes` on a Correction and shows type and span only; a Transcription gets the Listen line, no model. `--think`, any explicit `--prompt` (also `notes`), `--name-list`: test options. Name list in the prompt closed (2 fewer name errors, 3 needed; ADR 0005 2026-11-29).
-Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
+Milestone: M2 Local Finnish transcription (approved 2026-11-04); M3 labelling tools only; M1 closed (ADR 0003).
+Slice 1 `va items` (ADR 0006 APPROVED, plan docs/plans/2026-12-02-slice-1-items.md): 1a and 1b on main (2b074ef). 1c pushed as branch items-1c (137aa79), not merged. 1d (docs) on items-1c, committed, not pushed. Commit per slice; push only on owner approval.
+Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-0. ADR 0006 APPROVED 2026-12-02 (Privatemode GLM-5.3-Flash `none` + Name list, fallback qwen3:14b). Slice 1 grilled 2026-12-02 (Q1-Q15 yes). NEXT: owner go on docs/plans/2026-12-02-slice-1-items.md, then sub-slices 1a-1d (1a adds schema 4: owner runs `va migrate`). Pushed to d1c01c4.
-1. OWNER: try a default run on one Record with a Correction and one without (a coding agent never runs it). Then choose the next work: M3 slices 3-5 (parked) or reopen the remote ceiling test (deferred, ADR 0005).
+1. OWNER: merge items-1c (with 1d). Then `va backup`, `va migrate --dry-run`, `va migrate`, `va verify` (schema 4).
+2. OWNER before the first cloud run: `cd node/privatemode && npm ci`. Agent re-reads the Privatemode Trust page, DPA and prices first (ADR 0006 Q10). Only then `cloud = true` in items.toml, then `va items --pending --limit 3`. Default stays `cloud = false`.
+3. OWNER decides: the optional mutation run for 1a-1c (safety mutants in the plan, 1d).
+4. OWNER confirms the 1c agent choices (LOG 2026-12-02): maxRetries 0; exit 7 setup and no-node falls back local; helper returns attestation and finish_reason, "length" = bad answer; reasoning none..max unchecked; key check runs with 0 Records; empty text = done; verify() error = offline only for network errors; lock file made with `--package-lock-only`.
+5. OWNER decides 3 open points from 1b: the test_verify_cli allow-list for urllib in items.py; no quality gate in `va items`; the plan says nothing about the extra drops (todo from a question, duplicate Item).
+6. Try a default `transcribe` run on one Record with a Correction and one without; then choose: M3 slices 3-5 (parked) or the remote ceiling test (deferred, ADR 0005).
 
-## Decisions (owner-confirmed, copy literally)
-- M0/M0.6: docs/LOG.md, GLOSSARY.md, docs/adr/0001. 2026-11-03 M1 grilling: docs/adr/0002, 0003, docs/02 M1 section.
-- 2026-11-16 M2 language grilling: docs/adr/0004 amendment 2026-11-16 (Q1-Q9).
-  - restic + rclone from apt; remote rclone:pcloud:voice-archive-restic (EU, paid Basic).
-  - Snapshot = Archive root without .staging/ and .lock. No forget/prune in M1.
-  - backup is manual, takes the lock, stops if import runs; failure = NOT REMOTELY PROTECTED, exit != 0.
-  - Log only after exit 0, with snapshot id from --json; restic exit 3 (incomplete) = failure.
-  - Status from ~/.local/state/voice-archive/backup.jsonl; lost log = "No backup known".
-  - Recovery kit in owner's Bitwarden (+ optional paper); never in pCloud.
-  - processing.preservation stays unused; remove at next schema change.
-  - s1c: password file not mode 600 (group/other bits) = hard stop. Owner confirmed 2026-11-03: keep the hard stop.
-- 2026-11-22: in ADR 0005 amendment 2026-11-30 (word for word; gist clause replaced).
-- 2026-11-28: a Correction keeps the words as said (colloquial, not standard Finnish). Slice B reports strict WER and WER without case and punctuation. WER method: LOG slice B. Names slice: ADR 0004 amendment 2026-11-28.
+## Decisions
+- Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
+- Backup, language, Correction and WER decisions: docs/LOG.md, ADR 0003-0005.
 
 ## Open gaps
 - Removal slice: align AGENTS.md "Keep original audio authoritative" with ADR 0002.
-- `restore-test` logs nothing: no record of the last good one.
-- Windows lock (msvcrt) and Windows paths untested. `backup` shows no live progress.
-- The entry records the faster-whisper version, not ctranslate2.
-- OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes since s2e; the note has the 7 185-byte copy).
-- OWNER to confirm (agent choices): Bitwarden 2FA recovery code outside Bitwarden (advice in RECOVERY.md); `--again` failing on a `done` Record writes nothing (ADR 0004 gap, s2d); empty text adds no Correction (s2e).
-- `sample` not yet run on the real archive: owner runs `va sample --dry-run` first. OWNER to confirm the agent choices in LOG 2026-11-21 (M3 slice 2).
-- Speakers merge (no speaker info): decide on a local diarization test (ADR 0004). Name spelling in lines (owner ideas, LOG 2026-11-30).
-- M3 slices 3-5 (label format, `label` page, scoring tool): parked since 2026-11-21. Slice 3 updates labelling-guide and pass-mark words to memory/todo/memo (ADR 0005 2026-11-30).
+- `restore-test` logs nothing. Windows lock and paths untested. The entry records no ctranslate2 version.
+- OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes; the note has the 7 185-byte copy).
+- OWNER: confirm the agent choices in LOG 2026-11-21 (M3 slice 2) and the 2FA code, `--again` and empty-text choices (s2d, s2e). `sample` not yet run on the real archive: `va sample --dry-run` first.
+- Speakers merge: local diarization test (ADR 0004). M3 slices 3-5 parked since 2026-11-21.

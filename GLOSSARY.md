@@ -51,7 +51,7 @@ _Avoid_: Accuracy, error rate (alone), score (alone)
 ### Items
 
 **Item**:
-One thing a model suggests from the text of a Record: a Memory, a Todo or a Memo, with a Summary line as its main point, a Span, an unsure flag (set by the model) and the owner's decision (open, accepted, edited or dismissed). It is a suggestion until the owner decides, never a fact. Not built yet (ADR 0005); a trial script makes them.
+One thing a model suggests from the text of a Record: a Memory, a Todo or a Memo, with a Summary line as its main point, a Span, an unsure flag (set by the model) and the owner's decision (open, accepted, edited or dismissed). It is a suggestion until the owner decides, never a fact. Made by `va items` (ADR 0006): stored in the Record's `derived_items`, with the run in `items_run`.
 _Avoid_: Candidate, annotation, task (alone)
 
 **Memory**:
