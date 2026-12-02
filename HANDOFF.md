@@ -1,13 +1,13 @@
 # HANDOFF (max 40 lines, 4 000 bytes; history in docs/LOG.md)
 
 Milestone: M2 Local Finnish transcription (approved 2026-11-04); M3 labelling tools only; M1 closed (ADR 0003).
-Slice 1 `va items` (ADR 0006 APPROVED, plan docs/plans/2026-12-02-slice-1-items.md): 1a-1d on main (e4e7c45, PR #2). Mutation run done (6 killed), on branch items-1d-mut, not pushed. Commit per slice; push only on owner approval.
+Slice 1 `va items` (ADR 0006 APPROVED, plan docs/plans/2026-12-02-slice-1-items.md): 1a-1d on main (e4e7c45, PR #2). Mutation run done (6 killed), merged from branch items-1d-mut. Commit per slice; push only on owner approval.
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
 1. OWNER: `va backup`, `va migrate --dry-run`, `va migrate`, `va verify` (schema 4).
 2. OWNER before the first cloud run: `cd node/privatemode && npm ci`. Agent re-reads the Privatemode Trust page, DPA and prices first (ADR 0006 Q10). Only then `cloud = true` in items.toml, then `va items --pending --limit 3`. Default stays `cloud = false`.
-3. OWNER: approve push and merge of items-1d-mut. 9 tests fail in the mutation copy's baseline (cause not checked).
+3. 9 tests fail in the mutation copy's baseline (cause not checked).
 4. OWNER confirms the 1c agent choices (LOG 2026-12-02): maxRetries 0; exit 7 setup and no-node falls back local; helper returns attestation and finish_reason, "length" = bad answer; reasoning none..max unchecked; key check runs with 0 Records; empty text = done; verify() error = offline only for network errors; lock file made with `--package-lock-only`.
 5. OWNER decides 3 open points from 1b: the test_verify_cli allow-list for urllib in items.py; no quality gate in `va items`; the plan says nothing about the extra drops (todo from a question, duplicate Item).
 6. Try a default `transcribe` run on one Record with a Correction and one without; then choose: M3 slices 3-5 (parked) or the remote ceiling test (deferred, ADR 0005).
