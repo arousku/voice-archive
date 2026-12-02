@@ -8,6 +8,7 @@ A mutant that no test catches ("SURVIVED") marks a gap in the tests.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -173,11 +174,18 @@ MUTANTS = [
     ("co-tmp-not-tightened", "correct.py", "    folder.mkdir(parents=True, exist_ok=True)\n    os.chmod(folder, 0o700)", "    folder.mkdir(parents=True, exist_ok=True)", False),
     ("co-hangup-not-handled", "correct.py", "previous[number] = signal.signal(number, _hangup_as_exit)", "previous[number] = signal.signal(number, signal.getsignal(number))", False),
     ("co-newer-note-silent", "correct.py", "    return len(ids) - ids.index(root) - 1", "    return 0", False),
+    # Slice 1 (ADR 0006): safety mutants for `va items` and the cloud path.
+    ("items-cloud-default-on", "cloud.py", "    cloud: bool = False\n", "    cloud: bool = True\n", False),
+    ("items-local-flag-ignored", "items.py", "        if cloud_on and not run.cloud_down and not record[\"processing\"].get(\"items_local\"):", "        if cloud_on and not run.cloud_down:", False),
+    ("items-local-flag-retry", "items.py", "            and not current[\"processing\"].get(\"items_local\")\n", "\n", False),
+    ("items-text-in-send-log", "cloud.py", '"attestation": "unknown", "error": None}\n        try:', '"attestation": "unknown", "error": None, "text": messages[-1]["content"]}\n        try:', False),
+    ("items-record-id-in-messages", "items.py", "answer = _ask_cloud(run, rec_id, build_messages(text, entries))", "answer = _ask_cloud(run, rec_id, build_messages(text + \" \" + rec_id, entries))", False),
+    ("items-rerun-over-decided", "items.py", "    if rerun and _decided(record):", "    if False:", False),
 ]
 
 
-def run_tests(tree: Path) -> bool:
-    """Return True when the test suite passes in `tree`."""
+def run_tests(tree: Path) -> set[str]:
+    """Return the ids of the failing tests in `tree` (empty set = the suite passes)."""
     env = dict(os.environ, PYTHONPATH=str(tree / "src"), PYTHONDONTWRITEBYTECODE="1",
                VOICE_ARCHIVE_SKIP_REAL_RESTIC="1",  # slow; the fake-runner tests catch the same mutants
                VOICE_ARCHIVE_SKIP_REAL_ASR="1")  # slow; the fake-WhisperModel tests catch the fw-* mutants
@@ -185,7 +193,10 @@ def run_tests(tree: Path) -> bool:
         [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."],
         cwd=tree, env=env, capture_output=True, text=True, timeout=300,
     )
-    return proc.returncode == 0
+    failing = set(re.findall(r"^(?:FAIL|ERROR): (.+)$", proc.stderr, re.M))
+    if proc.returncode != 0 and not failing:
+        failing = {"<suite did not run>"}
+    return failing
 
 
 def main() -> int:
@@ -206,11 +217,12 @@ def main() -> int:
     survivors = []
     with tempfile.TemporaryDirectory(prefix="mutation-") as tmp:
         base = Path(tmp) / "base"
-        for name in ("src", "tests", "examples", "docs"):  # docs: test_docs_size reads RECOVERY.md
+        for name in ("src", "tests", "examples", "docs", "scripts"):  # docs: test_docs_size reads RECOVERY.md
             shutil.copytree(ROOT / name, base / name, ignore=shutil.ignore_patterns("__pycache__"))
-        if not run_tests(base):
-            print("baseline tests fail: fix them before a mutation run")
-            return 2
+        shutil.copy(ROOT / "HANDOFF.md", base / "HANDOFF.md")
+        baseline = run_tests(base)  # a worktree has no .venv: its few launcher failures are tolerated, not hidden
+        if baseline:
+            print(f"baseline: {len(baseline)} test(s) already fail; a mutant counts as killed only by a new failure")
         for mutant_id, filename, old, new, expected_survivor in mutants:
             tree = Path(tmp) / mutant_id
             shutil.copytree(base, tree)
@@ -220,7 +232,7 @@ def main() -> int:
                 print(f"BAD MUTANT {mutant_id}: pattern found {text.count(old)} times")
                 return 2
             target.write_text(text.replace(old, new))
-            killed = not run_tests(tree)
+            killed = bool(run_tests(tree) - baseline)
             note = "" if killed else ("  (expected: tests cannot see it)" if expected_survivor else "  <-- GAP")
             print(f"{'killed  ' if killed else 'SURVIVED'} {mutant_id}{note}")
             if not killed and not expected_survivor:
