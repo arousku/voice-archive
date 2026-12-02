@@ -6,7 +6,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 
 ## Next
 1. OWNER before the first cloud run: `cd node/privatemode && npm ci`. Agent re-reads the Privatemode Trust page, DPA and prices first (ADR 0006 Q10). Only then `cloud = true` in items.toml, then `va items --pending --limit 3`. Default stays `cloud = false`.
-2. Try a default `transcribe` run on one Record with a Correction and one without; then choose: M3 slices 3-5 (parked) or the remote ceiling test (deferred, ADR 0005).
+2. OWNER chooses: M3 slices 3-5 (parked) or the remote ceiling test (deferred, ADR 0005).
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
