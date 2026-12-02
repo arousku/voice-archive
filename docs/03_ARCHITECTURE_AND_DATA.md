@@ -38,7 +38,7 @@ Avoid using device filenames as unique IDs. Content hash identifies identical *b
 
 ```json
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "id": "record-<stable-id>",
   "audio": {"sha256": "<64 hex>", "relative_path": "originals/sha256/...", "size_bytes": 1234},
   "sources": [{"device": "kodak-vrc550", "source_filename": "original.WAV", "imported_at": "2026-11-01T18:00:00+02:00"}],
@@ -52,9 +52,31 @@ Avoid using device filenames as unique IDs. Content hash identifies identical *b
   "transcriptions": [],
   "corrections": [],
   "derived_items": [],
-  "processing": {"transcription": "pending"}
+  "processing": {"transcription": "pending", "items": "pending"}
 }
 ```
+
+### Items, `items.toml` and `cloud-sends.jsonl` (schema 4, ADR 0006)
+
+After `va items` a Record holds Items in `derived_items`, one object per Item, and one `items_run` object. The values below are fictional.
+
+```json
+{
+  "derived_items": [
+    {"id": "it-1", "type": "todo", "other_name": null, "span": "need to call Sam", "summary": "Call Sam",
+     "unsure": false, "start": 12.4, "end": 15.0, "decision": "open"}
+  ],
+  "items_run": {"created_at": "2026-12-02T12:00:00+02:00", "transcription_id": "tr-1", "where": "local",
+                "model": "qwen3:14b", "reasoning": null, "temperature": 0.2, "prompt": "notes", "name_list": false,
+                "text_quality": "clear", "gist": null,
+                "dropped": {"items_span": 0, "summary_lines": 0, "gist": 0, "todo_questions": 0, "duplicates": 0}},
+  "processing": {"transcription": "done", "items": "done", "items_local": true}
+}
+```
+
+- `processing.items` is `pending`, `done` or `retry_cloud` (a local answer while the cloud switch was on). `items_run` exists exactly when it is `done` or `retry_cloud`. `items_local` is optional (`va local`): that Record never goes to the cloud. `where` is `cloud` or `local`. `decision` is `open` until the owner decides; a decided Item blocks `--again`.
+- `<State root>/items.toml` (strict keys and types): `cloud = false` (default; no command flag turns it on), `cloud_model`, `reasoning`, `local_model`, `ollama_host`, `timeout_seconds`. With `cloud = true` a missing key file `<State root>/privatemode.key` or one with group or other bits stops the run before any send.
+- `<State root>/cloud-sends.jsonl` (mode 600): one line per cloud attempt, also a failed one: `at`, `record`, `model`, `reasoning`, `tokens_in`, `tokens_out`, `attestation`, `error`. Never text.
 
 Examples deliberately contain placeholders and are NOT valid fixture records. Actual `examples/record_example.json` is a valid synthetic example. Ensure timestamps use offset-aware ISO-8601 where known; `recorded_at` cannot automatically equal `imported_at`. Preserve `file_mtime_raw` and original timestamp metadata. Re-transcription must create a new version; correction must not overwrite raw text. Avoid uncontrolled schemas that cannot be migrated.
 

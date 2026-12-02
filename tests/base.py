@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from voice_archive import archive as arch
-from voice_archive import backup, cli
+from voice_archive import backup, cli, cloud
 
 REPO = Path(__file__).resolve().parent.parent
 EET = timezone(timedelta(hours=2))
@@ -34,6 +34,10 @@ def _no_real_runner():
     raise AssertionError("a test tried to run real restic or rclone")
 
 
+def _no_real_helper():
+    raise AssertionError("a test tried to run the real Privatemode helper")
+
+
 def make_model_folder(folder: Path, weights: bytes = b"hello") -> Path:
     """A fake CTranslate2 model folder with the three files the backend requires."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -52,6 +56,9 @@ class ArchiveTestCase(unittest.TestCase):
         runner = mock.patch.object(backup, "default_runner", _no_real_runner)
         runner.start()
         self.addCleanup(runner.stop)
+        helper = mock.patch.object(cloud, "default_helper_command", _no_real_helper)  # never a real send
+        helper.start()
+        self.addCleanup(helper.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()

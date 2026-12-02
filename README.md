@@ -72,7 +72,7 @@ Import options: `--device NAME` (default `unknown`), `--recursive` (sub-folders;
 ### Timeline and recorder time (M0.6)
 
 ```bash
-voice-archive migrate --dry-run     # older Records: show the move to schema 3
+voice-archive migrate --dry-run     # older Records: show the move to schema 4
 voice-archive migrate               # explicit, logged in history/changes.jsonl
 voice-archive timeline              # copies ordered by Recorded time
 voice-archive timeline --rebuild    # recopy everything
@@ -112,6 +112,16 @@ voice-archive sample [--seed N]          # write <Archive root>/labels/sample.js
 ```
 
 Picks the 30 clips of the labelled test (ADR 0005) from Record metadata and freezes them in `<Archive root>/labels/sample.jsonl` (folder mode 700, file mode 600): 15 short (up to 15 s), 10 medium (over 15 s up to 60 s), 5 long, split into 10 development and 20 test clips, at most 2 hours of audio, 5 of them marked as no-item candidates. The pool is the Records with a done Transcription and a known length (Record duration, else the audio header, else the end of the last segment). The command prints counts and ids only, never text. It refuses to replace an existing sample without `--force`, and refuses `--force` while other files are in `labels/`. A group that cannot be filled stops the run and writes nothing. Run `--dry-run` first: the rules are in `src/voice_archive/sampling.py` and in `docs/LOG.md`.
+
+### Items (ADR 0006)
+
+```bash
+voice-archive items --pending [--limit N]      # Records with a Transcription and no Items yet
+voice-archive items --again <ids>|--all        # replace stored Items (stops on a decided Item)
+voice-archive local <ids>  [--off]             # keep a Record on the local model; never sent to the cloud
+```
+
+`items` reads the newest Transcription (never a Correction) and writes Items, Summary lines and a gist into the Record. The default model is local (`qwen3:14b` through Ollama on 127.0.0.1). Privatemode is used only when `<State root>/items.toml` has `cloud = true`; it is `false` by default and no flag turns it on. The cloud needs `cd node/privatemode && npm ci` once, and a key file `<State root>/privatemode.key` with mode 600. After a cloud failure the Record and the rest of the run go local. The command prints ids, counts and model names only, never text. `show` lists the Items. Exit 1 when a Record stayed pending, 2 when the key check stops the run.
 
 ### Tests
 
