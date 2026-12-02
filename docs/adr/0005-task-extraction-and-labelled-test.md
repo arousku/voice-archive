@@ -354,3 +354,27 @@ The block starts with: "Examples. They show the format and what to keep and skip
 - One run; the key stays.
 
 - Result (2026-12-02): 17 requests, reasoning 0, temperature 0.2 sent; 22 items, 20 summary lines shown after the span check and guard (guard dropped 2 summaries and 1 gist; span not in text 0; unclear 3). Agent marks against the Corrections (rec-a6ed50e5dbc87e21 left out as before; unsure = not true), 19 judged: **14 true (74%)**, against (f) 17 of 20 (85%). Non-true: rec-2395563207abf5cb x2 ("Zade" copied from the text; the Correction says Sade; one line also unsure), rec-8a780d2302882629 ("berry gummies" for Marianne candies), rec-b0fd2a619d6ed8e8 (unsure), rec-332c9d6402682b5a (cottage for a gift, unsure). The rule needs at least 90% (at most 1 non-true line): **fails, even if the owner overturns the unsure marks (15 of 19, 79%)**. The examples did not help; the run is worse than (f). Cost well under EUR 0.01.
+
+### Amendment 2026-12-02 (o): scene Items for speech to a child, prompt `scenes` (PROPOSED, waits for the owner's "approved")
+
+Status: **PROPOSED.** Design from owner grilling 2026-12-02 (Q1-Q10, owner said yes to all). Local only: qwen3:14b, `cloud` stays false. Reason: the first real `va items` run (LOG 2026-12-02) split rec-0581817fcf934098 (an adult speaking to the child) into 6 noise Items, and typed rec-0329d5af68023b80 as `memo`, not `memory`.
+
+Design:
+- Q1. The model detects speech to a child. No owner mark, no code heuristic.
+- Q2. A new answer field plus a code rule, not a prompt rule only: the code enforces one Item per scene.
+- Q3. The unit is a scene (a passage of speech to a child), not the whole recording: a 30-minute clip can hold several separate memories. A scene Item has `"scene": true`, `type` `memory`, and two short exact quotes `span_start` and `span_end`. The code builds the span from the start quote to the end quote, and the times from the segments. A short clip can be one scene over the whole text.
+- Q4. The scene summary is one `notes`-style line that names the activity. The guard checks it against the full scene span.
+- Q5. Type definitions in the prompt: `memory` is something that happened, or a family moment recorded as it happens (for example what a child says or does); `memo` is the speaker's own thought, idea or note to self. Prompt only, no code rule.
+- Q6. New prompt name `scenes`. Stored Items stay. After a pass, the owner reruns the 3 Records of the first run with `va items --again`. A Record with a decided Item is never replaced (existing rule).
+- Q7. Every new Item gets `"scene": true|false`; a missing key reads as false. The span is stored, the anchors are not. No schema 5, no `va migrate` (`records.py` checks only a list of objects). `va show` prints `[memory, scene]`.
+- Q8. Failures: an anchor not in the text, an end before the start, or no match drops the scene Item, counted as `scene_anchor` in `items_run.dropped`; the other Items stay. A repeated anchor: the first start match and the first end match after it. Overlapping scenes: the longer one stays. An Item whose span is fully inside a valid scene is dropped, counted as `in_scene`.
+- Q9. Test: unit tests with fictional text and fake answers first (valid scene, missing anchor, reversed anchors, overlap, Item inside a scene, `va show`). Then a local trial through `scripts/summary_trial.py --prompt scenes` (qwen3:14b), not through `va items`, so stored Items do not change. Clips: rec-0581817fcf934098, rec-0329d5af68023b80, rec-04f9fd292ae8b6db, the 17 trial clips, and one long clip with a child scene if the owner names one. The owner runs it, or the agent on the owner's explicit "run it"; only the owner judges the text.
+
+Pass rule, fixed before the run (Q10). Two arms on the same clips and model: `notes` (baseline) and `scenes`. `scenes` passes only if all hold:
+1. rec-0581817fcf934098 gives exactly 1 Item: a scene `memory` with a true summary.
+2. rec-0329d5af68023b80 gives a `memory`, not a `memo`.
+3. rec-04f9fd292ae8b6db still gives its 1 useful `memory`.
+4. On the 17 clips, 0 scenes where the owner sees no child scene.
+5. On the 17 clips, `scenes` has at most 1 fewer true line than `notes`.
+
+A pass is not adopted by itself: `DEFAULT_PROMPT = "scenes"` needs the owner's written approval. On a fail, `notes` stays the default.
