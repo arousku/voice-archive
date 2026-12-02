@@ -12,7 +12,7 @@ from pathlib import Path
 from . import archive as arch
 from . import records as rec
 from .records import RECORD_SCHEMA, RecordError
-from . import asr, backup, backup_log, benchmark, correct, importer, items, local, migrate, reading, restore_test, sampling, timeline, transcribe, verify as verifier
+from . import asr, backup, backup_log, benchmark, cloud, correct, importer, items, local, migrate, reading, restore_test, sampling, timeline, transcribe, verify as verifier
 from . import name_list as names
 
 
@@ -359,7 +359,10 @@ def cmd_show(args: argparse.Namespace) -> int:
 
 
 def cmd_items(args: argparse.Namespace) -> int:
-    """Items from the newest Transcription, with the local model (ADR 0006). Prints ids and counts, never text."""
+    """Items from the newest Transcription (ADR 0006). Prints ids and counts, never text.
+
+    The cloud is used only when items.toml says `cloud = true`; no flag turns it on (plan Q3).
+    """
     if args.pending == bool(args.again):
         raise arch.ArchiveError("use exactly one of --pending or --again")
     if args.again and bool(args.ids) == args.all:
@@ -370,20 +373,27 @@ def cmd_items(args: argparse.Namespace) -> int:
         raise arch.ArchiveError("--limit works only with --pending")
     archive = arch.open_archive(_require_root(args))
     migrate.require_current_schema(archive, "items")
-    client = items.ollama_client()  # refuses a host that is not this machine
+    config = cloud.load_config()
+    client = items.ollama_client(config.ollama_host)  # refuses a host that is not this machine
+    route = cloud.route(config)  # with cloud = true: key and send-log checks before any send (exit 2)
     if backup_log.last_good_backup(archive.root, backup.configured_repo()) is None:
         print(backup.NOT_PROTECTED)
     if args.pending:
-        ids = items.select_pending(archive, args.limit)
+        ids = items.select_pending(archive, args.limit, cloud_on=route is not None)
     else:
         ids = items.select_all(archive) if args.all else args.ids
     if not ids:
         print("0 Record(s) to run")
         print(backup_log.status_line(archive, backup.configured_repo()))
         return 0
-    print(f"{len(ids)} Record(s), local model {items.DEFAULT_MODEL}", flush=True)
+    if route is None:
+        print(f"{len(ids)} Record(s), local model {config.local_model}", flush=True)
+    else:
+        print(f"{len(ids)} Record(s), cloud {route.model} (reasoning {route.reasoning}), "
+              f"fallback local model {config.local_model}; each send is logged in {route.log_path}", flush=True)
     try:
-        outcomes = items.run_items(archive, ids, bool(args.again), client, notice=lambda line: print(line, flush=True))
+        outcomes = items.run_items(archive, ids, bool(args.again), client, model=config.local_model,
+                                   notice=lambda line: print(line, flush=True), cloud=route)
     except KeyboardInterrupt:
         print("interrupted: the current Record is left as it was")
         print(backup_log.status_line(archive, backup.configured_repo()))
@@ -564,7 +574,8 @@ def build_parser() -> argparse.ArgumentParser:
     shw.add_argument("--all", action="store_true", help="print the text of every version")
     shw.set_defaults(func=cmd_show)
 
-    itm = sub.add_parser("items", help="make Items and Summary lines from the Transcription with the local model (ADR 0006)")
+    itm = sub.add_parser("items", help="make Items and Summary lines from the Transcription (local model; Privatemode "
+                                       "only with cloud = true in items.toml, ADR 0006)")
     _archive_arg(itm)
     itm.add_argument("ids", nargs="*", help="Record ids (with --again)")
     itm.add_argument("--pending", action="store_true", help="Records with a Transcription and no Items yet")

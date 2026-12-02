@@ -1,8 +1,9 @@
 """Items from machine text (ADR 0006, slice 1b): the `notes` prompt, the answer parser, the span check and the guard.
 
 Moved from scripts/summary_trial.py (plan Q9); the script imports them from here. `run_items` is the product path:
-the newest Transcription goes to a local Ollama, the checked Items are stored in the Record. Nothing here prints or
-logs transcript text. A Correction never goes to a model (ADR 0006 Q8).
+the newest Transcription goes to Privatemode (when the switch in items.toml is on, slice 1c) or to a local Ollama,
+and the checked Items are stored in the Record. Nothing here prints or logs transcript text. A Correction never
+goes to a model (ADR 0006 Q8).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable
 
+from . import cloud as cloud_mod
 from . import migrate, name_list, store
 from . import records as rec
 from .archive import Archive, ArchiveError, append_change, atomic_write_bytes, dumps_json, lock_with_wait
@@ -539,6 +541,8 @@ class Outcome:
     items: int = 0
     dropped: dict | None = None
     tokens: tuple[int, int] | None = None
+    where: str = "local"
+    retry_cloud: bool = False  # a local answer while the switch is on: the next run with the cloud replaces it
 
 
 def _now() -> str:
@@ -550,8 +554,12 @@ def newest_transcription(record: dict) -> dict | None:
     return record["transcriptions"][-1] if record["transcriptions"] else None
 
 
-def select_pending(archive: Archive, limit: int | None = None) -> list[str]:
-    """Ids of Records with a `done` Transcription and `processing.items` pending, in file order."""
+def select_pending(archive: Archive, limit: int | None = None, cloud_on: bool = False) -> list[str]:
+    """Ids of Records with a `done` Transcription and `processing.items` pending, in file order.
+
+    With the switch on, `retry_cloud` Records count too (plan Q2).
+    """
+    wanted = ("pending", "retry_cloud") if cloud_on else ("pending",)
     ids = []
     for path in rec.record_files(archive):
         try:
@@ -560,7 +568,7 @@ def select_pending(archive: Archive, limit: int | None = None) -> list[str]:
             ids.append(path.stem)  # reported as an error per Record, so the run cannot look clean
             continue
         processing = record["processing"]
-        if processing.get("transcription") == "done" and processing.get("items") == "pending":
+        if processing.get("transcription") == "done" and processing.get("items") in wanted:
             ids.append(record["id"])
     return ids[:limit] if limit is not None else ids
 
@@ -664,33 +672,55 @@ def _decided(record: dict) -> bool:
     return any(item.get("decision", "open") != "open" for item in record["derived_items"])
 
 
-def _eligible(record: dict, again: bool) -> str | None:
-    """Why a Record is skipped, or None."""
+def _eligible(record: dict, again: bool, cloud_on: bool = False) -> str | None:
+    """Why a Record is skipped, or None. A rerun (--again, or retry_cloud) never replaces a decided Item (Q10)."""
     processing = record["processing"]
     if processing.get("transcription") != "done" or newest_transcription(record) is None:
         return "no Transcription yet"
-    if not again and processing.get("items") != "pending":
+    state = processing.get("items")
+    rerun = again or (cloud_on and state == "retry_cloud")
+    if not rerun and state != "pending":
         return "Items already done"
-    if again and _decided(record):
+    if rerun and _decided(record):
         return "an Item has a decision; Items kept"
     return None
 
 
+@dataclass
+class _Run:
+    """What stays the same for one run, and the one thing that changes: the cloud is down for the rest of it."""
+
+    again: bool
+    client: Callable
+    notice: Callable[[str], None]
+    model: str
+    names: object
+    list_words: list[str] | None
+    lock_wait: float
+    sleep: Callable[[float], None]
+    cloud: cloud_mod.CloudRoute | None
+    cloud_down: bool = False
+
+
 def run_items(archive: Archive, ids: list[str], again: bool, client, notice: Callable[[str], None] = print,
               model: str = DEFAULT_MODEL, lock_wait: float = LOCK_WAIT_SECONDS,
-              sleep: Callable[[float], None] = time.sleep) -> list[Outcome]:
-    """Local Items for the Records in `ids`. With again=False only `pending` Records are touched.
+              sleep: Callable[[float], None] = time.sleep,
+              cloud: cloud_mod.CloudRoute | None = None) -> list[Outcome]:
+    """Items for the Records in `ids`. With again=False only `pending` (with the cloud also `retry_cloud`) Records.
 
+    `cloud` None means the switch is off: every Record goes to the local model `model`. With a route, a Record
+    without the `local` flag goes to the cloud first. After an offline, attestation, timeout, API or setup failure
+    the rest of the run goes local; a bad answer sends only that Record local (plan Q5).
     The model runs without the archive lock. Each write takes the lock and reads the Record again.
     KeyboardInterrupt propagates; the Record being worked on is left as it was.
     """
     migrate.require_current_schema(archive, "items")
     names = name_list.load(archive.root, notice=notice)  # a broken list stops the run before the first call
-    list_words = names.words() if names else None
+    run = _Run(again, client, notice, model, names, names.words() if names else None, lock_wait, sleep, cloud)
     outcomes = []
     for rec_id in ids:
         try:
-            outcome = _one(archive, rec_id, again, client, notice, model, names, list_words, lock_wait, sleep)
+            outcome = _one(archive, rec_id, run)
         except OSError as exc:  # atomic writes: the Record file is old or new, never half
             outcome = Outcome(rec_id, "error", f"write failed: {exc}")
         outcomes.append(outcome)
@@ -702,7 +732,8 @@ def outcome_line(o: Outcome) -> str:
     """Counts only. Never text."""
     if o.status == "done":
         d = o.dropped or {}
-        parts = [o.record_id, f"local {o.model}", f"items {o.items}",
+        where = f"{o.where} {o.model}" + (" (retry cloud)" if o.retry_cloud else "")
+        parts = [o.record_id, where, f"items {o.items}",
                  f"dropped span {d.get('items_span', 0)} line {d.get('summary_lines', 0)}"]
         extra = {"gist": d.get("gist", 0), "question": d.get("todo_questions", 0), "duplicate": d.get("duplicates", 0)}
         shown = [f"{name} {n}" for name, n in extra.items() if n]
@@ -714,7 +745,27 @@ def outcome_line(o: Outcome) -> str:
     return f"{o.record_id}  {o.status}" + (f"  ({o.detail})" if o.detail else "")
 
 
-def _one(archive, rec_id, again, client, notice, model, names, list_words, lock_wait, sleep) -> Outcome:
+_FALLBACK_NOTICE = {
+    "attestation": "WARNING: Privatemode attestation failed; not retried. The rest of this run uses the local model.",
+    "setup": f"the cloud helper could not run (is node installed? run: {cloud_mod.INSTALL_HINT}); "
+             "the rest of this run uses the local model",
+}
+
+
+def _ask_cloud(run: _Run, rec_id: str, messages: list[dict]) -> tuple[dict, tuple[int, int] | None] | None:
+    """The cloud answer, or None when this Record goes local. Sets `cloud_down` for the rest of the run."""
+    try:
+        return run.cloud.call(rec_id, messages, SCHEMA, parse_answer)
+    except cloud_mod.CloudError as exc:
+        if exc.kind == "bad_answer":
+            run.notice(f"{rec_id}  cloud answer not usable; this Record uses the local model")
+        else:
+            run.cloud_down = True
+            run.notice(_FALLBACK_NOTICE.get(exc.kind, f"cloud {exc.kind}; the rest of this run uses the local model"))
+        return None
+
+
+def _one(archive: Archive, rec_id: str, run: _Run) -> Outcome:
     path = rec.find_record_path(archive, rec_id)
     if path is None:
         return Outcome(rec_id, "error", "no such Record")
@@ -722,50 +773,64 @@ def _one(archive, rec_id, again, client, notice, model, names, list_words, lock_
         record = rec.load_record(path)
     except rec.RecordError as exc:
         return Outcome(rec_id, "error", str(exc))
-    why = _eligible(record, again)
+    cloud_on = run.cloud is not None
+    why = _eligible(record, run.again, cloud_on)
     if why:
         return Outcome(rec_id, "skipped", why)
     entry = newest_transcription(record)
     text = entry["text"]
     tokens = None
+    where, model, reasoning, temperature = "local", run.model, "none", TEMPERATURE
     if text.strip():
-        entries = tuple(name_list.matching_entries(text, names)) if names else ()
-        try:
-            data, tokens = _answer(client, local_payload(text, entries, model))
-        except ItemsError as exc:
-            return Outcome(rec_id, "pending", str(exc), model)
+        entries = tuple(name_list.matching_entries(text, run.names)) if run.names else ()
+        answer = None
+        if cloud_on and not run.cloud_down and not record["processing"].get("items_local"):
+            answer = _ask_cloud(run, rec_id, build_messages(text, entries))
+            if answer is not None:
+                where, model, reasoning = "cloud", run.cloud.model, run.cloud.reasoning
+                temperature = cloud_mod.TEMPERATURE
+        if answer is None:
+            try:
+                answer = _answer(run.client, local_payload(text, entries, run.model))
+            except ItemsError as exc:
+                return Outcome(rec_id, "pending", str(exc), run.model)
+        data, tokens = answer
         quality = data["text_quality"]
     else:  # nothing to read: no model call
         entries, quality = (), "empty"
         data = {"text_quality": "empty", "gist": "", "items": []}
-    stored, gist, dropped = build_result(data, entry, list_words)
-    run = {"created_at": _now(), "transcription_id": entry["id"], "where": "local", "model": model,
-           "reasoning": "none", "temperature": TEMPERATURE, "prompt": DEFAULT_PROMPT, "name_list": bool(entries),
-           "text_quality": quality, "gist": gist, "dropped": dropped}
+    stored, gist, dropped = build_result(data, entry, run.list_words)
+    items_run = {"created_at": _now(), "transcription_id": entry["id"], "where": where, "model": model,
+                 "reasoning": reasoning, "temperature": temperature, "prompt": DEFAULT_PROMPT,
+                 "name_list": bool(entries), "text_quality": quality, "gist": gist, "dropped": dropped}
     try:
-        lock = lock_with_wait(archive, lock_wait, sleep, notice)
+        lock = lock_with_wait(archive, run.lock_wait, run.sleep, run.notice)
     except ArchiveError as exc:
         return Outcome(rec_id, "pending", f"{exc}; Items dropped, Record left as it was", model)
     try:
         current = rec.load_record(path)  # read again: a Correction, a Transcription or `va local` may have changed it
-        why = _eligible(current, again)
+        why = _eligible(current, run.again, cloud_on)
         if why:
             return Outcome(rec_id, "skipped", f"{why} (changed meanwhile)")
         if newest_transcription(current)["id"] != entry["id"]:
             return Outcome(rec_id, "pending", "a newer Transcription arrived meanwhile; run again", model)
+        # A local answer while the switch is on gets the retry flag, unless the Record is `local` (ADR 0006 Q11).
+        # An empty text needs no model, so it never waits for the cloud.
+        retry = cloud_on and where == "local" and bool(text.strip()) \
+            and not current["processing"].get("items_local")
         current["derived_items"] = stored
-        current["items_run"] = run
-        current["processing"]["items"] = "done"
+        current["items_run"] = items_run
+        current["processing"]["items"] = "retry_cloud" if retry else "done"
         rec.validate_record(current)
-        append_change(archive, {"at": run["created_at"], "command": "items", "record": rec_id,
-                                "transcription": entry["id"], "where": "local", "model": model,
+        append_change(archive, {"at": items_run["created_at"], "command": "items", "record": rec_id,
+                                "transcription": entry["id"], "where": where, "model": model,
                                 "items": len(stored), "dropped": dropped})
         atomic_write_bytes(path, dumps_json(current))
     except rec.RecordError as exc:
         return Outcome(rec_id, "error", f"{exc}; Items dropped")
     finally:
         lock.__exit__(None, None, None)
-    return Outcome(rec_id, "done", "", model, len(stored), dropped, tokens)
+    return Outcome(rec_id, "done", "", model, len(stored), dropped, tokens, where, retry)
 
 
 def _clock(seconds: float) -> str:
