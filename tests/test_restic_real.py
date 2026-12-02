@@ -56,6 +56,20 @@ class RealResticTests(ArchiveTestCase):
         self.assertIn("2 Originals match their hash", out)
         self.assertIn("0 Records added, 0 changed, 0 missing", out)
 
+    def test_name_list_is_in_the_snapshot_and_restore_test_compares_it(self):
+        name_list = self.root / "name-list.txt"
+        name_list.write_text("Aino: fictional child\n", encoding="utf-8")  # fictional entry
+        name_list.chmod(0o600)
+        self.assertEqual(self.cli("backup")[0], 0)
+        code, out, _ = self.cli("restore-test")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Name list: unchanged since the Snapshot", out)
+        self.assertNotIn("Aino", out)
+        name_list.write_text("Aino: fictional child, older\n", encoding="utf-8")
+        code, out, _ = self.cli("restore-test")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Name list: changed since the Snapshot (run backup)", out)
+
     def test_import_works_on_a_restored_archive(self):
         self.assertEqual(self.cli("backup")[0], 0)
         restored = self.tmp / "restored"

@@ -21,6 +21,7 @@
 | D-05 | D | S24 may be a secondary recorder feeding same PC pipeline; do not build an Android ASR app yet | Android folder access and shortcut tests later |
 | D-06 | D | Existing Google Calendar may receive *user-confirmed* drafts; no blind writes | M4 calendar handoff test |
 | D-07 | D | No EGM plugin for M1 (was U-09). Use a manual fresh-session review at the end of M1. | M1 end review |
+| D-08 | D | Voikko not used; the guard keeps a hand-written stem list. Reason: system library dependency and word-sense ambiguity (kuusi = six or spruce). Revisit only if the stem list fails on new clips. | Guard results on new clips |
 | U-01 | U | Actual Kodak file format, filenames, metadata timestamps, charging/USB access | Inspect a user-selected *nonprivate* short test recording locally |
 | U-02 | U | GPU/CPU transcription backend accuracy and speed on colloquial Finnish | M2 measurements |
 | U-03 | U | Obsidian vs local browser daily UX | M3 synthetic vault pilot |

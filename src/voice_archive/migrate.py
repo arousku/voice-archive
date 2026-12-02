@@ -15,10 +15,11 @@ def _now() -> str:
 
 
 def migrate(archive: Archive, dry_run: bool = False) -> list[tuple[str, int, dict, dict]]:
-    """Move schema 1 and 2 Records to schema 3.
+    """Move schema 1, 2 and 3 Records to schema 4.
 
     Return (record id, old schema, old time, new time) per Record. Only 1 -> 2 recomputes the time block;
-    2 -> 3 drops the unused processing.preservation (ADR 0004). Every Record is checked before any write.
+    2 -> 3 drops the unused processing.preservation (ADR 0004). 3 -> 4 sets processing.items = pending
+    (ADR 0006) and stops when a Record already has derived_items. Every Record is checked before any write.
     """
     if dry_run:
         return [plan[:4] for plan in _plan(archive)]
@@ -44,12 +45,18 @@ def _plan(archive: Archive) -> list[tuple]:
         if old_schema == 1:
             record["time"] = rec.compute_time(record["sources"], checks, old_time.get("event_at"))
         processing = record["processing"]
-        if processing.get("transcription") != "pending" or record.get("transcriptions") or record.get("corrections"):
+        if old_schema < 3 and (processing.get("transcription") != "pending" or record.get("transcriptions")
+                               or record.get("corrections")):
             raise ArchiveError(f"{record['id']}: schema {old_schema} Record already has transcription data; "
                                "migrate does not know its format. Nothing was changed.")
+        if record.get("derived_items"):
+            raise ArchiveError(f"{record['id']}: schema {old_schema} Record already has derived_items; "
+                               "migrate does not know their format. Nothing was changed.")
         removed = {}
         if "preservation" in processing:
             removed["processing.preservation"] = processing.pop("preservation")
+        processing["items"] = "pending"
+        record.setdefault("derived_items", [])
         record["schema_version"] = rec.RECORD_SCHEMA
         rec.validate_record(record)
         plans.append((record["id"], old_schema, old_time, record["time"], path, record, removed))

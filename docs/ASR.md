@@ -40,9 +40,10 @@ multilingual = false       # true: detect the language again for every 30 s wind
 beam_size = 5
 vad_filter = true
 condition_on_previous_text = true  # false: less repetition looping, text less consistent across windows
+name_list = false          # true: <Archive root>/name-list.txt as hotwords (see "Name list and hotwords")
 ```
 
-`--model`, `--device`, `--language`, `--multilingual` and `--languages` on the command override the file. `condition_on_previous_text` has a flag on `benchmark` only (below). A new entry stores it in `settings` only when it is `false`; a missing key means `true`, the faster-whisper default.
+`--model`, `--device`, `--language`, `--multilingual` and `--languages` on the command override the file. `condition_on_previous_text` has a flag on `benchmark` only (below). `name_list` has `--name-list/--no-name-list` on `transcribe` and `--name-list on,off` on `benchmark`. A new entry stores it in `settings` only when it is `false`; a missing key means `true`, the faster-whisper default.
 With `device = "auto"` the code tries CUDA first. If CUDA fails, it prints one warning line and uses the CPU with int8. The CPU runs about 2 times real time, so one hour of audio takes about 2 hours.
 
 ## Transcribe
@@ -118,15 +119,65 @@ voice-archive benchmark --archive "$VOICE_ARCHIVE_ROOT" <id> --models large-v3-t
 Defaults: `--models large-v3,large-v3-turbo` and `--vad on,off`. Each model loads once. Every clip runs with each VAD setting.
 
 - Report: `<State root>/benchmarks/benchmark-YYYYMMDD-HHMMSS.md`, mode 600 in a mode-700 folder.
-- The report holds transcript text. Read it on the PC. Do not paste it into a coding assistant, an issue or a log.
-- Stdout shows counts and timings only.
+- The report holds transcript text. Read it on the PC. Never paste it into an issue or a log; a coding assistant only for a task the owner approves (AGENTS.md).
+- Stdout shows counts, timings and WER numbers only. Neither stdout nor the report holds Correction text.
 - The benchmark changes no Record. It takes no lock and writes no `changes.jsonl` entry.
 - Ctrl-C writes a partial report marked INTERRUPTED.
 - `--no-condition-on-previous-text` runs every clip with the previous-text prompt off. Use it when a transcript repeats the same sentence (a decoding loop). The report header shows the value. Compare two reports by hand: one run with the flag, one without.
 - Compare the text with the audio by ear. Note word errors, names and numbers. Then choose the default model and VAD in `asr.toml`.
 - If both models make many Finnish errors, a Finnish fine-tune is the next step (ADR 0004). Ask first.
 
+### WER against your Corrections
+
+`benchmark` measures the WER of each run against the newest Correction of each Record. A Record without a Correction gets no WER. Stdout and the report show two numbers per run, and a total per model, setup and VAD:
+
+- `WER 23.5% (8/34)`: 8 wrong, missing or extra words for 34 words in the Correction. Case and punctuation count.
+- `norm`: the same without case, and without punctuation at the start and end of a word. `linja-auto` stays one word.
+- The total is the sum of word errors over the sum of words, so a long clip weighs more than a short one. It uses only the clips that have a Correction and a good run in every group ("over k of n clips").
+- A decoding loop can give more than 100%. A run with no text gives 100%.
+
+Rules for a Correction:
+
+- Write the words as said (colloquial Finnish). WER never changes colloquial words to standard Finnish.
+- Put speech to someone else in the middle, such as to a pet, in `( … )`. The words count; the parentheses do not. Any other mark counts as words.
+
+No rule removes these WER sources: digits against number words (`2` / `kaksi`), a compound as one word or as two, and fillers that you kept and Whisper dropped. Do not tune a setting against them.
+
+Bias: each Correction started from one model's text. An error that you did not hear counts as correct for that model. Each clip in the report shows the model that its Correction chain starts from, and the date of the Correction. A Correction from before 2026-11-28 can hold standard Finnish forms. Compare the WER of those clips with the newer clips before you trust a small difference between models.
+
 MP3 input through `faster-whisper` is first tested at this gate. The automated tests use WAV only.
+
+### Name list and hotwords
+
+The Name list holds the words that your family uses for one person, place or thing (GLOSSARY). `transcribe` and `benchmark` can give these words to Whisper as `hotwords`. Decisions: ADR 0004, amendment 2026-11-28.
+
+Write the file by hand: `<Archive root>/name-list.txt`, mode 600.
+
+```text
+# word: short note on who or what it is
+Aino: the eldest child
+Pikku-Myy: the cat
+```
+
+- One entry per line. A word is one token: letters and digits, with inner hyphens or apostrophes. Use base forms only.
+- The note is required. `hotwords` does not use it; the later LLM step does.
+- An error names the line number and the reason, never the text. A file over 64 KB stops the run.
+- The file is as private as the recordings. It is in the Snapshot. Never paste it into an issue or a log; a coding assistant only for a task the owner approves (AGENTS.md).
+
+Compare with and without the list on your corrected clips:
+
+```bash
+voice-archive benchmark --archive "$VOICE_ARCHIVE_ROOT" <id>... --models large-v3 --vad on --name-list on,off
+```
+
+- `+names` in the setup label means the list was on. The model loads once.
+- `names k/n +x`: the Correction has n Name list words (an inflected form counts for its base form), and the run has k of them. x counts the names that the run added: per list word, the run count minus the Correction count, when that is more than 0. A clip with no names can show `0/0 +1`. The totals line sums all three.
+- Stdout and the report header show the word count, the token count and a hash prefix, never a word.
+- Whisper reads `hotwords` as earlier speech, not as a word bonus. It can write a name in a clip where nobody said one, mainly in short or silent clips. Check the WER of the clips with no names in both groups.
+- The `off` group must give the same WER as a run without the flag. If it does not, compare `on` with the `off` group of the same report.
+- At most 223 tokens fit (about 50 names). Each run prints the count. At 180 tokens it warns; over 223 it stops, because the engine would cut the list without a message.
+
+Only after the benchmark shows a gain, switch it on for `transcribe`: add `name_list = true` to `asr.toml`, or use `transcribe --name-list`. A new Transcription then stores the exact `hotwords` string and `name_list_sha256` in its `settings`. Older Transcriptions do not change. A re-run with `transcribe --again` is your choice per Record.
 
 ## Troubleshooting
 

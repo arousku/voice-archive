@@ -184,7 +184,7 @@ class BackendTranscribeTests(BackendBase):
         _, audio, kwargs = model.runs[-1]
         self.assertEqual(audio, str(self.tmp / "a.mp3"))
         self.assertEqual(kwargs, {"language": "fi", "multilingual": False, "beam_size": 2, "vad_filter": True,
-                                  "condition_on_previous_text": True})
+                                  "condition_on_previous_text": True, "hotwords": None})
 
     def test_error_during_iteration_sets_failed(self):
         model = fake_model(segments=[Seg(0.0, 1.0, "a", -0.1, 0.1)] * 3, fail_after=1)

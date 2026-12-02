@@ -159,13 +159,13 @@ class MigrationTests(ArchiveTestCase):
         self.assertEqual(report.problems, [])
         self.assertIn("1 record(s) use an older schema: run `voice-archive migrate`", report.notes)
 
-    def test_migrate_moves_v1_to_v3_and_keeps_raw_values(self):
+    def test_migrate_moves_v1_to_v4_and_keeps_raw_values(self):
         path, before = self.write_v1()
         result = migrate.migrate(self.archive)
         self.assertEqual([r[:2] for r in result], [(before["id"], 1)])
         after = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual(after["schema_version"], 3)
-        self.assertEqual(after["processing"], {"transcription": "pending"})
+        self.assertEqual(after["schema_version"], 4)
+        self.assertEqual(after["processing"], {"transcription": "pending", "items": "pending"})
         self.assertEqual(after["sources"], before["sources"])
         self.assertEqual(after["audio"], before["audio"])
         self.assertEqual(after["time"], {
@@ -182,7 +182,7 @@ class MigrationTests(ArchiveTestCase):
         self.assertEqual(len(log), 1)
         entry = json.loads(log[0])
         self.assertEqual((entry["command"], entry["record"], entry["old_time"]), ("migrate", before["id"], V1_TIME))
-        self.assertEqual((entry["from_schema"], entry["to_schema"]), (1, 3))
+        self.assertEqual((entry["from_schema"], entry["to_schema"]), (1, 4))
         self.assertEqual(entry["removed"], {"processing.preservation": "local-only"})
         self.assertEqual(verify.verify(self.archive).notes, [])
         self.assertEqual(migrate.migrate(self.archive), [])  # second run changes nothing
@@ -206,7 +206,7 @@ class MigrationTests(ArchiveTestCase):
         self.write_v1()
         code, out, _ = self.run_cli("migrate", "--archive", str(self.root), "--dry-run")
         self.assertEqual(code, 0)
-        self.assertIn("dry run: 1 record(s) moved to schema 3", out)
+        self.assertIn("dry run: 1 record(s) moved to schema 4", out)
         self.assertIn("-> 2026-11-05T09:15:00+02:00", out)
 
 
@@ -225,7 +225,7 @@ V2_TIME = {
 
 
 class SchemaThreeTests(MigrationTests):
-    """Schema 2 -> 3 (ADR 0004): drop processing.preservation, keep everything else."""
+    """Schema 2 -> 3 (ADR 0004: drop processing.preservation) and on to 4 (ADR 0006), everything else kept."""
 
     def write_v2(self, data=b"hello", sha=SHA_HELLO, **processing):
         path, record = self.write_v1(data=data, sha=sha)
@@ -241,19 +241,19 @@ class SchemaThreeTests(MigrationTests):
         snap.pop(".lock", None)
         return snap
 
-    def test_v2_to_v3_keeps_time_and_logs_removed_value(self):
+    def test_v2_to_v4_keeps_time_and_logs_removed_value(self):
         path, before = self.write_v2()
         result = migrate.migrate(self.archive)
         self.assertEqual(result, [(before["id"], 2, V2_TIME, V2_TIME)])
         after = json.loads(path.read_text(encoding="utf-8"))
-        expected = dict(before, schema_version=3, processing={"transcription": "pending"})
+        expected = dict(before, schema_version=4, processing={"transcription": "pending", "items": "pending"})
         self.assertEqual(after, expected)
         entry = json.loads((self.root / "history" / "changes.jsonl").read_text(encoding="utf-8"))
-        self.assertEqual((entry["from_schema"], entry["to_schema"]), (2, 3))
+        self.assertEqual((entry["from_schema"], entry["to_schema"]), (2, 4))
         self.assertEqual(entry["removed"], {"processing.preservation": "remote-pending"})
         self.assertEqual((entry["old_time"], entry["new_time"]), (V2_TIME, V2_TIME))
 
-    def test_mixed_archive_reaches_v3_once(self):
+    def test_mixed_archive_reaches_v4_once(self):
         p1, _ = self.write_v1()
         p2, _ = self.write_v2()
         snap = self.snapshot(self.root)
@@ -261,7 +261,7 @@ class SchemaThreeTests(MigrationTests):
         self.assertEqual(self.snapshot(self.root), snap)
         self.assertEqual(len(migrate.migrate(self.archive)), 2)
         for path in (p1, p2):
-            self.assertEqual(records.load_record(path)["schema_version"], 3)
+            self.assertEqual(records.load_record(path)["schema_version"], 4)
         self.assertEqual(migrate.migrate(self.archive), [])
         self.assertEqual(verify.verify(self.archive).notes, [])
 
@@ -286,11 +286,11 @@ class SchemaThreeTests(MigrationTests):
         self.assertIn("migrate", str(ctx.exception))
         self.assertEqual(self.unlocked(self.root), snap)
 
-    def test_import_writes_v3(self):
+    def test_import_writes_v4(self):
         self.make("new.mp3", b"fresh")
         importer.import_folder(self.archive, self.src, now=LATE)
         record = records.load_record(records.record_files(self.archive)[0])
-        self.assertEqual((record["schema_version"], record["processing"]), (3, {"transcription": "pending"}))
+        self.assertEqual((record["schema_version"], record["processing"]), (4, {"transcription": "pending", "items": "pending"}))
 
 
 class SchemaThreeValidationTests(MigrationTests):

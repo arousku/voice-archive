@@ -1,19 +1,13 @@
-# HANDOFF (max 40 lines; history goes to docs/LOG.md)
+# HANDOFF (max 40 lines, 4 000 bytes; history in docs/LOG.md)
 
-Milestone: M2 Local Finnish transcription (owner-approved 2026-11-04). M1 closed (ADR 0003).
-Branch: m2-7-reading (s2r, from main 2026-11-21; merge on owner approval). Commit per slice. Push only on owner approval.
+Milestone: M2 Local Finnish transcription (approved 2026-11-04); M3 approved for labelling tools only; M1 closed (ADR 0003).
+Branch: m3-labels (not pushed; voice-1 fast-forwarded 2026-11-30). main = origin/main = d092701. Commit per slice; push only on owner approval.
+Status: summary trial slices A to A6 done (`scripts/summary_trial.py`). Slice B (WER) done; baseline norm 27.8% (101/363). `hotwords` closed (R2, LOG). Slice C done: a default run (no `--prompt`) sends `notes` on a Correction and shows type and span only; a Transcription gets the Listen line, no model. `--think`, any explicit `--prompt` (also `notes`), `--name-list`: test options. Name list in the prompt closed (2 fewer name errors, 3 needed; ADR 0005 2026-11-29).
+Tests (TMPDIR outside /tmp, which holds an empty .git; owner may `rmdir /tmp/.git`): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
-## Slices
-- M1 closed 2026-11-04 (s1a-s1j, F1-F7 fixed, F8 accepted). History: docs/LOG.md, docs/M1_END_REVIEW.md.
-- M2 started 2026-11-04. s2a done (ADR 0004, docs/02, GLOSSARY).
-- s2b done: `[asr]` extra (faster-whisper 1.2.1, av 18.1.0, cuBLAS/cuDNN wheels with ctypes preload). Spike on espeak clip: CUDA fp16 and CPU int8 both exact; CPU about 2x real time. Model large-v3-turbo in State root.
-- s2c done: Record schema 3 + `migrate` (1->2->3; 2->3 drops processing.preservation, logs `removed`). clock-check refuses old-schema Records. Owner migrated the real archive 2026-11-04.
-- s2d done: asr.py (Backend, DummyBackend), transcribe.py, `transcribe` CLI. The CLI has no backend until s2f and never falls back to the dummy (entries are permanent).
-- s2e done: correct.py, `correct`, `show`; RECOVERY.md backup line names transcribe and correct (7 210 bytes). OWNER: update the Bitwarden note.
-- s2f done: asr_faster_whisper.py (asr.toml, local folder + local_files_only, HF_HUB_OFFLINE, CUDA warm-up then CPU int8 fallback), `transcribe --device`. 3 fw-* mutants killed. s2f-delegation: .claude/agents/slice-worker.md + AGENTS.md Delegation.
-- s2g done: benchmark.py, `benchmark <id>... [--models] [--vad] [--device]` (default large-v3,large-v3-turbo and on,off). Private report <State root>/benchmarks/*.md (600 in 700). OWNER before the gate: `hf download Systran/faster-whisper-large-v3 --local-dir ~/.local/state/voice-archive/models/large-v3`.
-- s2h done (docs/ASR.md). s2i done: `path <id>...` prints the Original path. M2 mutation run done: 127 mutants, only store-skip-fsync survives (docs/LOG.md).
-- s2j to s2m done and merged into main 2026-11-17: language auto/multilingual/limit, benchmark language lists + per-window trace, `benchmark --no-condition-on-previous-text` (worse on the 30-min clip; default stays true), entry `language`. Owner benchmark of a 30-min walk clip: VAD on is better; 3 places of repeated sentences stay (accepted). M2 end review done 2026-11-17 (docs/M2_END_REVIEW.md). Fixes on branch m2-6-review-fixes: s2n done (F1, F4, F6), s2o done (`correct` waits for the lock and saves a rescue file, F2, F5), s2p done (F3 model files, F7 tests, F8: 25 new mutants, 152 in all; 323 tests pass), s2q done (F9 docs and wording). Next: merge to main on owner approval, then asr.toml and `transcribe --pending`. Then: owner sets asr.toml (large-v3, auto, languages fi+cs, vad_filter true), then `transcribe --pending` (76 new Records wait). Ideas: pause-chunking (M3+), hide repeats in a display view (M3+), Canary, diarization. 2026-11-19: M3/M4 design agreed (ADR 0005, docs/research/labelled-test-plan.md, local-llm-task-lines.md). `transcribe --pending` done 2026-11-19 (108 done, 2395 s), backup ed737841 ok. 2026-11-21 s2r done: `reading <id>...|--all|--sample N|--clean` writes HTML pages (segments click to play, audio copy) to <State root>/reading/; owner first run tests Windows-browser playback from WSL. Next session: owner reads a few Records with `reading`, then write the one-page labelling guide with the owner (Sonnet 5.5, medium, inline), then sampling, labels validator and scoring slices; build only after the owner approves M3. Owner reads a few results first (no text in agent sessions).
+## Next
+0. ADR 0006 APPROVED 2026-12-02 (Privatemode GLM-5.3-Flash `none` + Name list, fallback qwen3:14b). Slice 1 grilled 2026-12-02 (Q1-Q15 yes). NEXT: owner go on docs/plans/2026-12-02-slice-1-items.md, then sub-slices 1a-1d (1a adds schema 4: owner runs `va migrate`). Pushed to d1c01c4.
+1. OWNER: try a default run on one Record with a Correction and one without (a coding agent never runs it). Then choose the next work: M3 slices 3-5 (parked) or reopen the remote ceiling test (deferred, ADR 0005).
 
 ## Decisions (owner-confirmed, copy literally)
 - M0/M0.6: docs/LOG.md, GLOSSARY.md, docs/adr/0001. 2026-11-03 M1 grilling: docs/adr/0002, 0003, docs/02 M1 section.
@@ -26,15 +20,16 @@ Branch: m2-7-reading (s2r, from main 2026-11-21; merge on owner approval). Commi
   - Recovery kit in owner's Bitwarden (+ optional paper); never in pCloud.
   - processing.preservation stays unused; remove at next schema change.
   - s1c: password file not mode 600 (group/other bits) = hard stop. Owner confirmed 2026-11-03: keep the hard stop.
+- 2026-11-22: in ADR 0005 amendment 2026-11-30 (word for word; gist clause replaced).
+- 2026-11-28: a Correction keeps the words as said (colloquial, not standard Finnish). Slice B reports strict WER and WER without case and punctuation. WER method: LOG slice B. Names slice: ADR 0004 amendment 2026-11-28.
 
 ## Open gaps
-- restic 0.16.4, rclone v1.60.1. Snapshot paths are absolute; restore with `<id>:<root path>`. Excludes must be absolute. Exit 3 = incomplete. Details: docs/LOG.md.
-- Removal slice must align AGENTS.md "Keep original audio authoritative" with ADR 0002.
-- 349 tests pass (0 skipped with restic, model and espeak-ng present). MP3 through faster-whisper is first exercised at the owner's benchmark gate (espeak gives WAV only). The entry records the faster-whisper version, not ctranslate2. M1 close mutation run (after s1j): 115 mutants, 0 unexpected survivors (only store-skip-fsync; real-restic tests skipped).
-- restore-test logs nothing; no record of the last good restore-test. `restic check` does not read all data; the full restore does.
-- `backup` shows no live progress. Ctrl-C can leave a stale restic lock (RECOVERY.md covers `restic unlock`).
-- Kit: RECOVERY.md goes in a Bitwarden note. The limit is 10 000 characters of the ENCRYPTED value (about 7 400 bytes of text); tests/test_docs_size.py checks it (7 210 bytes now). Setup, backup and restore-test moved to docs/BACKUP.md. Owner pasted the 7 185-byte version into Bitwarden 2026-11-04.
-- Kit: GitHub login listed (private repo). Bitwarden 2FA recovery code outside Bitwarden is advice in RECOVERY.md, not a decision: owner to confirm.
-- Windows lock (msvcrt) and Windows paths untested.
-- ADR 0004 gap, agent's choice in s2d: `--again` failing on a `done` Record writes nothing (state stays done, no transcription_error). Owner to confirm.
-- s2e choices (agent): empty text adds nothing, so a Record cannot be corrected to "no text". Owner to confirm. (s2o: `correct` now waits up to 60 s for the lock, then saves the text to a rescue file.)
+- Removal slice: align AGENTS.md "Keep original audio authoritative" with ADR 0002.
+- `restore-test` logs nothing: no record of the last good one.
+- Windows lock (msvcrt) and Windows paths untested. `backup` shows no live progress.
+- The entry records the faster-whisper version, not ctranslate2.
+- OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes since s2e; the note has the 7 185-byte copy).
+- OWNER to confirm (agent choices): Bitwarden 2FA recovery code outside Bitwarden (advice in RECOVERY.md); `--again` failing on a `done` Record writes nothing (ADR 0004 gap, s2d); empty text adds no Correction (s2e).
+- `sample` not yet run on the real archive: owner runs `va sample --dry-run` first. OWNER to confirm the agent choices in LOG 2026-11-21 (M3 slice 2).
+- Speakers merge (no speaker info): decide on a local diarization test (ADR 0004). Name spelling in lines (owner ideas, LOG 2026-11-30).
+- M3 slices 3-5 (label format, `label` page, scoring tool): parked since 2026-11-21. Slice 3 updates labelling-guide and pass-mark words to memory/todo/memo (ADR 0005 2026-11-30).

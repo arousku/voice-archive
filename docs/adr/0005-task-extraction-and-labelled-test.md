@@ -24,3 +24,333 @@ Mind map, flowchart and graph views; Obsidian vs a local page; links between ite
 ## Order
 
 1. Sampling script. 2. Labels format and validator. 3. Counts-only scoring tool. A one-page labelling guide is written with the owner first. Extraction slices wait for the labels and the owner's transcription run. M3 and M4 stay separate milestones with their own owner approval.
+
+### Amendment 2026-11-21: labelled test and labelling tools (owner grilling Q1-Q16)
+
+Evidence (counts only, no text): the owner read 16 different clips on `reading` pages. By length: up to 10 s, 6 of 6 clips have only the owner speaking (`solo`); 23 to 31 s, 1 of 4; over 50 s, 0 of 6. In all, 7 of 16 are `solo`. On the 7 `solo` clips the owner estimated about 85% of the words correct (range 60 to 100%); all are Finnish. Every clip with Czech was a `family` clip. Child speech and muffled speech failed. The sample is small. The `scene` label below checks it.
+
+In this amendment "Event time" is the "due date as said" of the first part. It stays a phrase, never a computed date.
+
+- **ASR misses and extraction misses are split by the scoring tool.** An item whose key word (first 5 letters) is missing from the transcript in the item's span is an ASR miss. An item whose key word is present but was not extracted is an extraction miss. The extraction pass marks count only items whose key word is in the transcript. The key word hit rate is reported on its own. There is no manual "usable" flag.
+- **Fields.** Per item: `type` (task, thought, child note), `who` (`me`, `other`, `unclear`), start and end (not for clips up to 15 s), Event time as said, explicit or vague, 1 or 2 key words, and a tag (child notes). A request that someone else makes to the owner is a task with `who=other`. Per clip: `scene` (`solo`, `family`), `language` (`fi`, `cs`, `mixed`; the language really spoken), "no items", and "cannot judge" with a reason. A "cannot judge" clip stays out of the scores and is counted. Scoring is also reported per `who`, `scene` and `language`, and it counts the clips where the language the engine reported differs from `language`. The `who` counts show later whether speaker separation is worth building.
+- **Child notes.** An adult says it about the child, or repeats the child's words. Raw child speech with no adult comment gets no label. The question is open again if the first labels show many child words that nobody repeats.
+- **Sample.** 30 clips by length: up to 15 s (15), 15 to 60 s (10), over 60 s (5). Development and test (10 and 20) are split in the same proportions. The 5 no-item clips come from these groups; 2 of them from the noisiest group, with the mean `avg_logprob` of the segments as the proxy (a choice rule, not a quality claim). The sampling script writes `<Archive root>/labels/sample.jsonl` once (id, group, length group, seed), prints ids and counts only, and refuses to overwrite it without `--force`. If fewer than 10 `solo` clips are in the test set, the owner names more.
+- **Spans.** On a clip up to 15 s the span is the whole clip, and a hit means the clip's item was found. On longer clips the 50% overlap rule stays.
+- **Key words.** 1 or 2 content words as spoken, 5 letters or more. No names and no numbers (the guard checks those). A word under 5 letters must match exactly, so avoid it.
+- **Pass marks.** The proposed marks stay proposals. The owner labels the 10 development clips first. The final marks are set from those results and written down before anyone scores the 20 test clips.
+- **Labelling tool.** `voice-archive label` (no arguments) opens a local page in the owner's browser. The page has the audio player and the form in one window, a "mark time" button, and no transcript text. The tool opens the next unlabelled clip of the frozen sample. The start page lists the 30 clips with their status and counts per group, without text. Each Save appends to `<Archive root>/labels/` (JSONL, mode 600); the newest state counts, so a change or a deleted item loses nothing. The server binds to `127.0.0.1`, uses a random port and a secret token in the URL, and runs only while the command runs; it serves the Originals read-only after a hash check, for the sampled clips only. Why a server (AGENTS.md asks): a terminal menu cannot play the audio in the same window and makes the owner copy paths, and the owner finds sporadic terminal sessions hard. The risk to test first: a Windows browser must reach `localhost` of WSL2.
+- **Launcher.** `scripts/va` (installed with a symbolic link in `~/.local/bin`) activates the venv, sets the Archive root and runs the command given. `va help` lists the few commands the owner uses.
+- **M3 approval and order.** The owner approved M3 on 2026-11-21 for the labelled-test tools only, on branch `m3-labels`: 1 `va`, 2 sampling script and frozen file, 3 label format and validator, 4 label page, 5 scoring tool. No extraction code is built. Extraction slices need the labels and a new approval. `m2-7-reading` merges into `main` after the owner's first successful `reading` run.
+- **Not changed.** D-03 and AGENTS.md stand: no cloud transcription. A fictional test recording (fi and cs mixed, no private content) for a local-versus-hosted comparison is parked as an idea; the owner has not decided it.
+- **Order, first part.** The one-page guide is `docs/labelling-guide.md`.
+
+### Amendment 2026-11-29: Name list in the LLM prompt (names part 2; owner grilling Q1-Q9)
+
+Question: with the Name list in the local LLM prompt, do the gist and the items name people right, without new false names? The proper-noun grilling (LOG 2026-11-28) already decided: the LLM gets `word: note`, only the local Ollama gets it, the prompt keeps list words as written, tuning clips only, items only from a Correction.
+
+- **Change of an earlier decision.** Proper-noun grilling Q5 said "the Summary-line guard and the reading pages do not change". Q6 below changes the guard part, for a run with `--name-list` only. The reading pages do not change.
+- **Tuning clips (Q1).** rec-10056c146610932a, rec-2395563207abf5cb, rec-7b49524ee1f75b8b, rec-c5690ef004b062f9, plus rec-295756ad1464bf1e, rec-a87a637765a84f79 and rec-a6921f8b5eb07d72 after the owner corrects them. Target: at least 3 tuning clips with names, 10 spoken mentions and 3 different list words. The holdout clips stay out.
+- **Entries sent (Q2).** Only the entries whose word occurs in the clip's text. A clip with no match gets the same prompt as with the list off.
+- **Model (Q3).** It writes the name as the list spells it, uses the note only to understand who or what it is, copies no fact from the note, adds no name that is not in the Span (gist: in the text), and never replaces another word with a list name. A name that the ASR got wrong stays wrong in a machine-text gist.
+- **Base prompt (Q4).** `grouped`, qwen3:14b, thinking off; list off against list on.
+- **Match rule (Q5).** A text word is a form of a list word when it starts with it, or with the list word after its last `kk`, `pp` or `tt` became one letter (Pekka, Pekan). The longest match wins. Other stem changes (Czech endings) get no code rule: the owner adds the form as one more list line. The `benchmark` name count does not use this rule.
+- **Guard (Q6, and the plan approval).** A list word anywhere in a summary or gist line, in any case, needs a form of it in the Span (gist: in the text). In the English line only the whole word counts as a list word, so a short list word does not match inside common words. Other names keep the 5-letter rule. The guard uses the list with the list off and on.
+- **Name error (Q7), counted by the owner** in the gist and each summary line, dropped lines included: a name translated or turned into a common word; the wrong person or a person who is not there; "a child" or "someone" where the text says the name; a wrong spelling. A line that rightly needs no name counts nothing.
+- **Gain and stop rule (Q8, fixed before the run).** The list stays in the prompt only if, over all tuning clips, all three are true: (1) list on has at least 3 fewer name errors than list off; (2) list on writes no name that is not in its source, also not in a dropped line; (3) the number of items that the owner would keep falls by no more than 1. If one fails, the list in the prompt is closed. If list off has fewer than 3 errors, it cannot pass. No prompt wording change and second run to pass. A pass makes `grouped` plus the list the holdout candidate.
+- **Run and output (Q9).** `--name-list on,off`, each clip once per prompt. Terminal: ids and counts only; an Ollama error body is not printed. Gist and summary lines (dropped ones marked), Spans and guard messages go to a new mode-600 file in `<State root>/summary-trials/` (mode 700), never over an older one; no prompt, note or list in it. Without `--name-list` the trial writes nothing, as before. The Archive root is never written.
+- **Known gaps.** An inflected or lower-case form of a list word that is not the whole word passes in an English line. With an extra list line for a stem change, a summary that uses the base form instead is dropped. The guard does not check the summary of an item whose Span is not in the text; the report shows that line as dropped, and the terminal counts it only under span not in text. It cannot see a wrong person when both names are in the Span, or a translation such as "grandma".
+- **Result (2026-11-29, owner run).** Name errors: list off 2, list on 0. Names not in their source: 0 and 0. Rule (1) needs at least 3 fewer, so it fails: **the Name list in the prompt is closed**; it is not part of the holdout candidate. `--name-list` stays as a test option, off by default.
+
+### Amendment 2026-11-29: voice of gist and summary lines, untrue statements (owner grilling Q1-Q14)
+
+Status: design approved in the grilling; plan approved 2026-11-30 and built the same day (prompt `notes`, family-word guard on every prompt, `--prompt grouped,notes`). Tuning run and count done 2026-11-30: `notes` passes (Result below). Holdout failed 2026-11-30; the summary line and the gist are no longer part of an Item (amendment 2026-11-30, slice C, below).
+
+Evidence (owner, kinds only): (1) a summary line linked a real event to the wrong place; (2) the gist gave one person's reaction to a different family member, with the Name list off and on. Some tuning clips have two or more speakers. The model gets no speaker information. The `a2b` and `grouped` prompts never asked for a passive voice; the model chose it.
+
+- **Replaces "a short passive summary line in the clip's language"** (Candidate parts). A summary line is a short English line. English only was decided on 2026-11-22, so slice C has nothing more to change here. Passive is no longer asked for.
+- **Voice (Q5).** No subject, like a diary note. The speaker is left out. When the text says that another person did something, the line names that person. First person was rejected: the model cannot tell speakers apart, so it can turn another person's words into the owner's.
+- **He and she (Q6).** Finnish *hän* has no gender. The prompt asks for the text's own word for a person, not a guessed *he* or *she*. No code check.
+- **Gist form (Q10).** A short list of topics, not a sentence. It is a pointer to choose which clip to hear. It states no actions.
+- **Family words in code (Q7).** A family word (wife, husband, child, mother, grandmother and so on) in a summary or gist line needs a Finnish or Czech form in the Span (gist: the text). If not, the line is dropped and the Span is shown.
+- **Prompt rules (Q8).** Who did something is said only when the text says who. A place or a reason is joined to an event only when the text joins them.
+- **No second model call (Q9)** that checks lines against the text.
+- **Base and run (Q4, Q14).** The new variant is built on `grouped` (qwen3:14b, thinking off), without the Name list. One command runs both prompts over the 7 tuning clips; the terminal shows counts and ids only, the lines go to one private report. The holdout clips stay out.
+- **Count (Q11).** Per prompt the owner counts (a) gists and summary lines with at least one untrue statement, dropped lines included, and (b) the items the owner would keep. The code counts lines with "I", "we" or "the speaker".
+- **Baseline first.** Before any new run, the owner counts (a) in the list-off parts of the 2026-11-29 report and the number goes into docs/LOG.md. The `grouped` part of the new run is a repeat check (last run: 10 items, rec-a6921f8b5eb07d72 unclear). A difference is reported before anyone judges. Rule (1) still uses the counted baseline; a repeat that differs by more than 1 item on a clip stops the judging until the owner decides.
+- **Gain and stop rule (Q12, fixed before the run).** The variant becomes the holdout candidate only if all are true over the 7 clips: (1) at least 2 fewer untrue lines than the baseline; (2) at most 1 line with "I", "we" or "the speaker"; (3) the items the owner would keep fall by at most 1 against the `grouped` part of the same run; (4) the owner prefers its voice. One wording, one run: a failure gets no edit and second run. With a baseline below 2, rule (1) cannot pass. With a baseline of 2, it asks for no untrue line.
+- **Does the gist stay (Q13).** Only if at most 1 gist of the new variant is untrue. Otherwise slice C removes the gist, and machine text gets the listen line only. Corrections are the best case; machine text will be worse.
+- **Known gaps.** The family check cannot see a swap between two members who are both in the text. It drops a right line when the text uses only a person's name. No code checks tense, links between events or common nouns. The first word of a line is still not checked as a name, and note-style lines may start with a name more often. A topic list can name a wrong topic.
+- **Count standard (owner, 2026-11-30, before the verdict).** A line that gives an action to the wrong person, or merges two speakers into one actor, is untrue (as in the baseline). A line that only leaves out who did what, or fits two readings, is not. A misspelled name alone is not untrue. "Keep" means the owner would accept the item exactly as it is.
+- **Result (2026-11-30, owner count).** Repeat check: all 7 clips equal. (1) untrue lines 4 (1 gist, 3 summaries) against 13: pass. (2) voice lines 0: pass. (3) keep `notes` 9, `grouped` 3: pass. (4) owner prefers `notes`: pass. Gist: 1 untrue, so it **stays** (Q13). **`notes` is the holdout candidate.** Also seen: 1 guessed *she* in a `notes` line (true by luck; the Q6 prompt rule was not followed); speaker merges in both prompts (no speaker information).
+- **Holdout result (2026-11-30, owner count; rule fixed after the run, before the count, see LOG).** Clips passed 0 of 5 (item count right on 2; no clip without an untrue line): **the holdout fails**. Untrue gists 2 of 5, so under Q13 **the gist is removed in slice C**; machine text gets the listen line only. Untrue summary lines 8 of 9; kept items 1 of 10. Most errors are translations of colloquial Finnish into English (wrong noun, word-for-word verb, idiom, case ending, hope as fact). This count was agent-assisted (translation and nuance note per line), the tuning count was not, so the untrue counts are not directly comparable. `notes` gets no more tuning on these clips; the counts are input to the remote ceiling test decision. Guard gap: the span check is case-sensitive, so a span whose first word the model capitalised is flagged "not in the text" (fix in slice C).
+- **After the holdout (owner grilling 2026-11-30, LOG).** Remote ceiling test deferred. An item shows its type and its span as main text. One Finnish summary trial (`notes_fi`, 7 tuning clips, the owner counts alone): at most 1 untrue Finnish line and the owner prefers them, else items show type and span only. Rule fixed before the run; one wording, one run.
+- **Finnish trial result (2026-11-30, owner count in chat).** Untrue Finnish lines 2 of 12; the owner does not prefer them (poor Finnish, wrong case endings, copies of the span). Both rules fail: **an item shows its type and span only**; slice C writes no machine summary line and no gist.
+
+### Amendment 2026-11-30: slice C, items show type and span only (owner grilling Q1-Q12)
+
+Source: the slice C grilling on 2026-11-30 (docs/LOG.md, "Slice C grilling"; the owner said yes to all of Q1-Q12). It follows the holdout result, the grilling after the holdout and the Finnish trial result above. The base text and the older amendments stay as written. This amendment names each part that it replaces.
+
+Settled decisions:
+
+- **Type and span only.** An Item shows its type, its Span and an unsure flag. It has no summary line and no gist (Finnish trial result).
+- **Machine text.** A Transcription gets the Listen line only, with the audio link. No model runs on it (Q7).
+- **Items only from a Correction** (2026-11-22 decision below, Q7).
+- **Proposals.** Every Item is a proposal until the owner accepts it. Extra Items stay proposals. Slice C changes no prompt for them (grilling after the holdout, point 3).
+- **A question is never a Todo.** The code check that flags a Todo whose Span has a question mark stays (slice A4, 2026-11-22; Q3).
+- **Span check.** The check that a Span is in the text becomes case-insensitive (holdout guard gap; Q3, Q9).
+- **Remote ceiling test deferred**, not rejected. Reopen it after slice C if the owner misses English lines (grilling after the holdout, point 1). AGENTS.md privacy defaults stand.
+- **Name spelling parked** (HANDOFF open gaps; grilling after the holdout, point 4).
+
+Grilling answers (LOG 2026-11-30):
+
+- **Q1.** The slice C build changes `scripts/summary_trial.py` and docs only. Accept and Stale go into this ADR as design only. Their code waits for the labels and a new approval.
+- **Q2.** The schema keeps `gist` and `summary`: the prompt shape changes which items the model picks (`notes` gave 12 items, `grouped` 10). The default run ignores them: not shown, not counted, not written.
+- **Q3.** `notes` becomes the default prompt. Guards, variants (`a2b`, `grouped`, `notes_fi`), `--name-list`, `--prompt a,b`, `count_voice.py` and `count_finnish.py` stay unchanged as test options. The question-todo check and the span check (now case-insensitive) still run.
+- **Q4.** Three Item types: Memory, Todo, Memo (GLOSSARY). An `other` answer shows as "other: <label>" and counts as a type error in the labelled test. GLOSSARY has no Other.
+- **Q5.** "Certainty" becomes "an unsure flag (set by the model)", shown next to the type.
+- **Q6.** Label types change to memory, todo, memo. A child note is a `child` tag on a Memory (existing tags). `who` and the other label fields stay.
+- **Q7.** The default run on a Transcription calls no model. It prints the Listen line and the audio link. Items come only from a Correction.
+- **Q8. Accept (design).** The owner can accept, change the type, or dismiss. "Edited" means that the owner changed the type. The tool never changes a type. A name fix and an owner note are parked. A dismissed Item stays dismissed.
+- **Q9. Stale (design).** A rerun on a newer Correction gives new open Items. Stale Items show as a separate group with a count. The owner dismisses them in bulk or one by one. An old decision moves to a new Item only on an exact type and span match (case-insensitive, whitespace squashed) in the new text. An accepted Item whose span is not in the newest text shows "span not in the newest text".
+- **Q10.** The base text and the older amendments stay unchanged. This amendment names each replaced part and copies the 2026-11-22 decision word for word, with the gist clause marked as replaced.
+- **Q11-Q12.** GLOSSARY changed in the grilling session: Item has no Summary line; Summary line and Gist are marked "trial test option only"; new term Listen line.
+
+Owner answers in the plan session (2026-11-30, three gaps found while writing this amendment):
+
+- **Default run.** Only a run without `--prompt` gets the new output. Any explicit `--prompt`, also `--prompt notes`, keeps the output of today: gist, lines, guard messages, and a model call on a Transcription.
+- **Label words.** Slice C changes the GLOSSARY "Label" entry to the new types. `docs/labelling-guide.md` and the wording of the proposed pass marks wait for M3 slice 3 (label format, parked). Open gap below.
+- **Gap 3.** "One derived store" and the base "Child notes" part are also named as replaced parts below.
+
+The 2026-11-22 decision (HANDOFF, owner-confirmed), copied word for word:
+
+> 2026-11-22 (goes into ADR 0005 in slice C): machine text gets the gist (a pointer, labelled machine-written) and the listen line; items only from a Correction; one account is one Memory (GLOSSARY); every Item is a proposal until accepted, no auto todo list yet (reopen after todo precision on machine text is measured; a future auto list shows the span, not the English summary); no remote LLM and no cloud ASR (AGENTS.md privacy defaults) until a written decision.
+
+**Replaced on 2026-11-30:** the clause "machine text gets the gist (a pointer, labelled machine-written) and the listen line". Machine text now gets the Listen line only (holdout result, Q13 of the voice amendment; Q7). The other clauses stand.
+
+Replaced parts:
+
+- **"Tasks and thoughts"** (base text): the type names task and thought. The types are Memory, Todo and Memo (Q4). "The owner can promote a thought to a task and back" becomes "the owner can change the type"; the tool never changes a type (Q8). The due-date rules in that part are not changed by this amendment.
+- **"Candidate parts"** (base text, changed 2026-11-29): the summary line. An Item has none. Accept/dismiss/edit becomes accept, change type, dismiss (Q8).
+- **"Summary line"** (base text): the model list for the summary line (Gemma 3 12B QAT, Qwen3-14B, hybrid, spans only). No summary line is made for an Item, so the list does not apply. The line guard stays only as a trial test option.
+- **Pass mark "summary lines 90% faithful with zero changed dates or names"** (base text, "Labelled test"): removed. The other proposed pass marks stay proposals.
+- **2026-11-21 label types** ("Fields", `type`: task, thought, child note): memory, todo, memo. A child note is a `child` tag on a Memory (Q6). The other fields stay.
+- **"One derived store"** (base text; follows from Q4 and Q5, not in the Q10 list; owner answer, gap 3): the types "(task, thought, child note)" become Memory, Todo and Memo, and "a certainty" becomes the unsure flag.
+- **"Child notes"** (base text; follows from Q4 and Q6, not in the Q10 list; owner answer, gap 3): only the sentence "One type for daily notes and firsts". A child note is a `child` tag on a Memory. The rest of that part (milestone flag, tags, timeline, `child.toml`) stays.
+
+Build (slice C): `scripts/summary_trial.py` and its tests only. Plan: `docs/plans/2026-11-30-slice-c.md`. No Item store, accept or Stale code.
+
+Open gaps:
+
+- `docs/labelling-guide.md`, the 2026-11-21 "Child notes" part and the proposed pass marks still use task, thought and child note ("explicit task recall", "child-note pass marks", "a task with `who=other`"). M3 slice 3 (label format, parked) updates them.
+- No auto todo list until todo precision on machine text is measured (2026-11-22 decision).
+- Remote ceiling test and name spelling: see above.
+
+### Amendment 2026-12-01: items, summary lines and gist from machine text (owner grilling Q1-Q8)
+
+Status: decided in the grilling (owner said yes to Q1-Q8; Q5 corrected by the owner). Design only: no product code yet. Evidence: LOG 2026-12-01. On the 9 corrected clips, `notes` summary lines from Whisper's standard-Finnish text were 16 of 21 true, against 1 of 9 on the colloquial Corrections (holdout). The 80% rule failed by one line. The owner accepts the result as enough to go on: the Span and the audio link stay as the check.
+
+Replaced parts (the base text and older amendments stay unchanged):
+- **Q7 of the 2026-11-30 amendment** ("the default run on a Transcription calls no model … Items come only from a Correction") and the 2026-11-22 clause "items only from a Correction": replaced. Items come from the newest text, machine text or a Correction. A Correction is optional.
+- **2026-11-30 "the summary line and the gist are no longer part of an Item"**: replaced. An Item has a Summary line again (its main point, English, machine-written). A Record has a Gist again.
+- **The 2026-11-22 clause "no auto todo list yet"**: the goal is now an automatic Todo list in the finished tool (no accept step). Trial runs do not write to it.
+
+Decisions:
+- **Q1.** An Item holds a Summary line as its main point, next to the Span and the audio time. The Gist comes back for a Record.
+- **Q2.** Items, Summary lines and the Gist come from machine text too. The Listen line shows only for an Unclear Record. Every line stays marked machine-written.
+- **Q3-Q4.** New term Growth log: every Memory with the `child` tag, in Event time order when the text gives a time (checked by code, for example yesterday = Recorded day minus 1), else in Recorded time order, and then the entry says so. "Timeline" stays the folder of playable files.
+- **Q5.** Todo list: the goal is automatic (no accept). Trials do not write to it.
+- **Q6-Q7.** First trial: Gemma 4 12B on the same Whisper text of the 9 clips with `notes`. Pass rule, fixed before the run: more than 76% of its summary lines true (qwen3:14b: 16 of 21) and no line changes a name or a date. The agent marks all lines; the owner confirms or changes only the non-true marks (as for qwen3:14b). One run, no prompt edit. A pass makes Gemma 4 the default model.
+- **Q8 and shortlist.** Local models come before cloud, in this order. LLM: Gemma 4 12B; Gemma 4 26B-A4B; Qwen3.5-35B-A3B; Ministral 3 14B (low hope). The two MoE models need part of the model in RAM (WSL memory raised to about 12 of 16 GB; not tested). ASR: Aalto wav2vec2 X-Large Transformer 48L fi-471k; Aalto Conformer or E-Branchformer; Nemotron 3.5 Transcribe (RTX 3060 not in its GPU list; unsure). Each ASR trial uses the best LLM so far and the same rules (80% true, no name or date change). Cloud (for example Bedrock EU on text) only if the local list fails, and only after a written privacy decision (the 2026-11-22 rule stands). Sources: `docs/research/model-candidates-2026-12.md`, `docs/research/cloud-llm-and-asr-eu.md`.
+
+### Amendment 2026-12-01 (b): one-off cloud ASR test with Azure AI Speech (APPROVED by the owner 2026-12-01)
+
+Status: **approved by the owner on 2026-12-01 ("approved, go"), after reading the DPA facts below, including the gap.** Only this one-off test; the 2026-11-22 rule stands for everything else. Resource: free tier (F0), Sweden Central.
+
+Proposal: send the audio of the 9 corrected clips (about 4 min) once to Azure AI Speech fast transcription, to learn whether a cloud ASR fixes the name and word errors that limit the summary lines (LOG 2026-12-01: with Sonnet, all errors left came from Whisper).
+- Service: Azure AI Speech, fast transcription API 2025-10-15, locale fi-FI, resource in `swedencentral` (an EU region with fast transcription). Script: `scripts/azure_asr_trial.py` (needs `--send-audio`; key in `<State root>/azure-speech.key`, mode 600).
+- Storage (Microsoft Learn, data-privacy page, read 2026-12-01): fast transcription "doesn't store audio input or transcription output after it returns the response"; "Processing stays in the Speech resource's region or data zone."
+- Use (Microsoft Products and Services DPA, November 2026, read 2026-12-01): Microsoft processes Customer Data only "to provide" the service, and "will not use or otherwise process Customer Data ... for: (a) user profiling, (b) advertising or similar commercial purposes, or (c) market research ... or any other purpose". Business operations use only aggregated statistics, "without accessing or analyzing the content". **Gap:** "to provide" includes "enhancing ... efficacy, quality"; no page read says in plain words that Speech audio never trains a model. With no storage for fast transcription, the agent judges the risk low. The owner accepts or rejects this gap.
+- Screening: the Speech data-privacy page names no abuse monitoring, content filter or human review (unlike Azure OpenAI). The DPA's only content clause: if Microsoft "becomes aware of apparent child sexual exploitation and abuse material", it may report it. Audio and transcription logging is off by default; the script does not turn it on.
+- What leaves the machine: the owner's voice and any voice in the background of the 9 clips, and with `--phrase-list` the capitalised Name list words. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
+- One run, then the owner deletes the Speech resource and the key.
+
+### Amendment 2026-12-01 (c): one-off cloud ASR test with Speechmatics (APPROVED by the owner 2026-12-01)
+
+Status: **approved by the owner on 2026-12-01 ("approved adr 0005c"), after reading the facts and gaps below.** Only this one-off test; the 2026-11-22 rule stands for everything else.
+
+Proposal: send the audio of the 9 corrected clips (about 4 min) once to Speechmatics batch transcription, as the Azure test (amendment (b)). Reason: Azure gave no WER gain; Speechmatics is the other EU cloud ASR in `docs/research/cloud-llm-and-asr-eu.md`.
+- Service: Speechmatics Batch API v2, host `eu1.asr.api.speechmatics.com`, language `fi`, operating point `enhanced`, `additional_vocab` = capitalised Name list words (with `sounds_like` only where the owner gives forms). Script: `scripts/speechmatics_asr_trial.py` (needs `--send-audio`; key in `<State root>/speechmatics.key`, mode 600). Free plan: one-time $100 credit, no card (docs plans page).
+- Region (docs authentication page, read 2026-12-01): EU1 "eu1.asr.api.speechmatics.com" is open to "All" customers; "Jobs are created in the region corresponding to the endpoint used." Regions page: "A region is the location where your audio is processed." **Gap:** no page says that batch storage stays in the EU. The privacy policy (section 6) says data "may be stored and processed in a location outside of the European Economic Area or United Kingdom".
+- Retention (docs security-and-compliance page): "Batch. Audio files, transcripts, and job configuration are stored for 7 days, then deleted automatically. You can delete them sooner with the API." Delete-a-job page: "Delete a job and remove all associated resources." The script deletes each job (`DELETE /v2/jobs/{id}?force=true`) right after it reads the text, also after an error, and warns if the answer is not `deleted`. **Gap:** no page says whether backups or logs keep a copy after a delete.
+- Training (Terms of Service 10.4): "Speechmatics will not use Your inputs, outputs or any other data for machine learning or model training purposes unless You opt in", "by enabling model training within Your portal workspace" (Model Training Addendum: a toggle in the Portal). Default: off. The owner leaves the toggle off.
+- Screening and human review: no page names content screening, abuse monitoring or staff listening to audio. Privacy policy section 6: Personal Data "may be accessed and processed by authorised support personnel" in "the United Kingdom, the United States, Serbia and Mexico". **Gap:** no plain statement on human access to job audio.
+- DPA for an individual: no standalone DPA page found (`/dpa` gives 404). The Terms of Service, accepted at sign-up, hold processor terms (section 7.1: "Speechmatics is a Processor acting on Your behalf"; 7.2 obligations; 9.2 deletion 7 days after the end of the subscription). The Trust Center (speechmatics.safebase.us) was not read. **Gap:** no signed DPA; the ToS section 7 is the only processor text.
+- What leaves the machine: the owner's voice and any voice in the background of the 9 clips, the account e-mail, and the capitalised Name list words. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
+- Compared with Azure (b): weaker region promise (support access outside the EU, possible storage outside the EEA), up to 7 days of storage (shortened by the delete), clearer training default (off).
+- One run, then the owner deletes the API key in the Portal and the agent deletes the local key file.
+
+### Amendment 2026-12-01 (d): one-off cloud LLM test with Privatemode (APPROVED by the owner 2026-12-01)
+
+Status: **approved by the owner on 2026-12-01 ("approved, but do another check run on whisper texts"), after reading the facts and gaps below.** The owner added the Whisper Transcriptions of the same 9 clips as a cross-check. Route: the Privatemode JS SDK (`privatemode-ai`, client-side attestation and end-to-end encryption) instead of the Docker proxy (Docker is not enabled in WSL). Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: `docs/research/private-cloud-llm-eu.md` (notes C1-C5, read 2026-12-01).
+
+Proposal: send the `notes` prompt with the Speechmatics text of the 9 corrected clips (the same messages that qwen3:14b got; a few thousand tokens) to Privatemode (Edgeless Systems, Germany), through the local Privatemode proxy (Docker, `127.0.0.1:8080`). Models: `glm-5.3-flash` (EuroEval Finnish rank score 1.31), `glm-5.3` and `gpt-oss-120b`. Answers go to a mode-600 file in the State root and through the same span check and guard (replayed with a fake client), never into a Record. API key in `<State root>/privatemode.key` (mode 600).
+- Processing (Trust page): prompts and responses "are processed exclusively within the EU" (Scaleway, France; Lyceum, Germany).
+- Retention and training (Trust page): prompts and responses "aren't stored after a request completes" and "aren't used for training". Metadata is kept up to 90 days: IP address, timestamp, API key, token usage, request path, status code, response time.
+- Confidential computing: the workers run in confidential VMs with NVIDIA confidential-computing GPUs. The local proxy checks the attestation evidence before it sends data, and encrypts the prompt end to end, so Edgeless cannot read it. Limits: attestation runs when trust is first set up, not per request; by default the proxy reads the reference values from a service that Edgeless runs; message size and timing can show prompt length. The proxyless API gives no attestation: the test does not use it.
+- DPA: "This DPA applies uniformly to all users of the Service"; "no separate signature is required (Art. 28(9) GDPR)". Terms: "These Terms apply to all users and entities using the Service, including businesses and individuals." **Gap:** the DPA does not mention training (the Trust page does).
+- Screening and human review: the pages read name none; with end-to-end encryption Edgeless cannot read the content. **Gap:** not stated in plain words in the DPA.
+- What leaves the machine: the Speechmatics text of the 9 clips (the owner's speech, family names, a young child mentioned), the `notes` prompt, the API key, and the PC's IP address.
+- One run per model, then the owner may delete the API key in the Portal.
+
+### Amendment 2026-12-01 (e): the Privatemode test on 8 new clips and with the Name list (APPROVED by the owner 2026-12-01)
+
+Status: **approved by the owner on 2026-12-01 ("ok", then "nah go", away from the PC; the run before the 8 Corrections, which are needed only for the judging).** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts as in (d) (`docs/research/private-cloud-llm-eu.md`, C1-C5); nothing new was read.
+
+Proposal (grilling 2026-12-01 Q4-Q7, LOG): send the `notes` messages with the Whisper Transcriptions of 17 clips to Privatemode `glm-5.3-flash` through the JS SDK (client-side attestation, end-to-end encryption), as in (d). The 17 clips are the 9 of (d) and 8 new ones that no model has seen; the owner corrects the 8 with `va correct` before the run. Two arms, one run each: without and with `--name-list on`. Reasoning `max`, temperature 0. Pass rule: LOG 2026-12-01, fixed before the run. Answers go to a mode-600 file in the State root and through the span check and the guard (replayed), never into a Record.
+- New against (d): the Whisper text of the 8 new clips (the owner's speech; it can name family, places and plans), and, in the Name-list arm, the Name list entries whose word occurs in a clip's text (names of family and places, with the owner's notes).
+- The Corrections never leave the machine: the agent judges against them locally.
+- Same gaps as (d): the DPA does not mention training; screening is not stated in the DPA; metadata (IP address, token counts) is kept up to 90 days.
+- Two runs (17 requests each), then the owner may delete the API key in the Portal.
+
+### Amendment 2026-12-01 (f): Privatemode reasoning `none` check (APPROVED by the owner 2026-12-01)
+
+Status: **approved by the owner on 2026-12-01 ("(f) approved").** Only this one-off test; the 2026-11-22 rule stands for everything else. Source: product grilling 2026-12-01 Q6 (ADR 0006). Facts as in (d); nothing new was read.
+
+Proposal: send the same `notes` messages with the Name list (`--name-list on`) on the Whisper Transcriptions of the same 17 clips as (e) to Privatemode `glm-5.3-flash` through the JS SDK, with reasoning `none` and temperature 0. One run (17 requests). Answers go to a mode-600 file in `<State root>/summary-trials/pm-f/` and through the span check and the guard (replayed), never into a Record. Judging waits for the owner's Corrections of the 8 new clips (ADR 0006 Q7). Pass rule as for (e) (LOG 2026-12-01): at least 75% of shown summary lines true, at least 8 shown, no name or date change. A pass makes `none` the default in ADR 0006; a fail keeps `max`.
+- What leaves the machine: the same as the Name-list arm of (e). Nothing new.
+- Same gaps as (d) and (e).
+
+### Amendment 2026-12-01 (g): one-off cloud ASR test with Google Cloud Speech-to-Text, Chirp 3 (APPROVED by the owner 2026-12-01)
+
+Status: **approved by the owner on 2026-12-01 ("(g) approved"), who accepts the privacy gaps below to see how big the difference is.** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: `docs/research/asr-alternatives.md` (Google section) and web search 2026-12-01; each fact has its source. Chirp 3 runs only in Google Cloud: there is no local or own-server version.
+
+Proposal: send the audio of the 17 clips of (e) and (f) once to Speech-to-Text V2, model `chirp_3`, language `fi-FI`, region `eu` (multi-region), to learn whether a cloud ASR gives better text than Whisper. Script: `scripts/chirp_asr_trial.py` (needs `--send-audio`; credentials in `<State root>`, mode 600). The text goes through the same chain as run (f): `summary_trial.py --text-file --machine-text --name-list on`, GLM-5.3-Flash with reasoning `none`. Pass rule, fixed before the run: strict WER and WER without case and punctuation lower than Whisper (LOG slice B, 27.8% / norm), and at least 75% of shown summary lines true against the Corrections, at least 8 shown, no name or date change. The owner confirms the non-true marks.
+- Account: a Google Cloud project with billing. The Google AI Pro subscription is not known to include the Cloud API (not found in any source; unverified). Cost: a search snippet says about $0.016 per minute (V2 standard); the pricing page was not read.
+- Language and region (docs read 2026-12-01): Finnish `fi-FI` is listed as a generally available Chirp 3 language. The Chirp 3 page: the model "requires a regional or multi-regional API endpoint" and is "not available on the `global` endpoint"; it does not list regions. The endpoints page lists the EU endpoint `https://eu-speech.googleapis.com` and says: "If you use a regional endpoint, your data at-rest and in-use will stay within the continental boundaries of Europe or the USA." The test uses that endpoint and location `eu`. **Gap:** the promise is "continental Europe", not "EU only"; it does not name Chirp 3; the GA status of `eu` for `chirp_3` comes from search snippets only (the pages disagree between snapshots; the Locations API gives the current list).
+- Storage: "By default, Cloud Speech-to-Text does not log customer audio data or transcripts" (data-logging page).
+- Training: only if the project opts in to data logging. The trial does not opt in. If someone opts in, Google may keep the data indefinitely, and deleting the project does not delete it (opt-in terms). **Gap:** no page says in plain words that Chirp 3 has the same terms; no Chirp 3 page was found on this.
+- Subprocessors and DPA: Cloud Data Processing Addendum section 11 (authorization, 30 days notice, right to object). The list was not read. **Gap:** human review or abuse monitoring of non-logged audio is not stated for Speech (the data-logging page names staff access only for opted-in data).
+- Name hints: Chirp 3 supports speech adaptation (PhraseSet, GA, up to 1 000 phrases); it ignores numeric `boost` values. The Name list words go in as phrases.
+- What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, the Google account details, and the PC's IP address. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
+- One run, then the owner deletes the project and the key, and the agent deletes the local key file.
+
+### Amendment 2026-12-01 (h): one-off cloud ASR test with OpenAI `gpt-4o-transcribe` (APPROVED by the owner 2026-12-01, NOT RUN: the owner skipped it)
+
+Status: **approved by the owner on 2026-12-01 ("(h) approved"), who accepts the privacy gaps below to see how big the difference is.** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: `docs/research/asr-alternatives.md` (OpenAI section) and web search 2026-12-01. `gpt-4o-transcribe` runs only through the OpenAI API (the open Whisper weights are what the project already runs).
+
+Proposal: send the audio of the same 17 clips once to `/v1/audio/transcriptions`, model `gpt-4o-transcribe`, language `fi`, with the Name list words in the `prompt` field if the model accepts it. Script: `scripts/openai_asr_trial.py` (needs `--send-audio`; key in `<State root>/openai.key`, mode 600). Same chain and pass rule as (g).
+- Region: the default API is in the US. `eu.api.openai.com` needs approval, Zero Data Retention or modified abuse monitoring, and an amendment (your-data page). The trial uses the default endpoint unless the owner has EU access. **Gap:** the audio is processed in the US.
+- Storage: abuse monitoring logs "up to 30 days" unless law requires more. Zero Data Retention only by OpenAI's approval (your-data page).
+- Training: "data sent to the OpenAI API is not used to train or improve OpenAI models" unless the owner opts in (your-data page; vendor statement, not verified).
+- Finnish: the speech-to-text guide does not name Finnish; `gpt-4o-transcribe` language support is **not verified**. The test itself shows it.
+- Price: the pages disagree: $0.006 per minute (third-party pages) and $2.50 / $10 per 1M audio tokens (OpenAI model page). The owner pays for a few minutes of audio.
+- Prompt field: shown in a reseller's examples; OpenAI's API reference was not read. **Gap:** not verified.
+- Human review: not stated in the pages read.
+- What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, the account details, the Name list words in the prompt, and the PC's IP address. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
+- One run, then the owner deletes the API key in the dashboard and the agent deletes the local key file.
+
+### Amendment 2026-12-01 (i): one-off cloud ASR test with Soniox (PROPOSED, waits for the owner's "approved")
+
+Status: **PROPOSED.** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: Soniox docs and pricing pages, read 2026-12-01 (sources named per fact). The owner dropped (g) Google and (h) OpenAI for now (fear of data hoarding); both stay PROPOSED and unused.
+
+Proposal: send the audio of the 17 clips of (e) and (f) once to Soniox async transcription, model `stt-async-v6`, language `fi`, EU region, with the Name list words as context. Script: `scripts/soniox_asr_trial.py` (needs `--send-audio`; key in `<State root>/soniox.key`, mode 600). Same chain and pass rule as (g): `summary_trial.py --text-file --machine-text --name-list on` with GLM-5.3-Flash, reasoning `none`; strict WER and WER without case and punctuation lower than Whisper (LOG slice B), at least 75% of shown summary lines true against the Corrections, at least 8 shown, no name or date change. The owner confirms the non-true marks.
+- Language (docs, supported languages): Finnish `fi` is listed; all languages work in async and real-time. Async model `stt-async-v6`.
+- Region (docs, data residency): "Audio and transcripts remain in the EU for both processing and storage." The region is chosen per project in the Console; access is by request ("Request access") and stays pending until Soniox approves. **Gap:** the pages do not say whether a free or pay-as-you-go account can get it. Step 0 of the test (docs console/projects, read 2026-12-01): the owner opens Console > Organization > Security & compliance > Region access, selects Request access and explains why; the region shows Pending until Soniox approves (approval time, plan and card rules not stated; "funds in your organization" are needed). Then the owner creates a project in the EU region (fixed, cannot change later) and an API key there. The script calls `api.eu.soniox.com`, never `api.soniox.com`. No audio is sent until the region is approved. Without EU access, the test does not run.
+- Storage (docs, security and privacy): audio and transcripts stored by the async API "are automatically deleted after 30 days"; the owner "can delete all stored audio and transcripts at any time via the Soniox Console or API". The script deletes each file and transcript right after it reads the text, also after an error, and warns if the delete fails. **Gap:** no page says whether backups or logs keep a copy.
+- Training (docs, security and privacy): "No model training – your audio and transcripts are never used to improve Soniox models or services." No opt-in is shown. Vendor statement, not verified. **Gap:** no signed DPA read; the pages were not checked for the terms of an individual account.
+- Logs (privacy policy, search result): Soniox logs "do not contain Customer Content" (raw audio, transcripts, prompts). Operational metadata, usage data and security logs are kept.
+- Human access: **Gap:** not stated on any page read.
+- Name hints: Soniox has a context feature ("custom vocabulary" in the v5/v6 changelog). **Gap:** its page was not read. If the context field takes terms, the Name list words go in; otherwise the test runs without hints.
+- Price: $0.10 per hour (pricing page). A free credit and a card requirement are not stated. The 17 clips cost a few cents.
+- What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, the account e-mail, the Name list words in the context, and the PC's IP address. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
+- One run, then the owner deletes the API key and the project in the Console, and the agent deletes the local key file.
+
+### Amendment 2026-12-01 (j): one-off cloud ASR test with Mistral Voxtral Transcribe 3 (APPROVED by the owner 2026-12-01, NOT RUN: Mistral billing and training opt-out, the owner dropped it)
+
+Status: **approved by the owner on 2026-12-01 ("(j) approved"), after reading the gaps below.** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts: Mistral docs and legal pages, read 2026-12-01. The owner asked for this test ("just for fun"). Earlier Voxtral (Mini 2507) did not list Finnish and scored badly for the owner; these are the newer file models.
+
+Proposal: send the audio of the 17 clips of (e) and (f) once per model to the Mistral API `/v1/audio/transcriptions`, models `voxtral-mini-transcribe-3` and `voxtral-small-transcribe-3` (the docs also write `-3-0`), language `fi`, with the Name list words in `context_bias`. Two runs, 17 requests each. Script: `scripts/voxtral_asr_trial.py` (needs `--send-audio`; key in `<State root>/mistral.key`, mode 600). Same chain and pass rule as (i): `summary_trial.py --text-file --machine-text --name-list on` with GLM-5.3-Flash, reasoning `none`; strict WER and WER without case and punctuation lower than Whisper (LOG slice B), at least 75% of shown summary lines true against the Corrections, at least 8 shown, no name or date change; the owner confirms the non-true marks.
+- Language (docs, languages page): both models "support the following 53 languages for file transcription"; the table has "Finnish | fi". No Finnish WER is published on the pages read.
+- Name hints (docs, bias page): `context_bias`, one form field per entry, keyphrases or free text; it shares the 65 536-token window with the audio. Both models are listed.
+- Output: segment timestamps only (word level returns 400).
+- Training (Commercial ToS 4.2): "Mistral AI will not use Customer Data or Outputs to train its artificial intelligence models except" listed cases (opt-in, Feedback, Order Form, Labs models). **Gap:** DPA 2.3 words it as "unless Customer is or has opted-out of training", which reads differently; no opt-out for the API is described.
+- Privacy Policy (effective 2026-09-03, pasted by the owner 2026-12-01; it applies to a private person, not to business use): **training: "Your Input and Output, subject to your opt-out"** (legitimate interest). The opt-out is a user control in the Mistral account settings. This is the default **on**, unlike Commercial ToS 4.2. The owner must set the opt-out before any audio is sent, and the agent cannot check it. API retention: Input and Output "for the period necessary to generate the Output and then for thirty (30) rolling days to monitor abuse (unless zero data retention is activated)". Abuse monitoring is stated; human access: "authorized members of our teams who need to access your personal data". Transfers: providers "within the European Union" are preferred, "in exceptional cases" non-EU providers with SCCs; providers are listed on the Trust Center (not read). Technical Data (IP address) is kept 1 rolling year. No sale, sharing or targeted advertising.
+- Retention (older, from the API terms): **Gap:** no retention period for API audio or transcripts is stated there. DPA Exhibit 1: "the duration of the Agreement". DPA 2.3 mentions abuse monitoring on the APIs "except ... when zero data retention has been activated"; ZDR is named but its steps and scope are not described (not read). Human review: not stated.
+- Region: Mistral AI is a French company. **Gap:** no page says that the API is hosted in the EU or lets the owner pick a region; the DPA covers transfers outside the EEA and refers to a subprocessor list (trust.mistral.ai/subprocessors, not read).
+- Local option: **Gap:** no page says whether these file models have open weights; the test is cloud only.
+- Price and account: **Gap:** no per-minute price on the pages read (another source: about $0.0035 per minute for Mini, not verified); API free credits and card requirement are not stated. The 17 clips are a few minutes of audio, so a few cents.
+- What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, the account e-mail, the Name list words in `context_bias`, and the PC's IP address. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record.
+- Two runs, then the owner deletes the API key in the Mistral console, and the agent deletes the local key file.
+
+### Amendment 2026-12-01 (k): second Speechmatics test on 17 clips with the new chain (APPROVED by the owner 2026-12-01)
+
+Status: **approved by the owner on 2026-12-01 ("(k) approved").** Only this one-off test; the 2026-11-22 rule stands for everything else. Facts and gaps as in (c) (read 2026-12-01); nothing new was read. Reason: (c) was judged with qwen3:14b on 9 clips (WER 26.2% against Whisper 27.8%, best names, 9 of 18 lines true). Since then GLM-5.3-Flash with the Name list and `none` reached 85% on Whisper text (runs (e), (f)). The old test did not use this chain, and 8 of the 17 clips were never sent to Speechmatics.
+
+Proposal: send the audio of the 17 clips of (e) and (f) once to Speechmatics batch transcription, as in (c): `eu1.asr.api.speechmatics.com`, language `fi`, operating point `enhanced`, `--vocab` (capitalised Name list words as `additional_vocab`, no `sounds_like`). Script: `scripts/speechmatics_asr_trial.py` (exists; needs `--send-audio`; new key in `<State root>/speechmatics.key`, mode 600, because the owner revoked the old one). The text goes through the chain of run (f): `summary_trial.py --machine-text --text-file F --name-list on` with GLM-5.3-Flash (Privatemode), reasoning `none`. Pass rule, fixed before the run: strict WER and WER without case and punctuation lower than Whisper (LOG slice B), and at least 75% of shown summary lines true against the Corrections, at least 8 shown, no name or date change. The agent marks, the owner confirms the non-true marks. A pass means Speechmatics beats Whisper on this chain; it then needs its own product ADR (cost, the audio leaves the machine), never an automatic switch.
+- What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, the account e-mail, the capitalised Name list words, and the PC's IP address. The text answer comes back to a mode-600 file in the State root; nothing goes into a Record. The text then goes to Privatemode as in (f).
+- Gaps as in (c): batch storage in the EU is not promised (privacy policy section 6: data "may be stored and processed in a location outside of the European Economic Area or United Kingdom"); backups after a delete are not stated; human access is not stated; no signed DPA (Terms of Service section 7 only).
+- Training: off by default (Terms of Service 10.4); the owner leaves the toggle off.
+- Cost: free plan, one-time $100 credit, no card (docs plans page, read in (c)).
+- One run, then the owner deletes the API key in the Portal and the agent deletes the local key file.
+
+### Amendment 2026-12-02 (l): one-off cloud ASR test with Voxtral Mini 3B on Privatemode (APPROVED 2026-12-02, FAILED after 3 clips: the owner stopped it)
+
+Status: **approved by the owner on 2026-12-02 ("(l) approved"); run stopped and marked FAILED by the owner after the 3-clip check.** Result: texts were Finnish, normalised WER over 3 clips (156 words) Voxtral Mini 3B 77/156 = 49.4% against Whisper 45/156 = 28.8%; the other 14 clips were not sent (1.5 audio minutes sent, about EUR 0.006). Only this one-off test; the 2026-11-22 rule stands for everything else. It does not change ADR 0006, which stays PROPOSED. Facts: Privatemode docs (models overview, pricing, speech-to-text reference), read 2026-12-02. Reason: Privatemode offers `voxtral-mini-3b` on `/v1/audio/transcriptions`, on the same attested EU path as GLM (Trust page and DPA re-read 2026-12-02: no storage of prompts and responses, "aren't used for training", EU only). It avoids the Mistral gaps of (j): no training default to switch off, no new vendor account, no new key.
+
+Proposal: send the audio of the 17 clips of (e) and (f) once to Privatemode `voxtral-mini-3b`, `language=fi`, `response_format=json`, through the JS SDK (client-side attestation), one request per clip. New script `scripts/privatemode/asr.mjs` (needs a `--send-audio` flag; key `<State root>/privatemode.key`, mode 600, as `send.mjs`; text to a mode-600 JSON in `<State root>/summary-trials/pm-l/`). The text goes through the chain of run (f): `summary_trial.py --machine-text --text-file F --name-list on` with GLM-5.3-Flash, reasoning `none`. Pass rule, fixed before the run, same as (k): strict WER and WER without case and punctuation lower than Whisper (LOG slice B), and at least 75% of shown summary lines true against the Corrections, at least 8 shown, no name or date change. The agent marks, the owner confirms the non-true marks. A pass means Voxtral Mini 3B beats Whisper on this chain; it then needs its own product ADR (the audio leaves the machine), never an automatic switch.
+- What leaves the machine: the owner's voice, the voice of a young child and others in the background of the 17 clips, and the PC's IP address and API key as transport metadata. The text answer comes back to a mode-600 file; nothing goes into a Record. The text then goes to Privatemode as in (f).
+- Name list: not sent as a hint. Voxtral Mini 3B ignores `prompt` (docs). The Name list still helps in the GLM step.
+- Gaps: no page names Finnish for this model; the model is probably the Mini 2507 that scored badly for the owner earlier (unverified, no version on the page). The docs warn that silence or noise can produce invented text. The speech-to-text page states no audio-specific retention rule; the Trust page rules for prompts and responses are assumed to cover audio (unverified). Metadata gaps as in ADR 0006 Q10.
+- Stop rule: after the first 3 clips the agent shows the 3 texts. If they are not Finnish, the run stops there and (l) counts as failed.
+- Cost: EUR 0.004 per audio minute (pricing page, excl. VAT). The agent sums the clip minutes before the run and reports the price; at most a few cents.
+- One run. Nothing to revoke: the Privatemode key stays, as for the Privatemode runs in (e) and (f).
+
+### Amendment 2026-12-02 (m): one-off cloud LLM test, clean-up of the Whisper text on Privatemode (APPROVED by the owner 2026-12-02, RUN, FAILED the pass rule)
+
+Status: **approved by the owner on 2026-12-02 ("(m) approved").** Only this one-off test; the 2026-11-22 rule stands for everything else. It does not change ADR 0006, which stays PROPOSED. The privacy facts are those of ADR 0006 and the re-read of 2026-12-02 (Trust page, DPA, Terms, Privacy Policy, pricing); the three gaps and the staff-access note on metadata are accepted by the owner. Reason: run (f) shows that the model works from Whisper text. Whisper's own word errors stay in that text. A clean-up step might fix some of them before the items step. Audio preprocessing did not help (LOG 2026-12-02); other ASR engines did not pass.
+
+Proposal: send the Whisper text of the 17 clips of (e) and (f), the clean-up prompt below and the Name list entries whose word occurs in the text to Privatemode `glm-5.3-flash`, reasoning `none`, through the JS SDK (`scripts/privatemode/send.mjs`, attestation, key `<State root>/privatemode.key`). Two arms, 17 requests each, 34 in all: **A** the plain Whisper text; **B** the same text with low-confidence words marked `[word]` (Whisper word probability below 0.5, from a local `word_timestamps` run). The answer is `{"text": "..."}` (JSON schema). Answers go to a mode-600 file in `<State root>/summary-trials/cl-m/`, never into a Record. New script `scripts/cleanup_trial.py` (builds the payloads, applies the guard, scores; tests with a fake client, no network).
+
+Prompt (fixed before the run): "The text below is a machine transcript of a Finnish voice note. It may contain wrong words. Fix only words that are very likely speech-recognition errors. Keep the wording as said: do not change colloquial Finnish to standard Finnish, do not add, remove or reorder content, do not touch numbers or dates, keep the punctuation style. Names may be changed only to entries of the Name list. Words in [brackets] are low-confidence; remove the brackets in the answer. Answer with the full corrected text as JSON." (Arm A has no brackets and no bracket sentence.)
+
+Guard (after the answer, per clip; a clip that fails uses the Whisper text unchanged): the answer differs from the input in at most 15% of the words (word edit distance, `wer.py`); every number and date token is identical; a changed or new capitalised word must be a Name list entry; no brackets left; valid JSON. The terminal shows how many clips the guard rejected.
+
+Pass rule, fixed before the run, per arm: normalised WER against the newest Corrections, after the guard, at least 10 edits below the Whisper text (150 of 498 words, 30.1%), and strict WER not higher than the Whisper text (162). A passing arm then goes through the (f) chain on the cleaned text (`summary_trial.py --machine-text --text-file`, GLM-5.3-Flash, `none`, Name list on): at least 75% of shown summary lines true against the Corrections, at least 8 shown, no name or date change; the agent marks, the owner confirms the non-true marks. A pass is not adopted by itself; it needs its own product ADR (an extra cloud step per Record).
+- What leaves the machine: the Whisper text of the 17 clips (the owner's speech, family names, a young child mentioned), the prompt, the matching Name list entries, the API key and the PC's IP address as transport metadata. Never audio, a Record id, a file name, a time or a Correction (a test checks the payloads).
+- Settings note: the docs raise a temperature below 0.2 to 0.2 and mark chat output with a watermark; the run sends temperature 0.2 and the agent states the value used.
+- Cost: about 34 requests of about 1 000 tokens in and about 500 out: well under EUR 0.01 (EUR 0.20 / 0.65 per 1M tokens, re-read 2026-12-02).
+- One run per arm, key stays (as for (e) and (f)).
+
+- Result (2026-12-02): 17 requests per arm, reasoning 0 tokens, temperature 0.2 sent. Normalised edits over 498 words after the guard: arm A 149 -> 147 (strict 162 -> 159; guard rejected 3 of 16), arm B 149 -> 148 (strict 162 -> 160; guard rejected 1 of 16). The rule needs at least 10 fewer edits: **both arms fail**. The (f) chain was not run. The clean-up changes almost nothing; the errors left are not simple word fixes. Cost well under EUR 0.01.
+
+### Amendment 2026-12-02 (n): one-off cloud LLM test, few-shot examples in the items prompt on Privatemode (APPROVED by the owner 2026-12-02, RUN, FAILED the pass rule)
+
+Status: **approved by the owner on 2026-12-02 ("(n) approved").** Only this one-off test; the 2026-11-22 rule stands for everything else. It does not change ADR 0006, which stays PROPOSED. Privacy facts as in (m). Reason: run (f) scores 17 of 20 shown lines true (85%). Few-shot examples might teach the model the owner's style of items. Clean-up of the text (m) and audio preprocessing did not help.
+
+Proposal: the (f) chain with one change. A new prompt `fewshot` in `scripts/summary_trial.py` is the `notes` prompt plus the block "Examples" below, placed before "Answer with JSON only". Whisper text of the 17 clips (as in (e) and (f)), `glm-5.3-flash`, reasoning `none`, temperature 0.2 (the docs raise lower values), Name list on, text only, through `scripts/privatemode/send.mjs`, then replay through the span check and the guard (`scripts/replay_trial.py`). One run, 17 requests. Only fictional text is added; no real text of another clip is sent (ADR 0006 Q2 stays). The 17 clips are a clean test, so no leave-one-out.
+
+Pass rule, fixed before the run: at least 90% of the shown summary lines true against the Corrections, at least 17 shown (the run must not win by showing fewer lines), no name or date change. The agent marks, the owner confirms the non-true marks. Reference: (f) 17 of 20 (85%). A pass is not adopted by itself; it then needs the prompt in the product ADR.
+
+Examples block (fictional; the names Olli and Tiina are not on the Name list; owner reviews before "approved"):
+
+Example 1 text: "No niin, pitää muistaa soittaa huomenna hammaslääkärille ja varata aika Ollille. Ja sitten se pesukone, se vuotaa taas, pitäis kutsua huoltomies ennen perjantaita."
+```
+{"text_quality": "good", "gist": "dentist, washing machine, Olli", "items": [
+ {"type": "todo", "other_name": "", "span": "pitää muistaa soittaa huomenna hammaslääkärille ja varata aika Ollille", "summary": "Call the dentist tomorrow and book an appointment for Olli", "unsure": false},
+ {"type": "todo", "other_name": "", "span": "se pesukone, se vuotaa taas, pitäis kutsua huoltomies ennen perjantaita", "summary": "Call a repairman before Friday because the washing machine leaks again", "unsure": false}]}
+```
+Example 2 text: "Tänään käytiin Tiinan kanssa uimahallissa. Se oli ensimmäinen kerta kun Tiina uskalsi hypätä syvään päähän, ja se oli tosi ylpeä itsestään. Sitten syötiin makkaraa ja mentiin kotiin."
+```
+{"text_quality": "good", "gist": "swimming hall, Tiina", "items": [
+ {"type": "memory", "other_name": "", "span": "Se oli ensimmäinen kerta kun Tiina uskalsi hypätä syvään päähän, ja se oli tosi ylpeä itsestään", "summary": "Tiina dared to jump into the deep end for the first time and was proud", "unsure": false}]}
+```
+Example 3 text: "Joo no ihan hyvin. Mitäs sulle kuuluu. Joo kyllä, kyllä se sieltä. Okei moi moi."
+```
+{"text_quality": "good", "gist": "small talk", "items": []}
+```
+The block starts with: "Examples. They show the format and what to keep and skip. Do not copy their content."
+- What leaves the machine: as in (f) (the Whisper text of the 17 clips, the matching Name list entries, the API key and IP address as transport metadata) plus the three fictional examples. Never audio, a Record id, a time or a Correction.
+- Cost: about 17 requests, 1 000 more tokens each: well under EUR 0.01.
+- One run; the key stays.
+
+- Result (2026-12-02): 17 requests, reasoning 0, temperature 0.2 sent; 22 items, 20 summary lines shown after the span check and guard (guard dropped 2 summaries and 1 gist; span not in text 0; unclear 3). Agent marks against the Corrections (rec-a6ed50e5dbc87e21 left out as before; unsure = not true), 19 judged: **14 true (74%)**, against (f) 17 of 20 (85%). Non-true: rec-2395563207abf5cb x2 ("Zade" copied from the text; the Correction says Sade; one line also unsure), rec-8a780d2302882629 ("berry gummies" for Marianne candies), rec-b0fd2a619d6ed8e8 (unsure), rec-332c9d6402682b5a (cottage for a gift, unsure). The rule needs at least 90% (at most 1 non-true line): **fails, even if the owner overturns the unsure marks (15 of 19, 79%)**. The examples did not help; the run is worse than (f). Cost well under EUR 0.01.

@@ -56,12 +56,18 @@ def newer_transcriptions(record: dict) -> int:
     """
     if not record["corrections"]:
         return 0
+    root = chain_root(record)
+    ids = [t["id"] for t in record["transcriptions"]]
+    return len(ids) - ids.index(root) - 1
+
+
+def chain_root(record: dict) -> str:
+    """The id of the Transcription that the newest Correction's chain starts from. Needs a Correction."""
     by_id = {c["id"]: c for c in record["corrections"]}
     root = record["corrections"][-1]["based_on"]
     while root in by_id:
         root = by_id[root]["based_on"]
-    ids = [t["id"] for t in record["transcriptions"]]
-    return len(ids) - ids.index(root) - 1
+    return root
 
 
 def _clean(text: str) -> str:
@@ -200,6 +206,8 @@ def show_text(archive: Archive, rec_id: str, all_versions: bool = False) -> list
     if record["schema_version"] != rec.RECORD_SCHEMA:
         lines.append(f"record schema {record['schema_version']}: run migrate to see Transcriptions")
         return lines
+    if processing.get("items_local"):
+        lines.append("local: yes")
     error = processing.get("transcription_error")
     if error:
         lines.append(f"last failure {error['at']} ({error['model']}): {error['message']}")

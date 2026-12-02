@@ -8,7 +8,9 @@ import types
 from unittest import mock
 
 from voice_archive import asr_faster_whisper as fw
-from voice_archive import benchmark, importer, records
+from pathlib import Path
+
+from voice_archive import asr, benchmark, correct, importer, records, transcribe
 from voice_archive.archive import ArchiveError
 
 from .base import ArchiveTestCase, make_model_folder
@@ -224,6 +226,141 @@ class RunTests(BenchmarkBase):
         reports = list((self.state / "benchmarks").iterdir())
         self.assertEqual(len(reports), 1)
         self.assertIn("INTERRUPTED", reports[0].read_text(encoding="utf-8"))
+
+
+REF_ONLY = "Virtasaari"  # only in a Correction; no run writes it, so it must never reach stdout or the report
+
+
+def text_model(texts, fail=()):
+    """A fake WhisperModel whose text depends on the model folder and the Original: texts[(model, file name)]."""
+    model = fake_model(info=INFO)
+    init, run = model.__init__, model.transcribe
+
+    def new_init(self_, path, **kwargs):
+        init(self_, path, **kwargs)
+        self_.name = Path(path).name
+
+    def new_transcribe(self_, audio, **kwargs):
+        segments, info = run(self_, audio, **kwargs)
+        if not isinstance(audio, str):  # warm-up
+            return segments, info
+        key = (self_.name, Path(audio).name)
+        if key in fail:
+            raise RuntimeError("decode error")
+        return iter([Seg(0.0, 1.0, texts[key], -0.2, 0.1)]), info
+
+    model.__init__, model.transcribe = new_init, new_transcribe
+    return model
+
+
+class WerTests(BenchmarkBase):
+    def setUp(self):
+        super().setUp()
+        self.files = {c.record_id: c.path.name for c in benchmark.prepare_clips(self.archive, [HELLO, WORLD])}
+
+    def transcribe_and_correct(self, rec_id, *texts):
+        backend = asr.DummyBackend(default=[asr.Segment(0.0, 1.0, "kone teksti", None, None)], model="large-v3-turbo")
+        transcribe.transcribe_records(self.archive, backend, [rec_id], False, notice=lambda line: None,
+                                      lock_wait=0, sleep=lambda s: None)
+        ids = []
+        for text in texts:
+            based_on, shown = correct.prepare(self.archive, rec_id)
+            ids.append(correct.add_correction(self.archive, rec_id, based_on, shown, text, notice=lambda m: None).correction_id)
+        return ids
+
+    def texts(self, hello_v3, hello_turbo, world_v3="hei maailma", world_turbo="hei maailma"):
+        return {("large-v3", self.files[HELLO]): hello_v3, ("large-v3-turbo", self.files[HELLO]): hello_turbo,
+                ("large-v3", self.files[WORLD]): world_v3, ("large-v3-turbo", self.files[WORLD]): world_turbo}
+
+    def line(self, rec_id, model, vad="on"):
+        (found,) = [x for x in self.lines if x.startswith(f"{rec_id}  {model}  VAD {vad}")]
+        return found
+
+    def test_wer_uses_the_newest_correction_and_never_prints_it(self):
+        # The older Correction equals the large-v3 text: if it were the reference, large-v3 would score 0.
+        _, newest = self.transcribe_and_correct(HELLO, "yksi kaksi kolme neljä", f"Yksi, kaksi kolme neljä {REF_ONLY}.")
+        path = self.run_bm(text_model(self.texts("yksi kaksi kolme neljä", "Yksi, kaksi kolme neljä viisi")))
+        # large-v3: "Yksi," wrong (strict only) and the fifth word missing; turbo: the fifth word wrong
+        self.assertIn("WER 40.0% (2/5)  norm 20.0% (1/5)", self.line(HELLO, "large-v3"))
+        self.assertIn("WER 20.0% (1/5)  norm 20.0% (1/5)", self.line(HELLO, "large-v3-turbo", "off"))
+        self.assertNotIn("WER", self.line(WORLD, "large-v3"))
+        self.assertIn("total large-v3  setup fi  VAD on  WER 40.0% (2/5)  norm 20.0% (1/5)  over 1 of 2 clip(s)",
+                      self.lines)
+        self.assertIn("total large-v3-turbo  setup fi  VAD off  WER 20.0% (1/5)  norm 20.0% (1/5)  over 1 of 2 clip(s)",
+                      self.lines)
+        report = path.read_text(encoding="utf-8")
+        created = records.load_record(records.find_record_path(self.archive, HELLO))["corrections"][-1]["created_at"][:10]
+        self.assertRegex(created, r"^\d{4}-\d{2}-\d{2}$")
+        self.assertIn(f"WER reference: Correction {newest} of {created}; its chain starts from a large-v3-turbo "
+                      "Transcription.", report)
+        self.assertIn("No Correction: no WER.", report)
+        self.assertIn("| 40.0% (2/5) | 20.0% (1/5) |", report)  # per clip and in the summary
+        self.assertIn("over 1 of 2 clip(s)", report)
+        self.assertIn("favours that model", report)
+        self.assertNotIn(REF_ONLY, report)
+        self.assertNotIn(REF_ONLY, "\n".join(self.lines))
+
+    def test_every_table_row_has_the_header_column_count(self):
+        self.transcribe_and_correct(HELLO, "yksi kaksi")
+        model = text_model(self.texts("yksi kaksi", "yksi"), fail={("large-v3", self.files[WORLD])})
+        report = self.run_bm(model).read_text(encoding="utf-8")
+        tables, current = [], []
+        for row in report.splitlines() + [""]:
+            if row.startswith("|"):
+                current.append(row.count("|"))
+            elif current:
+                tables.append(current)
+                current = []
+        self.assertEqual(len(tables), 4)  # models, summary, two clips
+        for counts in tables:
+            self.assertEqual(set(counts), {counts[0]}, counts)
+        self.assertIn("error: RuntimeError", report)
+
+    def test_words_in_parentheses_count_and_the_parentheses_do_not(self):
+        self.transcribe_and_correct(HELLO, "anna se (istu nyt) tänne")
+        self.run_bm(text_model(self.texts("anna se istu nyt tänne", "anna se tänne")), vads=(True,))
+        self.assertIn("WER 0.0% (0/5)", self.line(HELLO, "large-v3"))
+        self.assertIn("WER 40.0% (2/5)", self.line(HELLO, "large-v3-turbo"))
+
+    def test_totals_use_only_clips_with_a_good_run_in_every_group(self):
+        self.transcribe_and_correct(HELLO, "yksi kaksi")
+        self.transcribe_and_correct(WORLD, "kolme neljä viisi")
+        # turbo is wrong on WORLD; large-v3 fails there, so WORLD leaves every total
+        model = text_model(self.texts("yksi kaksi", "yksi kuusi", "x", "seitsemän kahdeksan yhdeksän"),
+                           fail={("large-v3", self.files[WORLD])})
+        self.run_bm(model, vads=(True,))
+        self.assertIn("total large-v3-turbo  setup fi  VAD on  WER 50.0% (1/2)  norm 50.0% (1/2)  over 1 of 2 clip(s)",
+                      self.lines)
+        self.assertIn("WER 100.0% (3/3)", self.line(WORLD, "large-v3-turbo"))
+
+    def test_totals_weigh_each_clip_by_its_words(self):
+        self.transcribe_and_correct(HELLO, "yksi")
+        self.transcribe_and_correct(WORLD, "a b c d e f g h i")
+        self.run_bm(text_model(self.texts("kaksi", "kaksi", "a b c d e f g h x", "a b c d e f g h x")), vads=(True,))
+        self.assertIn("total large-v3  setup fi  VAD on  WER 20.0% (2/10)  norm 20.0% (2/10)  over 2 of 2 clip(s)",
+                      self.lines)
+
+    def test_a_model_that_did_not_load_leaves_the_totals_of_the_other(self):
+        self.transcribe_and_correct(HELLO, "yksi kaksi")
+        configs = self.configs()
+        model = text_model(self.texts("yksi kaksi", "yksi kuusi"))
+        init = model.__init__
+
+        def failing_init(self_, path, **kwargs):
+            init(self_, path, **kwargs)
+            if Path(path).name == "large-v3":
+                raise RuntimeError("cannot load")
+
+        model.__init__ = failing_init
+        self.run_bm(model, configs=configs, vads=(True,))
+        self.assertIn("total large-v3-turbo  setup fi  VAD on  WER 50.0% (1/2)  norm 50.0% (1/2)  over 1 of 2 clip(s)",
+                      self.lines)
+        self.assertFalse(any(x.startswith("total large-v3  ") for x in self.lines))
+
+    def test_no_correction_anywhere_says_so(self):
+        self.run_bm(fake_model(segments=[Seg(0.0, 1.0, "x", None, None)], info=INFO), vads=(True,))
+        self.assertIn("WER: no Record has a Correction", self.lines)
+        self.assertFalse(any("WER " in x for x in self.lines if "VAD" in x))
 
 
 class ParseTests(BenchmarkBase):

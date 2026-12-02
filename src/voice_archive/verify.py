@@ -55,6 +55,7 @@ def verify(archive: Archive) -> VerifyReport:
             "first_imported_at": record["sources"][0]["imported_at"],
             "recorded_at_candidate": record["time"].get("recorded_at_candidate"),
             "recorded_at_status": record["time"].get("recorded_at_status"),
+            "local": bool(record["processing"].get("items_local")),
             "record_file": path.relative_to(archive.root).as_posix(),
         })
     for stored in sorted(archive.originals.glob("*/*")):
