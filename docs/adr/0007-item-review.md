@@ -11,7 +11,7 @@ Items stay `open`: no command accepts, edits or dismisses them. A wrong type (me
 - **Q1.** `va review` comes before M3 slices 3-5 and the remote ceiling test.
 - **Q2-Q3.** `va review` starts a small server on `127.0.0.1` with a one-time token and opens one browser page (standard library only). Each Item shows an audio player that starts at its Span, the type, the Summary line and the Span.
 - **Q4.** The owner can accept, edit (type and Summary line) or dismiss. The Span never changes. The model's own type and Summary line are kept beside the owner's.
-- **Q5.** A later `va items` run never overwrites a decision.
+- **Q5.** A later `va items` run may replace open Items only; it never overwrites a decision. OPEN: A2 is stricter than this; the owner decides before the approval.
 - **Q6.** The queue holds all open Items, oldest recording first. `va review <id>` shows one Record. The owner can skip and quit.
 - **Q7.** Not in this version: adding an Item by hand, a todo list, a growth log.
 
