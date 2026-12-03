@@ -136,7 +136,33 @@ _EXAMPLES_BLOCK = "\nExamples. They show the format and what to keep and skip. D
 _ANSWER_MARK = "\nAnswer with JSON only."
 assert _NOTES.count(_ANSWER_MARK) == 1
 _FEWSHOT = _NOTES.replace(_ANSWER_MARK, _EXAMPLES_BLOCK.replace("{", "{{").replace("}", "}}") + _ANSWER_MARK)
-PROMPTS = {"a2b": PROMPT, "grouped": _GROUPED, "notes": _NOTES, "notes_fi": _NOTES_FI, "fewshot": _FEWSHOT}
+# "scenes" is notes with the two type lines of ADR 0005 amendment (o) Q5 and the scene rules 7 and 8 (Q3). A scene is
+# a passage of speech to a child: the model gives two short anchors, the code builds the span (`resolve_scenes`).
+# The prompt does not tell the model to skip other items inside a scene: the code drops them, so a trial can list them.
+_SCENE_TYPES = (("- memory: a short account of something that happened.\n",
+                 "- memory: something that happened, or a family moment recorded as it happens (for example what a child\n"
+                 "  says or does).\n"),
+                ("- memo: a thought, an idea or a note the speaker would want to keep.\n",
+                 "- memo: the speaker's own thought, idea or note to self.\n"))
+_RULE6 = '6. If nothing is worth keeping, set "text_quality" to "good", write the gist and return no items.\n'
+_SCENE_RULES = ('7. A scene is a passage where an adult mostly speaks to a child. Make one item for each scene: "scene"\n'
+                '   true, type "memory", "span" "", "span_start" the first words of the scene and "span_end" its last words,\n'
+                '   each copied exactly from the transcript (three to eight words). The summary says what happens in the\n'
+                '   scene. A whole recording can be one scene. A scene is always worth keeping.\n'
+                '8. For every other item, "scene" is false and "span_start" and "span_end" are "".\n')
+assert all(_NOTES.count(old) == 1 for old, _ in _SCENE_TYPES) and _NOTES.count(_RULE6) == 1
+_SCENES = _NOTES.replace(_RULE6, _RULE6 + _SCENE_RULES)
+for _old, _new in _SCENE_TYPES:
+    _SCENES = _SCENES.replace(_old, _new)
+PROMPTS = {"a2b": PROMPT, "grouped": _GROUPED, "notes": _NOTES, "notes_fi": _NOTES_FI, "fewshot": _FEWSHOT,
+           "scenes": _SCENES}
+_SCENE_ITEM = json.loads(json.dumps(SCHEMA["properties"]["items"]["items"]))
+_SCENE_ITEM["properties"].update({"scene": {"type": "boolean"}, "span_start": {"type": "string"},
+                                  "span_end": {"type": "string"}})
+_SCENE_ITEM["required"] += ["scene", "span_start", "span_end"]
+SCENES_SCHEMA = json.loads(json.dumps(SCHEMA))
+SCENES_SCHEMA["properties"]["items"]["items"] = _SCENE_ITEM
+SCHEMAS = {name: SCENES_SCHEMA if name == "scenes" else SCHEMA for name in PROMPTS}
 DEFAULT_PROMPT = "notes"  # slice C (ADR 0005 amendment 2026-11-30); a run without --prompt is a default run
 
 
@@ -170,6 +196,9 @@ def parse_answer(content: str) -> dict:
         ok = isinstance(item, dict) and item.get("type") in TYPES \
             and all(isinstance(item.get(k), str) for k in ("other_name", "span", "summary")) \
             and isinstance(item.get("unsure"), bool)
+        if ok and "scene" in item:  # scenes prompt: a scene needs two string anchors
+            ok = isinstance(item["scene"], bool) and \
+                (not item["scene"] or all(isinstance(item.get(k), str) for k in ("span_start", "span_end")))
         if not ok:
             raise BadAnswer(f"item {i} does not match the schema; no items shown")
     return data
@@ -410,6 +439,65 @@ def _no_punctuation(text: str) -> str:
     """Punctuation (Unicode P*) becomes a space, then white space is squashed: for ASR text with no punctuation."""
     return _squash("".join(" " if unicodedata.category(c).startswith("P") else c for c in text))
 
+def _scene_range(item: dict, folded: str) -> tuple[int, int] | None:
+    """(start, end) of a scene in the squashed, case-folded text: the first start anchor, then the first end anchor
+    at or after it. None when an anchor is empty or not found (also an end anchor only before the start)."""
+    start = _squash(item.get("span_start", "")).casefold()
+    end = _squash(item.get("span_end", "")).casefold()
+    if not start or not end:
+        return None
+    at = folded.find(start)
+    if at < 0:
+        return None
+    to = folded.find(end, at)
+    if to < 0:
+        return None
+    return at, max(to + len(end), at + len(start))
+
+
+def resolve_scenes(items: list[dict], text: str) -> tuple[list[dict], dict[str, list[dict]]]:
+    """Scenes (ADR 0005 amendment (o)): build each scene's span from its anchors, then drop what a scene covers.
+
+    Returns (items, drops). Every returned item has `scene`. A scene item becomes a `memory` whose span is the
+    squashed text from its start anchor to its end anchor. Drops: `scene_anchor` (an anchor not found, or the text
+    changes length when case-folded, so positions would shift), `scene_overlap` (of two overlapping scenes the
+    longer stays; the first on a tie) and `in_scene` (an item whose span lies fully inside a kept scene).
+    """
+    squashed = _squash(text)
+    folded = squashed.casefold()
+    same_length = len(folded) == len(squashed)
+    drops = {"scene_anchor": [], "scene_overlap": [], "in_scene": []}
+    found = []
+    for i, item in enumerate(items):
+        if item.get("scene"):
+            where = _scene_range(item, folded) if same_length else None
+            if where is None:
+                drops["scene_anchor"].append(item)
+            else:
+                found.append((i, *where))
+    kept: dict[int, tuple[int, int]] = {}
+    for i, a, b in sorted(found, key=lambda f: f[1] - f[2]):  # longest first; sorted() is stable
+        if any(a < y and x < b for x, y in kept.values()):
+            drops["scene_overlap"].append(items[i])
+        else:
+            kept[i] = (a, b)
+    result = []
+    for i, item in enumerate(items):
+        if item.get("scene"):
+            if i in kept:
+                a, b = kept[i]
+                result.append({**item, "type": "memory", "other_name": "", "span": squashed[a:b], "scene": True})
+            continue
+        item = {**item, "scene": False}
+        needle = _squash(item["span"]).casefold()
+        at = folded.find(needle) if needle and same_length else -1
+        if at >= 0 and any(a <= at and at + len(needle) <= b for a, b in kept.values()):
+            drops["in_scene"].append(item)
+            continue
+        result.append(item)
+    return result, drops
+
+
 def check_items(items: list[dict], text: str, list_words: list[str] | None = None,
                 guard: bool = True, loose: bool = False) -> tuple[list[dict], int]:
     """Add `problems` and `show_summary` to each item, then merge duplicates. Returns (items, merged count).
@@ -476,12 +564,13 @@ class ItemsError(Exception):
     """One Record could not get Items. It stays as it was. The message never holds text or an answer body."""
 
 
-def build_messages(text: str, entries: tuple = (), prompt_name: str = DEFAULT_PROMPT) -> list[dict]:
+def build_messages(text: str, entries: tuple = (), prompt_name: str | None = None) -> list[dict]:
     """The chat messages: the prompt (with the Name list block when `entries` is not empty) and the text.
 
     Nothing else goes in: no Record id, no date, no file name (ADR 0006 Q2).
     """
-    prompt = PROMPTS[prompt_name].format(schema=json.dumps(SCHEMA))
+    prompt_name = prompt_name or DEFAULT_PROMPT  # read at call time
+    prompt = PROMPTS[prompt_name].format(schema=json.dumps(SCHEMAS[prompt_name]))
     if entries:  # inserted after format(): a note may hold braces
         block = NAME_BLOCK.format(entries="\n".join(f"- {e.word}: {e.note}" for e in entries))
         prompt = prompt.replace(_ANSWER_LINE, "\n" + block + _ANSWER_LINE)
@@ -489,7 +578,8 @@ def build_messages(text: str, entries: tuple = (), prompt_name: str = DEFAULT_PR
 
 
 def local_payload(text: str, entries: tuple, model: str, num_ctx: int = NUM_CTX) -> dict:
-    payload = {"model": model, "messages": build_messages(text, entries), "format": SCHEMA, "stream": False,
+    payload = {"model": model, "messages": build_messages(text, entries), "format": SCHEMAS[DEFAULT_PROMPT],
+               "stream": False,
                "options": {"temperature": TEMPERATURE, "num_ctx": num_ctx}}
     if model.lower().startswith(("qwen3", "gemma4")):
         payload["think"] = False  # thinking would fill the context (trial, 2026-12-01)
@@ -621,11 +711,15 @@ def build_result(data: dict, entry: dict, list_words: list[str] | None) -> tuple
     None). A todo from a question and a duplicate Item are dropped too (as in the trial). Counts only, never text.
     """
     text = entry["text"]
-    dropped = {"items_span": 0, "summary_lines": 0, "gist": 0, "todo_questions": 0, "duplicates": 0}
+    dropped = {"items_span": 0, "summary_lines": 0, "gist": 0, "todo_questions": 0, "duplicates": 0,
+               "scene_anchor": 0, "in_scene": 0}
     if data["text_quality"] != "good":
         return [], None, dropped
-    checked, merged = check_items(data["items"], text, list_words)
-    dropped["duplicates"] = merged
+    resolved, scene_drops = resolve_scenes(data["items"], text)
+    checked, merged = check_items(resolved, text, list_words)
+    dropped["duplicates"] = merged + len(scene_drops["scene_overlap"])
+    dropped["scene_anchor"] = len(scene_drops["scene_anchor"])
+    dropped["in_scene"] = len(scene_drops["in_scene"])
     stored = []
     for item in checked:
         if not item["span_ok"]:
@@ -639,7 +733,8 @@ def build_result(data: dict, entry: dict, list_words: list[str] | None) -> tuple
         start, end = item_times(entry, item["span"])
         stored.append({"id": f"it-{len(stored) + 1}", "type": item["type"], "other_name": item["other_name"],
                        "span": item["span"], "summary": item["summary"] if item["show_summary"] else None,
-                       "unsure": item["unsure"], "start": start, "end": end, "decision": "open"})
+                       "unsure": item["unsure"], "start": start, "end": end, "decision": "open",
+                       "scene": item["scene"]})
     gist = data["gist"].strip() or None
     if gist and guard_problems(gist, text, "text", list_words):
         gist = None
@@ -735,7 +830,8 @@ def outcome_line(o: Outcome) -> str:
         where = f"{o.where} {o.model}" + (" (retry cloud)" if o.retry_cloud else "")
         parts = [o.record_id, where, f"items {o.items}",
                  f"dropped span {d.get('items_span', 0)} line {d.get('summary_lines', 0)}"]
-        extra = {"gist": d.get("gist", 0), "question": d.get("todo_questions", 0), "duplicate": d.get("duplicates", 0)}
+        extra = {"gist": d.get("gist", 0), "question": d.get("todo_questions", 0), "duplicate": d.get("duplicates", 0),
+                 "scene anchor": d.get("scene_anchor", 0), "in scene": d.get("in_scene", 0)}
         shown = [f"{name} {n}" for name, n in extra.items() if n]
         if shown:
             parts[-1] += "; " + ", ".join(shown)
@@ -755,7 +851,7 @@ _FALLBACK_NOTICE = {
 def _ask_cloud(run: _Run, rec_id: str, messages: list[dict]) -> tuple[dict, tuple[int, int] | None] | None:
     """The cloud answer, or None when this Record goes local. Sets `cloud_down` for the rest of the run."""
     try:
-        return run.cloud.call(rec_id, messages, SCHEMA, parse_answer)
+        return run.cloud.call(rec_id, messages, SCHEMAS[DEFAULT_PROMPT], parse_answer)
     except cloud_mod.CloudError as exc:
         if exc.kind == "bad_answer":
             run.notice(f"{rec_id}  cloud answer not usable; this Record uses the local model")
@@ -850,6 +946,7 @@ def show_lines(archive: Archive, record: dict) -> list[str]:
     original = store.find_original(archive, record["audio"]["sha256"])
     for item in record["derived_items"]:
         kind = item["type"] + (f": {item['other_name']}" if item["type"] == "other" and item["other_name"] else "")
+        kind += ", scene" if item.get("scene") else ""  # an Item stored before (o) has no `scene` key
         lines.append(f"{item['id']}  [{kind}]" + ("  UNSURE" if item["unsure"] else ""))
         lines.append(f"  summary: {item['summary']}" if item["summary"] else "  summary: (none; dropped by the check)")
         lines.append(f"  span: \"{item['span']}\"")

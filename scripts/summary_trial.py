@@ -32,6 +32,7 @@ The owner runs it on the real archive. A coding agent never does. Tests use fict
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped --name-list on,off  # Name list test
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt grouped,notes  # voice test: both prompts
     .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --prompt notes,notes_fi  # Finnish line trial
+    .venv/bin/python scripts/summary_trial.py rec-0123456789abcdef --machine-text --prompt notes,scenes  # ADR 0005 (o)
     .venv/bin/python scripts/summary_trial.py --numbers rec-0123... rec-4567...  # segment numbers, no model, no text
     .venv/bin/python scripts/summary_trial.py --numbers --all                    # the same for every Record with a Transcription
 
@@ -245,7 +246,7 @@ def build_payload(text: str, model: str, num_ctx: int, think: bool = False, prom
     payload = {
         "model": model,
         "messages": items.build_messages(text, entries, prompt_name),
-        "format": SCHEMA,
+        "format": items.SCHEMAS[prompt_name],
         "stream": False,
         "options": {"temperature": 0, "num_ctx": num_ctx},
     }
@@ -405,6 +406,7 @@ def render(rec_id: str, source: str, model: str, seconds: float, gate: str, data
         lines.append("no items (the model found nothing worth keeping)")
     for n, item in enumerate(checked, 1):
         label = item["type"] + (f": {item['other_name']}" if item["type"] == "other" else "")
+        label += ", scene" if item.get("scene") else ""
         if item["question_todo"]:
             label = "NOT a todo: question"
         lines.append(f"{n}. [{label}]" + ("  UNSURE" if item["unsure"] else ""))
@@ -463,13 +465,33 @@ def answer_lines(rec_id: str, source: str, args, gate: str, text: str, data: dic
         size = len(thinking) if isinstance(thinking, str) else 0
         tags += (f"think on, {size} thinking chars" if size else "think on, NO thinking returned",)
     good = data["text_quality"] == "good"
-    checked, merged = check_items(data["items"], text, list_words, guard=not type_and_span,
+    resolved, scene_drops = items.resolve_scenes(data["items"], text) if good else ([], {})
+    checked, merged = check_items(resolved, text, list_words, guard=not type_and_span,
                                   loose=bool(getattr(args, "texts", None))) if good else ([], 0)
+    merged += len(scene_drops.get("scene_overlap", ()))
     gist_problems = guard_problems(data["gist"], text, "text", list_words) \
         if good and data["gist"].strip() and not type_and_span else []
     lines = render(rec_id, source, args.model, seconds, gate, data, gist_problems, checked, merged,
                    context_warnings(response, args.num_ctx), tags + extra_tags, show_dropped, type_and_span)
-    return lines, checked, gist_problems
+    return lines + scene_drop_lines(scene_drops), checked, gist_problems
+
+
+SCENE_DROPS = (("scene_anchor", "DROPPED scene: an anchor is not in the text"),
+               ("scene_overlap", "DROPPED scene: it overlaps a longer scene"),
+               ("in_scene", "DROPPED inside a scene"))
+
+
+def scene_drop_lines(drops: dict) -> list[str]:
+    """Every item that `resolve_scenes` dropped, with its text (ADR 0005 (o) Q12: the owner judges each one)."""
+    lines = []
+    for key, label in SCENE_DROPS:
+        for item in drops.get(key, ()):
+            lines.append(f"{label}: [{item['type']}]  summary: {item['summary']}")
+            if item.get("scene"):
+                lines.append(f"   span_start: \"{item.get('span_start', '')}\"  span_end: \"{item.get('span_end', '')}\"")
+            else:
+                lines.append(f"   span: \"{item['span']}\"")
+    return lines
 
 
 def prepare(archive, rec_id: str, machine: bool = False) -> tuple[str, str | None, str, str | None]:
@@ -567,6 +589,7 @@ NAME_LIST_KEYS = ("span not in text", "summaries dropped", "gist dropped", "list
                   "other names flagged", "list words written", "unclear")
 PROMPTS_KEYS = ("span not in text", "summaries dropped", "gist dropped", "family words flagged",
                 "other names flagged", "voice lines", "unclear")
+SCENE_KEYS = ("scenes", "in scene", "scene anchor")  # shown when one arm is `scenes`
 
 
 def counts_text(c: dict, keys: tuple[str, ...] = NAME_LIST_KEYS) -> str:
@@ -663,7 +686,7 @@ def run_name_list(archive, args, host: str, client, out, clock) -> int:
 # ---- Two or more prompts (ADR 0005 amendment 2026-11-29, voice) ---------------------------------------------
 # Terminal: counts and ids only. Lines with text go to one private report.
 
-def prompt_counts(data: dict, checked: list[dict], gist_problems: list[str]) -> dict:
+def prompt_counts(data: dict, checked: list[dict], gist_problems: list[str], scene_drops: dict | None = None) -> dict:
     """Numbers only. `voice lines` counts the gist and every summary line, dropped ones too."""
     good = data["text_quality"] == "good"
     lines = ([data["gist"]] if good else []) + [i["summary"] for i in checked]
@@ -677,7 +700,14 @@ def prompt_counts(data: dict, checked: list[dict], gist_problems: list[str]) -> 
         "family words flagged": sum(p.startswith("family word ") for p in problems),
         "other names flagged": sum(p.startswith("name ") for p in problems),
         "voice lines": sum(voice_line(line) for line in lines),
+        "scenes": sum(bool(i.get("scene")) for i in checked),
+        "in scene": len((scene_drops or {}).get("in_scene", ())),
+        "scene anchor": len((scene_drops or {}).get("scene_anchor", ())),
     }
+
+
+def prompt_keys(args) -> tuple[str, ...]:
+    return PROMPTS_KEYS + (SCENE_KEYS if "scenes" in args.prompts else ())
 
 
 def run_clip_prompts(archive, rec_id: str, args, client, out, report: list[str], clock, width: int) -> dict | None:
@@ -696,10 +726,11 @@ def run_clip_prompts(archive, rec_id: str, args, client, out, report: list[str],
         lines, checked, gist_problems = answer_lines(rec_id, source, arm_args, gate, text, data, message, response,
                                                      seconds, show_dropped=True)
         report.extend(["", *lines])
-        results[name] = prompt_counts(data, checked, gist_problems)
+        scene_drops = items.resolve_scenes(data["items"], text)[1] if data["text_quality"] == "good" else {}
+        results[name] = prompt_counts(data, checked, gist_problems, scene_drops)
         for warning in context_warnings(response, args.num_ctx):
             out(warning)
-        out(f"{rec_id}  {name:<{width}}  {counts_text(results[name], PROMPTS_KEYS)}")
+        out(f"{rec_id}  {name:<{width}}  {counts_text(results[name], prompt_keys(args))}")
     return results
 
 
@@ -725,7 +756,7 @@ def run_prompts(archive, args, host: str, client, out, clock) -> int:
         out(f"totals over {len(clips)} of {len(args.ids)} clips")
         for name in args.prompts if clips else ():
             total = {key: sum(c[name][key] for c in clips) for key in clips[0][name]}
-            out(f"total  {name:<{width}}  {counts_text(total, PROMPTS_KEYS)}")
+            out(f"total  {name:<{width}}  {counts_text(total, prompt_keys(args))}")
     finally:  # also after Ctrl-C or a dead server: keep what the model already answered
         keep_report(report, head, out)
     return 2 if failed else 0

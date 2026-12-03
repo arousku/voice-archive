@@ -70,6 +70,10 @@ _Avoid_: Thought, note
 The piece of machine text an Item comes from, shown exactly as it is in the Transcription or Correction. It is never a verified quotation.
 _Avoid_: Quote, excerpt
 
+**Scene**:
+A passage of a Record where an adult mostly speaks to a child. With the `scenes` prompt (ADR 0005 (o), on trial) it becomes one Memory: the model gives the first and the last words, and the code builds the Span between them. Items inside a Scene are dropped.
+_Avoid_: Child note, child clip
+
 **Summary line**:
 One machine-written line in English for one Item, with no subject: the speaker is left out. A name, date, number, time or family word in it must also be in its Span; if not, the line is dropped and the Span is shown. Part of an Item again since 2026-12-01 (it was removed on 2026-11-30).
 _Avoid_: Description, caption

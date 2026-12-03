@@ -64,17 +64,19 @@ After `va items` a Record holds Items in `derived_items`, one object per Item, a
 {
   "derived_items": [
     {"id": "it-1", "type": "todo", "other_name": null, "span": "need to call Sam", "summary": "Call Sam",
-     "unsure": false, "start": 12.4, "end": 15.0, "decision": "open"}
+     "unsure": false, "start": 12.4, "end": 15.0, "decision": "open", "scene": false}
   ],
   "items_run": {"created_at": "2026-12-02T12:00:00+02:00", "transcription_id": "tr-1", "where": "local",
                 "model": "qwen3:14b", "reasoning": null, "temperature": 0.2, "prompt": "notes", "name_list": false,
                 "text_quality": "clear", "gist": null,
-                "dropped": {"items_span": 0, "summary_lines": 0, "gist": 0, "todo_questions": 0, "duplicates": 0}},
+                "dropped": {"items_span": 0, "summary_lines": 0, "gist": 0, "todo_questions": 0, "duplicates": 0,
+                            "scene_anchor": 0, "in_scene": 0}},
   "processing": {"transcription": "done", "items": "done", "items_local": true}
 }
 ```
 
 - `processing.items` is `pending`, `done` or `retry_cloud` (a local answer while the cloud switch was on). `items_run` exists exactly when it is `done` or `retry_cloud`. `items_local` is optional (`va local`): that Record never goes to the cloud. `where` is `cloud` or `local`. `decision` is `open` until the owner decides; a decided Item blocks `--again`.
+- `scene` (ADR 0005 (o), since 2026-12-03): true for a Scene, a `memory` whose Span the code built from two anchors; an Item stored before has no key and reads as false. `dropped.scene_anchor` counts Scenes whose anchors were not found, `dropped.in_scene` Items inside a Scene. Only the `scenes` prompt makes Scenes; the default prompt is still `notes`.
 - `<State root>/items.toml` (strict keys and types): `cloud = false` (default; no command flag turns it on), `cloud_model`, `reasoning`, `local_model`, `ollama_host`, `timeout_seconds`. With `cloud = true` a missing key file `<State root>/privatemode.key` or one with group or other bits stops the run before any send.
 - `<State root>/cloud-sends.jsonl` (mode 600): one line per cloud attempt, also a failed one: `at`, `record`, `model`, `reasoning`, `tokens_in`, `tokens_out`, `attestation`, `error`. Never text.
 

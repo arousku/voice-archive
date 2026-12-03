@@ -355,9 +355,9 @@ The block starts with: "Examples. They show the format and what to keep and skip
 
 - Result (2026-12-02): 17 requests, reasoning 0, temperature 0.2 sent; 22 items, 20 summary lines shown after the span check and guard (guard dropped 2 summaries and 1 gist; span not in text 0; unclear 3). Agent marks against the Corrections (rec-a6ed50e5dbc87e21 left out as before; unsure = not true), 19 judged: **14 true (74%)**, against (f) 17 of 20 (85%). Non-true: rec-2395563207abf5cb x2 ("Zade" copied from the text; the Correction says Sade; one line also unsure), rec-8a780d2302882629 ("berry gummies" for Marianne candies), rec-b0fd2a619d6ed8e8 (unsure), rec-332c9d6402682b5a (cottage for a gift, unsure). The rule needs at least 90% (at most 1 non-true line): **fails, even if the owner overturns the unsure marks (15 of 19, 79%)**. The examples did not help; the run is worse than (f). Cost well under EUR 0.01.
 
-### Amendment 2026-12-02 (o): scene Items for speech to a child, prompt `scenes` (PROPOSED, waits for the owner's "approved")
+### Amendment 2026-12-02 (o): scene Items for speech to a child, prompt `scenes` (APPROVED by the owner 2026-12-03 with "Go"; BUILT, trial not run)
 
-Status: **PROPOSED.** Design from owner grilling 2026-12-02 (Q1-Q10) and 2026-12-03 (Q11-Q12, after a side-agent note on the pass rule); owner said yes to all. Local only: qwen3:14b, `cloud` stays false. Reason: the first real `va items` run (LOG 2026-12-02) split rec-0581817fcf934098 (an adult speaking to the child) into 6 noise Items, and typed rec-0329d5af68023b80 as `memo`, not `memory`.
+Status: **approved by the owner on 2026-12-03 with the word "Go"**, given in reply to the agent's question "write '(o) approved' to start the build, or 'push'". The owner should confirm the exact prompt lines below before the trial: the pass rule assumes a fixed prompt. Built 2026-12-03 (`scenes` prompt, `resolve_scenes`, trial arm); the default stays `notes` and the trial has not run. Design from owner grilling 2026-12-02 (Q1-Q10) and 2026-12-03 (Q11-Q12, after a side-agent note on the pass rule); owner said yes to all. Local only: qwen3:14b, `cloud` stays false. Reason: the first real `va items` run (LOG 2026-12-02) split rec-0581817fcf934098 (an adult speaking to the child) into 6 noise Items, and typed rec-0329d5af68023b80 as `memo`, not `memory`.
 
 Design:
 - Q1. The model detects speech to a child. No owner mark, no code heuristic.
@@ -379,3 +379,12 @@ Pass rule, fixed before the run (Q10). Two arms on the same clips and model: `no
 6. On the clips with a child scene, 0 Items dropped as `in_scene` that the owner marks as a separate memory worth keeping (Q12).
 
 A pass is not adopted by itself: `DEFAULT_PROMPT = "scenes"` needs the owner's written approval. On a fail, `notes` stays the default.
+
+Prompt `scenes`, word for word: the `notes` prompt with these changes (in `src/voice_archive/items.py`; `notes`, its schema and the other prompts are pinned by a hash test and do not change).
+- The `memory` type line becomes: "- memory: something that happened, or a family moment recorded as it happens (for example what a child says or does)."
+- The `memo` type line becomes: "- memo: the speaker's own thought, idea or note to self."
+- After rule 6, two new rules:
+  "7. A scene is a passage where an adult mostly speaks to a child. Make one item for each scene: "scene" true, type "memory", "span" "", "span_start" the first words of the scene and "span_end" its last words, each copied exactly from the transcript (three to eight words). The summary says what happens in the scene. A whole recording can be one scene. A scene is always worth keeping."
+  "8. For every other item, "scene" is false and "span_start" and "span_end" are ""."
+- The schema (in the prompt and as the Ollama `format`) adds three required item keys: `scene` (boolean), `span_start`, `span_end` (strings).
+- Agent choice: the prompt does not tell the model to skip items inside a scene. The code drops them, so the trial report can list them for rule 6.
