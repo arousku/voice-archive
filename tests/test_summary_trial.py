@@ -1707,11 +1707,9 @@ class MachineTextTests(TrialBase):
         code, out, _ = self.run_trial(never, "--machine-text", default_run=True)
         self.assertEqual((code, out), (0, [f"{self.rec_id}  no text yet", "text unclear, please listen"]))
 
-    def test_it_does_not_work_with_numbers_or_two_prompts(self):
-        for extra in (["--numbers"], ["--prompt", "grouped,notes"]):
-            with self.subTest(extra=extra):
-                with self.assertRaises(SystemExit):
-                    self.run_trial(never, "--machine-text", *extra, default_run=True)
+    def test_it_does_not_work_with_numbers(self):  # two prompts work since ADR 0005 (o): notes,scenes
+        with self.assertRaises(SystemExit):
+            self.run_trial(never, "--machine-text", "--numbers", default_run=True)
 
     def test_with_the_name_list_the_transcription_text_goes_to_the_model(self):  # LOG 2026-12-01 Q4
         path = self.root / "name-list.txt"
@@ -1914,3 +1912,19 @@ class ScenesTrialTests(TrialBase):
         _, out, _ = self.run_trial(SequenceClient(answer([self.INNER]), answer([self.INNER])),
                                    "--prompt", "grouped,notes")
         self.assertFalse(any("scene" in line for line in out))
+
+    def test_the_exact_trial_command_sends_the_transcription_to_both_arms(self):
+        correct.add_correction(self.archive, self.rec_id, "tr-1", self.SCENE_TEXT, "Katso, tässä on mopo.")
+        client = self.arms([self.SCENE, self.INNER])
+        code, out, err = self.run_trial(client, "--machine-text", "--prompt", "notes,scenes")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual([p["messages"][1]["content"] for p in client.payloads], [self.SCENE_TEXT] * 2)
+        self.assertNotIn("mopo", json.dumps(client.payloads))
+        self.assertTrue(out[2].endswith("scenes 1  in scene 1  scene anchor 0"))
+
+    def test_fix_names_is_refused_with_two_prompts(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            trial.run([self.rec_id, "--machine-text", "--fix-names", "--prompt", "notes,scenes",
+                       "--archive", str(self.root)], client=never, out=[].append)
+        self.assertIn("--fix-names does not work with two or more prompts", err.getvalue())

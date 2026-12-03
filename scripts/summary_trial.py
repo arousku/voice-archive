@@ -807,8 +807,10 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
     if args.default_run:
         args.prompt = DEFAULT_PROMPT
     args.prompts = args.prompt.split(",")
-    if args.machine_text and (args.numbers or "," in args.prompt):  # --name-list: LOG 2026-12-01 Q4
-        parser.error("--machine-text does not work with --numbers or two or more prompts")
+    if args.machine_text and args.numbers:  # --name-list: LOG 2026-12-01 Q4
+        parser.error("--machine-text does not work with --numbers")
+    if args.fix_names and "," in args.prompt:  # the two-prompt path does not apply the fix
+        parser.error("--fix-names does not work with two or more prompts")
     args.texts = None
     if args.text_file:
         if not args.machine_text:
