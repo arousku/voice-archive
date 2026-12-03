@@ -13,7 +13,7 @@ Three mode-600 `{rec-id: text}` JSON files in `<State root>/summary-trials/`, in
 | Arm | Pivot | Second | Third |
 |---|---|---|---|
 | A (local, could become a product option) | `sweep-20261202-005705/base.json` | `sweep-20261202-005705/hp.json` | `sweep-20261202-005705/loud.json` |
-| B (ceiling only, cloud texts already on the PC) | `sweep-20261202-005705/base.json` | Speechmatics (k): name from the owner | Chirp 3 (g): name from the owner |
+| B (ceiling only, cloud texts already on the PC) | `sweep-20261202-005705/base.json` | `speechmatics-20261201-234808.json` (k) | `chirp3-20261202-000312.json` (g) |
 
 A pass of arm B does not approve cloud ASR.
 
