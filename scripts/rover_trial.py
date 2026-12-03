@@ -133,14 +133,16 @@ def main(argv: list[str], out=print, base=BASE) -> int:
         references[rec_id] = corrections[-1]["text"] if corrections else None
     voted = {rec_id: vote(*(source[rec_id] for source in sources)) for rec_id in ids}
 
-    names = ["pivot", "second", "third", "voted"]
+    # identity: the pivot voted with itself, so only the tokenising changes it. Not part of the verdict.
+    identity = {rec_id: vote(*[sources[0][rec_id]] * 3) for rec_id in ids}
+    names = ["pivot", "second", "third", "identity", "voted"]
     scores = {name: ([], []) for name in names}  # normalised, strict
     for rec_id in ids:
         if references[rec_id] is None:
             out(f"{rec_id}  no Correction, not scored")
             continue
         cells = []
-        for name, texts in zip(names, [*sources, voted]):
+        for name, texts in zip(names, [*sources, identity, voted]):
             n = wer.score(references[rec_id], texts[rec_id], normalised=True)
             s = wer.score(references[rec_id], texts[rec_id])
             scores[name][0].append(n)
@@ -149,7 +151,7 @@ def main(argv: list[str], out=print, base=BASE) -> int:
         out(f"{rec_id}  {n.words} words; norm/strict edits: {', '.join(cells)}")
     totals = {name: (wer.total(n), wer.total(s)) for name, (n, s) in scores.items()}
     for name, (n, s) in totals.items():
-        out(f"TOTAL {name:6}  normalised {n.edits}/{n.words}; strict {s.edits}/{s.words}")
+        out(f"TOTAL {name:8}  normalised {n.edits}/{n.words}; strict {s.edits}/{s.words}")
     pivot_n, pivot_s = totals["pivot"]
     voted_n, voted_s = totals["voted"]
     if (pivot_n.edits, pivot_s.edits, pivot_n.words) != base:

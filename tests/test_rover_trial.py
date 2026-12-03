@@ -95,7 +95,8 @@ class MainTests(ArchiveTestCase):
         texts = [{self.rec_id: t} for t in ("kissa istuu matolla.", "koira istuu matolla", "koira istuu matolla")]
         code, output = self.run_trial(texts, base=(1, 1, 3))
         self.assertEqual(code, 0)
-        self.assertIn("TOTAL voted   normalised 0/3; strict 1/3", output)
+        self.assertIn("TOTAL voted     normalised 0/3; strict 1/3", output)
+        self.assertIn("TOTAL identity  normalised 1/3; strict 1/3", output)
         self.assertIn("PASS", output)
         for word in ("kissa", "koira", "istuu", "matolla"):
             self.assertNotIn(word, output.lower())

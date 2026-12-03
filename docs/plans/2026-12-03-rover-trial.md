@@ -33,6 +33,7 @@ Agent choices (not in the owner's request) are marked (c).
 
 - `wer.score` (normalised and strict) per clip against the newest Correction; totals with `wer.total`. A Record with no Correction is voted and written, but not scored.
 - (c) The script scores each input file the same way. The pivot must give normalised 150/498 and strict 162/498. If it does not, the script says so, and the run gives no verdict.
+- (c, added before the run) The terminal also shows `identity`: the pivot voted with itself. It shows what tokenising alone changes. It is not part of the verdict.
 - Terminal: ids, counts and totals only, never text. Voted text goes to a new mode-600 JSON in a new mode-700 folder `<State root>/summary-trials/rover-<time>/`.
 - (c) Records are read as in `scripts/text_score.py`; no audio file is opened.
 
@@ -56,5 +57,15 @@ Stage 2 (summary lines). A pass only leads to a decision on whether to test line
 
 1. This plan; the owner writes "approved".
 2. `scripts/rover_trial.py --arm-files F1,F2,F3 [--archive P]` and unit tests on fictional text with expected outputs worked out by hand: one substitution outvoted; a pivot word deleted by both others; an insertion by both (kept); an insertion by one (dropped); a three-way tie (pivot wins); one empty input; mixed case and punctuation. Only the unit tests run.
-3. The owner runs both arms and pastes the counts. The agent never runs the script on the real archive and never reads the text files.
+3. The owner runs both arms and pastes the counts. The agent never runs the script on the real archive and never reads the text files. Input totals from LOG, normalised/strict: base 150/162, hp 146/172, loud 150/169, Speechmatics 139/197, Chirp 3 120/170.
 4. Result in `docs/LOG.md` and here; HANDOFF update (40 lines, 4 000 bytes max). Commit; no push without the owner's word.
+
+## Commands (step 3)
+
+```bash
+cd /home/arttu/code/voice-archive/.claude/worktrees/machine-text
+# arm A
+PYTHONPATH=src /home/arttu/code/voice-archive/.venv/bin/python scripts/rover_trial.py --archive /home/arttu/voice-archive-data --arm-files /home/arttu/.local/state/voice-archive/summary-trials/sweep-20261202-005705/base.json,/home/arttu/.local/state/voice-archive/summary-trials/sweep-20261202-005705/hp.json,/home/arttu/.local/state/voice-archive/summary-trials/sweep-20261202-005705/loud.json
+# arm B
+PYTHONPATH=src /home/arttu/code/voice-archive/.venv/bin/python scripts/rover_trial.py --archive /home/arttu/voice-archive-data --arm-files /home/arttu/.local/state/voice-archive/summary-trials/sweep-20261202-005705/base.json,/home/arttu/.local/state/voice-archive/summary-trials/speechmatics-20261201-234808.json,/home/arttu/.local/state/voice-archive/summary-trials/chirp3-20261202-000312.json
+```
