@@ -1,6 +1,6 @@
 # Plan: ROVER word vote over existing ASR texts (trial, local only)
 
-Status: **PROPOSED** (waits for the owner's "approved"). One-off reopening of the ASR search closed on 2026-12-02; the owner approved that in chat. Trial script only, no product code. No new transcription, no upload, no LLM.
+Status: **APPROVED 2026-12-03** (the owner replied "Ok" to the agent's request to reply "approved"; recorded as given), without the third sweep condition. Script built; not run on the archive. One-off reopening of the ASR search closed on 2026-12-02; the owner approved that in chat. Trial script only, no product code. No new transcription, no upload, no LLM.
 
 ## Question
 
