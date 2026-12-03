@@ -1,7 +1,7 @@
 """The owner's decision on an Item (ADR 0007, slice R1): the queue, accept, edit, dismiss and undo.
 
-Only the Item's `decision`, `decided_at`, `type`, `other_name` and `summary` change, and `model` is added on an
-edit. The Span, its times and the model's unsure flag never change. Each write takes the writer lock and reads
+Only the Item's `decision`, `decided_at`, `decided_by`, `type`, `other_name` and `summary` change, and `model` is
+added on an edit. `decided_by` is `owner` or `agent` (amendment B1): an agent decision is never the owner's. The Span, its times and the model's unsure flag never change. Each write takes the writer lock and reads
 the Record again; a decision on a Record that changed meanwhile writes nothing. The change log gets ids, the
 decision and the types, never a Summary line or a Span. Nothing here prints text.
 """
@@ -19,11 +19,12 @@ from . import records as rec
 from .archive import Archive, ArchiveError, append_change, atomic_write_bytes, dumps_json, lock_with_wait
 
 DECISIONS = ("accepted", "edited", "dismissed")
+DECIDERS = ("owner", "agent")
 REVIEW_TYPES = ("memory", "todo", "memo")  # A3: `other` only stays `other`, it is never chosen
 LOCK_WAIT_SECONDS = 10.0  # the page waits for the answer; a longer hold (backup) gives "busy, try again"
 
 
-class ReviewError(Exception):
+class ReviewError(ArchiveError):
     """A decision that was refused. Nothing was written. The message never holds text."""
 
 
@@ -70,6 +71,7 @@ class Receipt:
     decision: str
     decided_at: str
     span: str
+    decided_by: str
 
 
 def _now() -> str:
@@ -88,13 +90,22 @@ def _sort_key(recorded_at: str | None, rec_id: str) -> tuple:
         return (1, 0.0, rec_id)
 
 
+def _require_schema(archive: Archive) -> None:
+    try:
+        migrate.require_current_schema(archive, "review")
+    except ReviewError:
+        raise
+    except ArchiveError as exc:
+        raise ReviewError(str(exc)) from None
+
+
 def queue(archive: Archive, rec_id: str | None = None) -> Queue:
     """Open Items of all Records (or of one), oldest Recorded time first; Records with none go last."""
-    migrate.require_current_schema(archive, "review")
+    _require_schema(archive)
     if rec_id is not None:
         path = rec.find_record_path(archive, rec_id)
         if path is None:
-            raise ArchiveError(f"no such Record: {rec_id}")
+            raise ReviewError(f"no such Record: {rec_id}")
         paths = [path]
     else:
         paths = rec.record_files(archive)
@@ -134,6 +145,16 @@ def _find(record: dict, item_id: str) -> dict:
     raise ReviewError(f"{record['id']} has no Item {item_id} now; nothing written")
 
 
+def seen_now(archive: Archive, rec_id: str, item_id: str, run_at: str) -> Seen:
+    """For `va decide`: the run time the caller read in `va show`, with the Item's type and Span as stored now.
+
+    `decide` checks the run time again under the lock. Known gap: a rerun in the same second that gives a new
+    Item under the same id is caught by the page's Seen, not by this one.
+    """
+    item = _find(_load(archive, rec_id)[1], item_id)
+    return Seen(run_at, item["type"], item["span"])
+
+
 def _clean_summary(summary: str) -> str:
     line = summary.strip()
     if not line:
@@ -152,6 +173,8 @@ def _check_item(item: dict) -> None:
         raise ReviewError("decided_at belongs to a decided Item only")
     if (decision == "edited") != ("model" in item):
         raise ReviewError("model belongs to an edited Item only")
+    if decision == "open" and "decided_by" in item or decision != "open" and item.get("decided_by") not in DECIDERS:
+        raise ReviewError("decided_by (owner or agent) belongs to a decided Item only")
 
 
 def _write(archive: Archive, path: Path, record: dict, change: dict) -> None:
@@ -169,7 +192,7 @@ def _locked(archive: Archive, lock_wait: float, sleep: Callable[[float], None], 
         raise ReviewError("the archive is busy (import, backup or items run); nothing written, try again") from None
 
 
-def decide(archive: Archive, rec_id: str, item_id: str, seen: Seen, decision: str,
+def decide(archive: Archive, rec_id: str, item_id: str, seen: Seen, decision: str, *, by: str,
            new_type: str | None = None, new_summary: str | None = None,
            lock_wait: float = LOCK_WAIT_SECONDS, sleep: Callable[[float], None] = time.sleep,
            notice: Callable[[str], None] = lambda message: None,
@@ -181,10 +204,12 @@ def decide(archive: Archive, rec_id: str, item_id: str, seen: Seen, decision: st
     """
     if decision not in DECISIONS:
         raise ReviewError(f"unknown decision {decision!r}")
+    if by not in DECIDERS:
+        raise ReviewError(f"by must be owner or agent, not {by!r}")
     if decision != "edited" and (new_type is not None or new_summary is not None):
         raise ReviewError("only an edit changes the type or the Summary line")
     summary = _clean_summary(new_summary) if new_summary is not None else None
-    migrate.require_current_schema(archive, "review")
+    _require_schema(archive)
     lock = _locked(archive, lock_wait, sleep, notice)
     try:
         path, record = _load(archive, rec_id)
@@ -212,14 +237,30 @@ def decide(archive: Archive, rec_id: str, item_id: str, seen: Seen, decision: st
             item["summary"] = line
         item["decision"] = decision
         item["decided_at"] = decided_at
+        item["decided_by"] = by
         _write(archive, path, record, {"at": decided_at, "command": "review", "record": rec_id, "item": item_id,
-                                       "items_run": seen.run_at, "decision": decision,
+                                       "items_run": seen.run_at, "decision": decision, "by": by,
                                        "type_from": before_type, "type_to": item["type"],
                                        "summary_changed": decision == "edited"
                                        and item["summary"] != item["model"]["summary"]})
     finally:
         lock.__exit__(None, None, None)
-    return Receipt(rec_id, item_id, seen.run_at, decision, decided_at, seen.span)
+    return Receipt(rec_id, item_id, seen.run_at, decision, decided_at, seen.span, by)
+
+
+def _reopen_item(item: dict) -> None:
+    model = item.pop("model", None)
+    if model is not None:
+        item["type"], item["other_name"], item["summary"] = model["type"], model["other_name"], model["summary"]
+    del item["decided_at"]
+    item.pop("decided_by", None)
+    item["decision"] = "open"
+
+
+def _reopen_change(rec_id: str, item_id: str, run_at: str, item: dict, by: str, now: Callable[[], str]) -> dict:
+    return {"at": now(), "command": "review-undo", "record": rec_id, "item": item_id, "items_run": run_at,
+            "decision": item["decision"], "decided_by": item["decided_by"], "by": by, "type_from": item["type"],
+            "type_to": item["model"]["type"] if "model" in item else item["type"]}
 
 
 def undo(archive: Archive, receipt: Receipt, lock_wait: float = LOCK_WAIT_SECONDS,
@@ -229,7 +270,7 @@ def undo(archive: Archive, receipt: Receipt, lock_wait: float = LOCK_WAIT_SECOND
 
     Refused, writing nothing, unless the Item still holds exactly the decision of the receipt.
     """
-    migrate.require_current_schema(archive, "review")
+    _require_schema(archive)
     lock = _locked(archive, lock_wait, sleep, notice)
     try:
         path, record = _load(archive, receipt.record_id)
@@ -238,17 +279,41 @@ def undo(archive: Archive, receipt: Receipt, lock_wait: float = LOCK_WAIT_SECOND
             raise ReviewError(f"{receipt.record_id} has new Items; nothing to undo")
         item = _find(record, receipt.item_id)
         if item["span"] != receipt.span or _decision(item) != receipt.decision \
-                or item.get("decided_at") != receipt.decided_at:
+                or item.get("decided_at") != receipt.decided_at or item.get("decided_by") != receipt.decided_by:
             raise ReviewError(f"{receipt.record_id} {receipt.item_id} changed since that decision; nothing undone")
-        type_from = item["type"]
-        model = item.pop("model", None)
-        if model is not None:
-            item["type"], item["other_name"], item["summary"] = model["type"], model["other_name"], model["summary"]
-        del item["decided_at"]
-        item["decision"] = "open"
-        _write(archive, path, record, {"at": now(), "command": "review-undo", "record": receipt.record_id,
-                                       "item": receipt.item_id, "items_run": receipt.run_at,
-                                       "decision": receipt.decision, "type_from": type_from,
-                                       "type_to": item["type"]})
+        change = _reopen_change(receipt.record_id, receipt.item_id, receipt.run_at, item, receipt.decided_by, now)
+        _reopen_item(item)
+        _write(archive, path, record, change)
     finally:
         lock.__exit__(None, None, None)
+
+
+def reopen(archive: Archive, rec_id: str, item_id: str, run_at: str, *, by: str,
+           lock_wait: float = LOCK_WAIT_SECONDS, sleep: Callable[[float], None] = time.sleep,
+           notice: Callable[[str], None] = lambda message: None, now: Callable[[], str] = _now) -> str:
+    """Make a decided Item open again, with the model's values (amendment B3). Returns the decision it removed.
+
+    The agent may reopen only an agent decision; the owner may reopen any. Refused, writing nothing, when the
+    run changed or the Item is open.
+    """
+    if by not in DECIDERS:
+        raise ReviewError(f"by must be owner or agent, not {by!r}")
+    _require_schema(archive)
+    lock = _locked(archive, lock_wait, sleep, notice)
+    try:
+        path, record = _load(archive, rec_id)
+        run = record.get("items_run")
+        if not run or run.get("created_at") != run_at:
+            raise ReviewError(f"{rec_id} has new Items since that run; nothing written")
+        item = _find(record, item_id)
+        if _decision(item) == "open":
+            raise ReviewError(f"{rec_id} {item_id} is open; nothing to reopen")
+        if by == "agent" and item.get("decided_by") != "agent":
+            raise ReviewError(f"{rec_id} {item_id} is the owner's decision; the agent does not reopen it")
+        removed = item["decision"]
+        change = _reopen_change(rec_id, item_id, run_at, item, by, now)
+        _reopen_item(item)
+        _write(archive, path, record, change)
+    finally:
+        lock.__exit__(None, None, None)
+    return removed

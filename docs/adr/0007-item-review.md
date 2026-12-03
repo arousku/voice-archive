@@ -24,7 +24,9 @@ Items stay `open`: no command accepts, edits or dismisses them. A wrong type (me
 - **A5. Server safety.** Bind to `127.0.0.1` only, random port. Every request needs the token; the `Host` header must be local; no CORS. The server serves only the page and the Originals of queued Records, read-only. No outside resource in the page. It stops on quit or Ctrl-C.
 - **A6. No Items text in logs.** The server prints no text and logs no request line.
 
-## Amendment 2026-12-04: the agent reviews the text (DRAFT)
+## Amendment 2026-12-04: the agent reviews the text
+
+Status: **APPROVED** by the owner on 2026-12-04 ("Ok").
 
 The owner does not run `va review` ("I do not want to run va review"). The agent reviews the Items from their text ("You review the text", owner 2026-12-04: this is the chat approval that AGENTS.md needs to read text).
 

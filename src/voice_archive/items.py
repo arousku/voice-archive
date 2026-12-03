@@ -965,9 +965,11 @@ def show_lines(archive: Archive, record: dict) -> list[str]:
     if not run or record["schema_version"] != rec.RECORD_SCHEMA:
         return []
     mark = f"machine-written, {run['model']}" + (", local model" if run["where"] == "local" else "")
-    edited = sum(1 for item in record["derived_items"] if item.get("decision") == "edited")
-    if edited:
-        mark += f"; {edited} edited by the owner"
+    for who in ("owner", "agent"):  # an agent decision is never shown as the owner's (ADR 0007 amendment B1)
+        edited = sum(1 for item in record["derived_items"]
+                     if item.get("decision") == "edited" and item.get("decided_by", "owner") == who)
+        if edited:
+            mark += f"; {edited} edited by the {who}"
     lines = [f"Items ({len(record['derived_items'])}; {mark}; {run['created_at']})"]
     if run.get("gist"):
         lines.append(f"gist: {run['gist']}")
@@ -977,10 +979,11 @@ def show_lines(archive: Archive, record: dict) -> list[str]:
         kind += ", scene" if item.get("scene") else ""  # an Item stored before (o) has no `scene` key
         decision = item.get("decision", "open")
         lines.append(f"{item['id']}  [{kind}]" + ("  UNSURE" if item["unsure"] else "")
-                     + (f"  {decision.upper()} by the owner {item['decided_at']}" if decision != "open" else ""))
+                     + (f"  {decision.upper()} by the {item.get('decided_by', 'owner')} {item['decided_at']}"
+                        if decision != "open" else ""))
         model = item.get("model") if decision == "edited" else None
         if model is not None and item["summary"] != model["summary"]:
-            lines.append(f"  summary (owner): {item['summary']}")
+            lines.append(f"  summary ({item.get('decided_by', 'owner')}): {item['summary']}")
         else:
             lines.append(f"  summary: {item['summary']}" if item["summary"]
                          else "  summary: (none; dropped by the check)")

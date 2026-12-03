@@ -5,7 +5,7 @@ Slice 1 `va items` (ADR 0006 APPROVED, plan docs/plans/2026-12-02-slice-1-items.
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. `va review` (ADR 0007 APPROVED, docs/plans/2026-12-04-review.md): R1 done on branch review-r1 (not pushed). Owner will not run `va review`: ADR 0007 amendment (agent reviews the text) is DRAFT, waits for approval. Then A1 (Opus 5.5, medium), A2. R2 page parked. M3 slices 3-5 and the remote ceiling test wait.
+1. `va review` (ADR 0007 APPROVED, docs/plans/2026-12-04-review.md): R1 done on branch review-r1 (not pushed). Owner will not run `va review`: ADR 0007 amendment (agent reviews the text) APPROVED. A1 (`decided_by`, `va decide`) done. Next: A2, agent review of the real Items (Opus 5.5, high; `va backup` first). R2 page parked. M3 slices 3-5 and the remote ceiling test wait.
 2. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va review` (ADR 0007), not built yet. `notes3` stays in the code, unused.
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
 4. Last `va backup`: 2026-12-03 23:32 EET, Snapshot 8404695e. `cloud` is back to false.

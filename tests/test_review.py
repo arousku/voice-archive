@@ -34,8 +34,8 @@ class ReviewBase(ItemsBase):
     def seen(self, item=TODO_STORED):
         return review.Seen(self.run_at, item["type"], item["span"])
 
-    def decide(self, decision, item=TODO_STORED, now=AT, **kwargs):
-        return review.decide(self.archive, self.rec_id, item["id"], self.seen(item), decision,
+    def decide(self, decision, item=TODO_STORED, now=AT, by="owner", **kwargs):
+        return review.decide(self.archive, self.rec_id, item["id"], self.seen(item), decision, by=by,
                              lock_wait=0, sleep=lambda s: None, now=lambda: now, **kwargs)
 
     def log(self):
@@ -62,7 +62,7 @@ class DecideTests(ReviewBase):
         before = self.read()
         self.decide("accepted")
         after = self.read()
-        self.assertEqual(after["derived_items"], [{**TODO_STORED, "decision": "accepted", "decided_at": AT},
+        self.assertEqual(after["derived_items"], [{**TODO_STORED, "decision": "accepted", "decided_at": AT, "decided_by": "owner"},
                                                   MEMORY_STORED])
         self.assertEqual({k: v for k, v in after.items() if k != "derived_items"},
                          {k: v for k, v in before.items() if k != "derived_items"})
@@ -71,7 +71,8 @@ class DecideTests(ReviewBase):
     def test_dismiss_sets_only_the_decision_and_its_time(self):
         self.decide("dismissed", item=MEMORY_STORED)
         self.assertEqual(self.read()["derived_items"],
-                         [TODO_STORED, {**MEMORY_STORED, "decision": "dismissed", "decided_at": AT}])
+                         [TODO_STORED, {**MEMORY_STORED, "decision": "dismissed", "decided_at": AT,
+                                       "decided_by": "owner"}])
         self.assert_verify_ok()
 
     def test_an_edit_keeps_the_models_values_and_never_the_span(self):
@@ -79,7 +80,7 @@ class DecideTests(ReviewBase):
         self.assertEqual(self.read()["derived_items"][0], {
             "id": "it-1", "type": "memo", "other_name": "", "span": "soittaa Mikalle huomenna",
             "summary": "Phone Mikalle.", "unsure": False, "start": 0.0, "end": 4.0, "decision": "edited",
-            "scene": False, "decided_at": AT,
+            "scene": False, "decided_at": AT, "decided_by": "owner",
             "model": {"type": "todo", "other_name": "", "summary": "Call Mikalle tomorrow."}})
         self.assert_verify_ok()
 
@@ -153,9 +154,9 @@ class StaleTests(ReviewBase):
 
     def test_a_missing_item_and_a_missing_record_are_refused(self):
         self.assert_refused(lambda: review.decide(self.archive, self.rec_id, "it-9", self.seen(), "accepted",
-                                                  lock_wait=0), "has no Item it-9")
+                                                  by="owner", lock_wait=0), "has no Item it-9")
         self.assert_refused(lambda: review.decide(self.archive, "rec-0000000000000000", "it-1", self.seen(),
-                                                  "accepted", lock_wait=0), "no such Record")
+                                                  "accepted", by="owner", lock_wait=0), "no such Record")
 
     def test_a_held_lock_writes_nothing(self):
         with arch.writer_lock(self.archive):
@@ -170,9 +171,10 @@ class ChangeLogTests(ReviewBase):
         lines = self.log()[count:]
         self.assertEqual(lines, [
             {"at": AT, "command": "review", "record": self.rec_id, "item": "it-1", "items_run": self.run_at,
-             "decision": "edited", "type_from": "todo", "type_to": "memo", "summary_changed": True},
+             "decision": "edited", "by": "owner", "type_from": "todo", "type_to": "memo", "summary_changed": True},
             {"at": AT, "command": "review", "record": self.rec_id, "item": "it-2", "items_run": self.run_at,
-             "decision": "dismissed", "type_from": "memory", "type_to": "memory", "summary_changed": False}])
+             "decision": "dismissed", "by": "owner", "type_from": "memory", "type_to": "memory",
+             "summary_changed": False}])
         raw = (self.root / "history" / "changes.jsonl").read_text(encoding="utf-8")
         for word in TEXT_WORDS:
             self.assertNotIn(word, raw)
@@ -187,7 +189,8 @@ class UndoTests(ReviewBase):
         self.assertEqual(self.read(), before)
         self.assertEqual(self.log()[-1], {"at": LATER, "command": "review-undo", "record": self.rec_id,
                                           "item": "it-1", "items_run": self.run_at, "decision": "edited",
-                                          "type_from": "memo", "type_to": "todo"})
+                                          "decided_by": "owner", "by": "owner", "type_from": "memo",
+                                          "type_to": "todo"})
         self.assert_verify_ok()
 
     def test_undo_of_accept_and_dismiss(self):
@@ -272,6 +275,7 @@ def stored_item(n, decision="open"):
             "unsure": False, "start": None, "end": None, "decision": decision, "scene": False}
     if decision != "open":
         item["decided_at"] = AT
+        item["decided_by"] = "owner"
     return item
 
 
@@ -322,7 +326,7 @@ class QueueTests(ArchiveTestCase):
         self.assertEqual(self.order(review.queue(self.archive, self.ids[2])),
                          [(self.ids[2], "it-2"), (self.ids[2], "it-3")])
         self.assertEqual(review.queue(self.archive, self.ids[4]).entries, [])
-        with self.assertRaises(arch.ArchiveError):
+        with self.assertRaises(review.ReviewError):
             review.queue(self.archive, "rec-0000000000000000")
 
     def test_an_unreadable_record_is_reported_not_dropped(self):
@@ -333,7 +337,8 @@ class QueueTests(ArchiveTestCase):
 
     def test_a_decision_from_the_queue_leaves_the_queue(self):
         first = review.queue(self.archive).entries[0]
-        review.decide(self.archive, first.record_id, first.item_id, first.seen, "accepted", lock_wait=0)
+        review.decide(self.archive, first.record_id, first.item_id, first.seen, "accepted", by="owner",
+                       lock_wait=0)
         self.assertNotIn((first.record_id, first.item_id), self.order(review.queue(self.archive)))
         self.assertEqual(len(review.queue(self.archive).entries), 4)
 
@@ -346,3 +351,110 @@ class QueueTests(ArchiveTestCase):
         self.paths[0].write_text(json.dumps(record), encoding="utf-8")
         with self.assertRaises(arch.ArchiveError):
             review.queue(self.archive)
+
+
+# ---- amendment B1-B3: the agent's decisions and `va decide` --------------------------------------------------
+
+class AgentTests(ReviewBase):
+    def test_an_agent_decision_is_stored_logged_and_shown_as_the_agents(self):
+        self.decide("edited", by="agent", new_type="memo", new_summary="Phone Mikalle.")
+        self.assertEqual(self.read()["derived_items"][0]["decided_by"], "agent")
+        self.assertEqual(self.log()[-1]["by"], "agent")
+        _, out, _ = self.run_cli("show", self.rec_id, "--archive", str(self.root))
+        self.assertIn("; 1 edited by the agent;", out)
+        self.assertIn(f"it-1  [memo]  EDITED by the agent {AT}\n", out)
+        self.assertIn("  summary (agent): Phone Mikalle.\n", out)
+        self.assertNotIn("owner", out)
+
+    def test_an_unknown_decider_writes_nothing(self):
+        for by in ("", "model", "Owner"):
+            self.assert_refused(lambda: self.decide("accepted", by=by), "by must be owner or agent")
+
+    def test_the_agent_reopens_its_own_decision_with_the_models_values(self):
+        self.decide("edited", by="agent", new_type="memo", new_summary="Phone Mikalle.")
+        removed = review.reopen(self.archive, self.rec_id, "it-1", self.run_at, by="agent", lock_wait=0,
+                                now=lambda: LATER)
+        self.assertEqual(removed, "edited")
+        self.assertEqual(self.read()["derived_items"], [TODO_STORED, MEMORY_STORED])
+        self.assertEqual(self.log()[-1], {"at": LATER, "command": "review-undo", "record": self.rec_id,
+                                          "item": "it-1", "items_run": self.run_at, "decision": "edited",
+                                          "decided_by": "agent", "by": "agent", "type_from": "memo",
+                                          "type_to": "todo"})
+        self.assert_verify_ok()
+
+    def test_the_agent_never_reopens_the_owners_decision(self):
+        self.decide("dismissed", by="owner")
+        self.assert_refused(lambda: review.reopen(self.archive, self.rec_id, "it-1", self.run_at, by="agent",
+                                                  lock_wait=0), "the owner's decision")
+        review.reopen(self.archive, self.rec_id, "it-1", self.run_at, by="owner", lock_wait=0)
+        self.assertEqual(self.read()["derived_items"][0], TODO_STORED)
+
+    def test_reopen_refuses_an_open_item_and_an_old_run(self):
+        self.assert_refused(lambda: review.reopen(self.archive, self.rec_id, "it-1", self.run_at, by="owner",
+                                                  lock_wait=0), "is open")
+        self.decide("accepted", by="agent")
+        self.assert_refused(lambda: review.reopen(self.archive, self.rec_id, "it-1", "2026-12-04T09:59:59+02:00",
+                                                  by="agent", lock_wait=0), "has new Items")
+
+    def test_undo_needs_the_same_decider(self):
+        receipt = self.decide("accepted", by="agent")
+        record = self.read()
+        record["derived_items"][0]["decided_by"] = "owner"  # as if the owner had made the same decision
+        self.write(record)
+        self.assert_refused(lambda: review.undo(self.archive, receipt, lock_wait=0), "changed since")
+
+
+class DecideCliTests(ReviewBase):
+    def cli(self, *args):
+        return self.run_cli("decide", self.rec_id, *args, "--archive", str(self.root))
+
+    def test_accept_edit_dismiss_and_reopen_print_ids_and_no_text(self):
+        for args, line in (
+                (("it-1", "edit", "--type", "memo", "--summary", "Phone Mikalle."), "it-1  edited by the agent"),
+                (("it-2", "dismiss"), "it-2  dismissed by the agent"),
+                (("it-2", "reopen"), "it-2  reopened (dismissed removed) by the agent"),
+                (("it-2", "accept"), "it-2  accepted by the agent")):
+            with self.subTest(args=args):
+                code, out, err = self.cli(*args, "--by", "agent", "--run", self.run_at)
+                self.assertEqual((code, out, err), (0, f"{self.rec_id}  {line}\n", ""))
+        items_now = self.read()["derived_items"]
+        self.assertEqual([(i["type"], i["summary"], i["decision"], i["decided_by"]) for i in items_now],
+                         [("memo", "Phone Mikalle.", "edited", "agent"),
+                          ("memory", "Visited Prahassa.", "accepted", "agent")])
+        self.assert_verify_ok()
+
+    def test_an_old_run_is_refused_with_exit_1_and_writes_nothing(self):
+        before = self.written()
+        code, out, err = self.cli("it-1", "accept", "--by", "agent", "--run", "2026-12-04T09:59:59+02:00")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("refused:", err)
+        self.assertEqual(self.written(), before)
+
+    def test_a_refusal_prints_no_text(self):
+        code, _, err = self.cli("it-1", "edit", "--type", "todo", "--summary", "Call Mikalle tomorrow.",
+                                "--by", "agent", "--run", self.run_at)
+        self.assertEqual(code, 1)
+        for word in TEXT_WORDS:
+            self.assertNotIn(word, err)
+
+    def test_flag_rules(self):
+        for args, message in (
+                (("it-1", "accept", "--type", "memo"), "--type and --summary work only with edit"),
+                (("it-1", "dismiss", "--summary", "x"), "--type and --summary work only with edit"),
+                (("it-1", "edit", "--summary", "x"), "edit needs --type")):
+            with self.subTest(args=args):
+                before = self.written()
+                code, _, err = self.cli(*args, "--by", "agent", "--run", self.run_at)
+                self.assertEqual(code, 2)
+                self.assertIn(message, err)
+                self.assertEqual(self.written(), before)
+
+    def test_by_and_run_are_required(self):
+        for args in (("it-1", "accept", "--run", "x"), ("it-1", "accept", "--by", "agent")):
+            with self.subTest(args=args), self.assertRaises(SystemExit):
+                self.cli(*args)
+
+    def test_a_missing_item_is_refused(self):
+        code, _, err = self.cli("it-9", "accept", "--by", "agent", "--run", self.run_at)
+        self.assertEqual(code, 1)
+        self.assertIn("has no Item it-9", err)
