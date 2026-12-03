@@ -160,7 +160,7 @@ def main(argv: list[str], out=print, base=BASE) -> int:
         passed = voted_n.edits <= MAX_NORMALISED and voted_s.edits <= MAX_STRICT
         out(f"{'PASS' if passed else 'FAIL'} (rule: normalised <= {MAX_NORMALISED}, strict <= {MAX_STRICT})")
 
-    folder = backup_log.state_root() / "summary-trials" / ("rover-" + datetime.now().strftime("%Y%m%d-%H%M%S"))
+    folder = backup_log.state_root() / "summary-trials" / ("rover-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
     folder.mkdir(parents=True, mode=0o700)
     private_json(folder / "voted.json", voted)
     out(f"voted text (mode 600): {folder / 'voted.json'}")

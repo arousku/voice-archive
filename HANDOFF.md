@@ -7,7 +7,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 ## Next
 1. OWNER chooses: M3 slices 3-5 (parked) or the remote ceiling test (deferred, ADR 0005).
 2. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03); `notes` stays default; built on docs-1c-confirm (not merged). No holdout run.
-3. ROVER trial: plan docs/plans/2026-12-03-rover-trial.md APPROVED; `scripts/rover_trial.py` built. OWNER runs arms A and B, pastes the counts.
+3. ROVER trial: plan docs/plans/2026-12-03-rover-trial.md RUN: arm A FAIL, arm B PASS (ceiling only; LOG). OWNER decides whether to test lines.
 4. OWNER: `va backup` (Records changed by the cloud run of 2026-12-03). `cloud` is back to false.
 
 ## Decisions
