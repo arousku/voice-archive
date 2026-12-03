@@ -6,7 +6,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 
 ## Next
 1. OWNER chooses: M3 slices 3-5 (parked) or the remote ceiling test (deferred, ADR 0005).
-2. Scene Items (ADR 0005 (o)): built on branch docs-1c-confirm (not merged), default still `notes`. OWNER checks the `scenes` prompt lines in (o), names a long clip if any, then "run it": command in LOG 2026-12-03 (run from the worktree). Then OWNER picks 6 holdout Records with expected outcomes ((o) "Holdout"); keep them out of `va items`.
+2. Scene Items (ADR 0005 (o)): built on branch docs-1c-confirm (not merged), default still `notes`. Prompt lines confirmed. OWNER says "run it": command in LOG 2026-12-03 (run from the worktree). Then OWNER picks 6 holdout Records with expected outcomes ((o) "Holdout"); keep them out of `va items`.
 3. OWNER: `va backup` (Records changed by the cloud run of 2026-12-03). `cloud` is back to false.
 
 ## Decisions
