@@ -431,7 +431,7 @@ Status: **APPROVED** 2026-12-03 (owner grilling Q1-Q10, "yes" to the confirmatio
 
 ### Amendment 2026-12-04 (s): memory and memo lines (prompt `notes3`)
 
-Status: **APPROVED** 2026-12-04 (owner grilling Q1-Q3, "ok" to the confirmation; this is also the "run"). `notes2` stays the default.
+Status: **APPROVED** 2026-12-04 (owner grilling Q1-Q3, "ok" to the confirmation; this is also the "run"). **RUN 2026-12-04: FAIL** (LOG). `notes2` stays the default; the memo/memory fault is closed.
 
 - Fault: memory and memo get swapped, in both directions ((r), LOG).
 - `notes3` is `notes2` with two type lines replaced. memory: "something that happened, including what a child says or does, even with the speaker's comment on it." memo: "an idea, opinion, plan idea or fact to keep that is not an account of something that happened." A thing to do stays a todo.
