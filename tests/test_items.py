@@ -5,6 +5,7 @@ No test reaches a network or a real Ollama (sockets are blocked in the base clas
 
 from __future__ import annotations
 
+import hashlib
 import json
 import urllib.error
 import urllib.request
@@ -93,16 +94,18 @@ class StoreTests(ItemsBase):
         self.assertEqual(record["processing"]["items"], "done")
         self.assertEqual(record["derived_items"], [
             {"id": "it-1", "type": "todo", "other_name": "", "span": "soittaa Mikalle huomenna",
-             "summary": "Call Mikalle tomorrow.", "unsure": False, "start": 0.0, "end": 4.0, "decision": "open"},
+             "summary": "Call Mikalle tomorrow.", "unsure": False, "start": 0.0, "end": 4.0, "decision": "open",
+             "scene": False},
             {"id": "it-2", "type": "memory", "other_name": "", "span": "kävimme Prahassa",
-             "summary": "Visited Prahassa.", "unsure": True, "start": 9.5, "end": 15.0, "decision": "open"}])
+             "summary": "Visited Prahassa.", "unsure": True, "start": 9.5, "end": 15.0, "decision": "open",
+             "scene": False}])
         run = record["items_run"]
         self.assertEqual((run["where"], run["model"], run["prompt"], run["transcription_id"], run["name_list"]),
-                         ("local", "qwen3:14b", "notes", "tr-1", False))
+                         ("local", "qwen3:14b", "notes2", "tr-1", False))
         self.assertEqual((run["text_quality"], run["gist"], run["reasoning"], run["temperature"]),
                          ("good", "phone call, shopping", "none", 0))
         self.assertEqual(run["dropped"], {"items_span": 0, "summary_lines": 0, "gist": 0, "todo_questions": 0,
-                                          "duplicates": 0})
+                                          "duplicates": 0, "scene_anchor": 0, "in_scene": 0})
         records.validate_record(record)
 
     def test_the_output_line_has_counts_and_no_text(self):
@@ -480,3 +483,181 @@ class ShowTests(ItemsBase):
     def test_show_has_no_items_block_before_a_run(self):
         _, out, _ = self.run_cli("show", self.rec_id, "--archive", str(self.root))
         self.assertNotIn("Items (", out)
+
+
+# ---- scenes (ADR 0005 amendment (o)): one memory per scene of speech to a child. Fictional text. -------------
+
+SCENE_SEGMENTS = [
+    {"start": 0.0, "end": 5.0, "text": " Katso, tässä on traktori.", "avg_logprob": -0.2, "no_speech_prob": 0.01},
+    {"start": 5.0, "end": 10.0, "text": " Traktori sanoo brum brum.", "avg_logprob": -0.2, "no_speech_prob": 0.01},
+    {"start": 10.0, "end": 16.0, "text": " Nyt syödään puuroa, avaa suu.", "avg_logprob": -0.2, "no_speech_prob": 0.01},
+    {"start": 16.0, "end": 22.0, "text": " Huomenna pitää viedä auto katsastukseen.", "avg_logprob": -0.2,
+     "no_speech_prob": 0.01},
+]
+SCENE_TEXT = " ".join(s["text"].strip() for s in SCENE_SEGMENTS)
+SCENE = {"type": "memory", "other_name": "", "span": "", "summary": "Looking at a tractor and eating porridge.",
+         "unsure": False, "scene": True, "span_start": "Katso, tässä on", "span_end": "avaa suu"}
+INNER = {"type": "memo", "other_name": "", "span": "Traktori sanoo brum brum", "summary": "The tractor goes brum.",
+         "unsure": False, "scene": False, "span_start": "", "span_end": ""}
+OUTSIDE = {"type": "todo", "other_name": "", "span": "Huomenna pitää viedä auto katsastukseen",
+           "summary": "Take the car to the inspection.", "unsure": False, "scene": False, "span_start": "",
+           "span_end": ""}
+SCENE_SPAN = "Katso, tässä on traktori. Traktori sanoo brum brum. Nyt syödään puuroa, avaa suu"
+
+
+class PromptPinTests(ItemsBase):
+    """`notes` is the product default and the baseline arm: adding `scenes` must not change a byte of it."""
+
+    def test_the_old_prompts_and_the_schema_are_unchanged(self):
+        pinned = {
+            "notes": "6c6be98d8e4f04a6820ce2c677a0746960893e8ba4c5465efd966364bbf3eca8",
+            "a2b": "50c4dd1ba0ed8d166b0ee7bb85e2996834126944510fde51ed3c0887fbe56711",
+            "grouped": "c50237fedb1c0c2c5ea07d3d54d994470132c3461251299c78e9778eed9f4ab6",
+            "notes_fi": "3d69c8fb27124c151d11835774be54ffbb7cc9b7e1dda27771103621ec8613df",
+            "fewshot": "a3bb6e0f5b59f44095d68bc8eebba15fc836cced3743000f15fe56fba937afba",
+        }
+        for name, digest in pinned.items():
+            self.assertEqual(hashlib.sha256(items.PROMPTS[name].encode()).hexdigest(), digest, name)
+            self.assertIs(items.SCHEMAS[name], items.SCHEMA)
+        self.assertEqual(hashlib.sha256(json.dumps(items.SCHEMA).encode()).hexdigest(),
+                         "9ed37fc539ba37ad9429c50778ac1b13f06b74dd687366b911beff45993d15ea")
+
+    def test_the_default_is_notes2(self):
+        self.assertEqual(items.DEFAULT_PROMPT, "notes2")
+
+    def test_only_scenes_has_the_new_type_lines_and_the_scene_fields(self):
+        scenes = items.PROMPTS["scenes"]
+        self.assertIn("a family moment recorded as it happens", scenes)
+        self.assertIn("the speaker's own thought, idea or note to self", scenes)
+        self.assertIn('"span_start"', scenes)
+        self.assertNotIn("a family moment recorded as it happens", items.PROMPTS["notes"])
+        fields = items.SCHEMAS["scenes"]["properties"]["items"]["items"]
+        self.assertEqual(set(fields["required"]) - set(items.SCHEMA["properties"]["items"]["items"]["required"]),
+                         {"scene", "span_start", "span_end"})
+
+    def test_the_scenes_prompt_sends_the_scenes_schema(self):
+        system = items.build_messages(SCENE_TEXT, (), "scenes")[0]["content"]
+        self.assertIn('"span_end"', system)
+        with mock.patch.object(items, "DEFAULT_PROMPT", "scenes"):
+            payload = items.local_payload(SCENE_TEXT, (), "qwen3:14b")
+        self.assertIs(payload["format"], items.SCHEMAS["scenes"])
+        self.assertIn('"span_end"', payload["messages"][0]["content"])
+
+
+class ParseSceneTests(ItemsBase):
+    def test_an_item_without_scene_keys_is_fine(self):
+        data = items.parse_answer(json.dumps({"text_quality": "good", "gist": "", "items": [TODO]}))
+        self.assertEqual(data["items"], [TODO])
+
+    def test_a_scene_with_a_bad_anchor_type_is_a_bad_answer(self):
+        for bad in ({**SCENE, "scene": "yes"}, {**SCENE, "span_end": None}, {**SCENE, "span_start": 3}):
+            with self.assertRaises(items.BadAnswer):
+                items.parse_answer(json.dumps({"text_quality": "good", "gist": "", "items": [bad]}))
+
+
+class SceneTests(ItemsBase):
+    def setUp(self):
+        super().setUp()
+        self.set_text(SCENE_TEXT, SCENE_SEGMENTS)
+        patcher = mock.patch.object(items, "DEFAULT_PROMPT", "scenes")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def stored(self, found):
+        [outcome] = self.run_items(FakeOllama(answer(found, gist="tractor, porridge, car")))
+        self.assertEqual(outcome.status, "done")
+        record = self.read()
+        records.validate_record(record)
+        return record["derived_items"], record["items_run"]["dropped"]
+
+    def test_a_scene_becomes_one_memory_with_a_built_span_and_times(self):
+        stored, dropped = self.stored([SCENE, INNER, OUTSIDE])
+        self.assertEqual([(i["type"], i["scene"]) for i in stored], [("memory", True), ("todo", False)])
+        scene = stored[0]
+        self.assertEqual((scene["span"], scene["start"], scene["end"]), (SCENE_SPAN, 0.0, 16.0))
+        self.assertEqual(scene["summary"], SCENE["summary"])
+        self.assertNotIn("span_start", scene)
+        self.assertNotIn("span_end", scene)
+        self.assertEqual((dropped["in_scene"], dropped["scene_anchor"]), (1, 0))
+        self.assertEqual(self.read()["items_run"]["prompt"], "scenes")
+
+    def test_a_scene_is_always_a_memory(self):
+        stored, _ = self.stored([{**SCENE, "type": "memo", "other_name": "x"}])
+        self.assertEqual((stored[0]["type"], stored[0]["other_name"]), ("memory", ""))
+
+    def test_an_anchor_not_in_the_text_drops_only_the_scene(self):
+        stored, dropped = self.stored([{**SCENE, "span_start": "Katso, tässä on mopo"}, INNER, OUTSIDE])
+        self.assertEqual([i["type"] for i in stored], ["memo", "todo"])
+        self.assertEqual((dropped["scene_anchor"], dropped["in_scene"]), (1, 0))
+        self.assertIn("scene anchor 1", self.lines[0])
+
+    def test_an_end_anchor_before_the_start_anchor_drops_the_scene(self):
+        stored, dropped = self.stored([{**SCENE, "span_start": "avaa suu", "span_end": "Katso"}])
+        self.assertEqual((stored, dropped["scene_anchor"]), ([], 1))
+
+    def test_an_empty_anchor_drops_the_scene(self):
+        stored, dropped = self.stored([{**SCENE, "span_end": "  "}])
+        self.assertEqual((stored, dropped["scene_anchor"]), ([], 1))
+
+    def test_the_first_end_match_after_the_start_wins(self):
+        stored, _ = self.stored([{**SCENE, "span_end": "traktori"}])
+        self.assertEqual(stored[0]["span"], "Katso, tässä on traktori")
+
+    def test_one_sentence_scene_with_the_same_start_and_end_anchor(self):
+        stored, _ = self.stored([{**SCENE, "span_start": "avaa suu", "span_end": "avaa suu",
+                                  "summary": "Eating porridge."}])
+        self.assertEqual((stored[0]["span"], stored[0]["start"], stored[0]["end"]), ("avaa suu", 10.0, 16.0))
+
+    def test_anchors_ignore_case_and_white_space(self):
+        stored, _ = self.stored([{**SCENE, "span_start": "katso,  TÄSSÄ on"}])
+        self.assertEqual(stored[0]["span"], SCENE_SPAN)
+
+    def test_of_two_overlapping_scenes_the_longer_stays(self):
+        short = {**SCENE, "span_start": "Traktori sanoo", "span_end": "puuroa", "summary": "Tractor and porridge."}
+        stored, dropped = self.stored([short, SCENE])
+        self.assertEqual([i["span"] for i in stored], [SCENE_SPAN])
+        self.assertEqual(dropped["duplicates"], 1)
+
+    def test_two_separate_scenes_both_stay(self):
+        first = {**SCENE, "span_end": "brum brum", "summary": "Looking at a tractor."}
+        second = {**SCENE, "span_start": "Nyt syödään", "summary": "Eating porridge."}
+        stored, _ = self.stored([first, second])
+        self.assertEqual([(i["start"], i["end"]) for i in stored], [(0.0, 10.0), (10.0, 16.0)])
+
+    def test_an_item_only_partly_inside_a_scene_stays(self):
+        across = {**INNER, "type": "todo", "span": "avaa suu. Huomenna pitää", "summary": "Open."}
+        stored, dropped = self.stored([SCENE, across])
+        self.assertEqual([i["scene"] for i in stored], [True, False])
+        self.assertEqual(dropped["in_scene"], 0)
+
+    def test_the_guard_checks_the_scene_summary_against_the_whole_scene(self):
+        stored, dropped = self.stored([{**SCENE, "summary": "Ate porridge with Pekka."}])
+        self.assertIsNone(stored[0]["summary"])
+        self.assertEqual(dropped["summary_lines"], 1)
+
+    def test_a_text_that_changes_length_when_folded_drops_the_scene(self):
+        text = "Katso, Straße on tässä. Avaa suu."
+        self.set_text(text)
+        stored, dropped = self.stored([{**SCENE, "span_start": "Katso", "span_end": "Avaa suu",
+                                        "summary": "Looking."}])
+        self.assertEqual((stored, dropped["scene_anchor"]), ([], 1))
+
+    def test_the_output_line_counts_in_scene_drops(self):
+        self.stored([SCENE, INNER])
+        self.assertIn("in scene 1", self.lines[0])
+        self.assertNotIn("brum", self.lines[0])
+
+    def test_show_labels_a_scene(self):
+        self.stored([SCENE, OUTSIDE])
+        _, out, _ = self.run_cli("show", self.rec_id, "--archive", str(self.root))
+        self.assertIn("it-1  [memory, scene]", out)
+        self.assertIn("it-2  [todo]", out)
+        self.assertIn("audio 0:00-0:16", out)
+
+    def test_show_reads_an_old_item_without_the_scene_key(self):
+        self.stored([OUTSIDE])
+        record = self.read()
+        del record["derived_items"][0]["scene"]
+        self.write(record)
+        _, out, _ = self.run_cli("show", self.rec_id, "--archive", str(self.root))
+        self.assertIn("it-1  [todo]", out)

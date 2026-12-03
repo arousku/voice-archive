@@ -884,14 +884,14 @@ class NameListRunTests(TrialBase):
         self.assertIn("Never replace another word with a name from the list.", on)
         self.assertLess(on.index("Never replace another word"), on.index("Answer with JSON only."))
 
-    def test_without_prompt_the_name_list_sends_notes_and_keeps_its_report(self):  # slice C, owner answer gap 1
+    def test_without_prompt_the_name_list_sends_the_default_and_keeps_its_report(self):  # slice C, owner answer gap 1
         client = self.both()
         self.run_trial(client, "--name-list", "on,off", default_run=True)
         off = client.payloads[0]["messages"][0]["content"]
-        self.assertEqual(off, trial.build_payload(NAME_TEXT, "qwen3:14b", 8192, False, "notes")["messages"][0]["content"])
+        self.assertEqual(off, trial.build_payload(NAME_TEXT, "qwen3:14b", 8192, False, "notes2")["messages"][0]["content"])
         [report] = self.reports()
         text = report.read_text(encoding="utf-8")
-        self.assertIn("prompt notes, name list", text)
+        self.assertIn("prompt notes2, name list", text)
         self.assertIn("summary (", text)  # lines as today: the default-run view is not used here
         self.assertIn("gist", text)
 
@@ -1389,7 +1389,7 @@ class NotesPromptTests(TrialBase):
         self.assertIn("prompt notes_fi", report)
 
     def test_a2b_and_grouped_do_not_change_and_the_default_is_notes(self):
-        self.assertEqual(trial.DEFAULT_PROMPT, "notes")  # slice C
+        self.assertEqual(trial.DEFAULT_PROMPT, "notes2")  # ADR 0005 (r)
         self.assertIn("one line in English that says what the recording is about", self.prompt("a2b"))
         self.assertIn("one line in English that says what the recording is about", self.prompt("grouped"))
 
@@ -1551,12 +1551,12 @@ class DefaultRunCorrectionTests(TrialBase):
         super().setUp()
         correct.add_correction(self.archive, self.rec_id, "tr-1", TEXT, C_TEXT)
 
-    def test_the_default_run_sends_notes_and_shows_type_and_span_only(self):
+    def test_the_default_run_sends_the_default_and_shows_type_and_span_only(self):
         client = FakeClient(answer(C_ITEMS, gist="shop, Pekka, Vienna"))
         code, out, err = self.run_trial(client, default_run=True)
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(client.payloads[0]["messages"][0]["content"],
-                         trial.PROMPTS["notes"].format(schema=json.dumps(trial.SCHEMA)))
+                         trial.PROMPTS["notes2"].format(schema=json.dumps(trial.SCHEMA)))
         self.assertEqual(client.payloads[0]["messages"][1]["content"], C_TEXT)
         self.assertTrue(out[0].startswith(f"{self.rec_id}  Correction co-"))
         self.assertTrue(out[0].endswith("  gate skipped (Correction)"))  # no prompt tag
@@ -1680,7 +1680,7 @@ class MachineTextTests(TrialBase):
         code, out, err = self.run_trial(client, "--machine-text", default_run=True)
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(client.payloads[0]["messages"][0]["content"],
-                         trial.PROMPTS["notes"].format(schema=json.dumps(trial.SCHEMA)))
+                         trial.PROMPTS["notes2"].format(schema=json.dumps(trial.SCHEMA)))
         self.assertEqual(client.payloads[0]["messages"][1]["content"], TEXT)
         self.assertTrue(out[0].startswith(f"{self.rec_id}  Transcription (machine caption) tr-1  model "))
         self.assertTrue(out[0].endswith("  machine text test"))
@@ -1707,11 +1707,9 @@ class MachineTextTests(TrialBase):
         code, out, _ = self.run_trial(never, "--machine-text", default_run=True)
         self.assertEqual((code, out), (0, [f"{self.rec_id}  no text yet", "text unclear, please listen"]))
 
-    def test_it_does_not_work_with_numbers_or_two_prompts(self):
-        for extra in (["--numbers"], ["--prompt", "grouped,notes"]):
-            with self.subTest(extra=extra):
-                with self.assertRaises(SystemExit):
-                    self.run_trial(never, "--machine-text", *extra, default_run=True)
+    def test_it_does_not_work_with_numbers(self):  # two prompts work since ADR 0005 (o): notes,scenes
+        with self.assertRaises(SystemExit):
+            self.run_trial(never, "--machine-text", "--numbers", default_run=True)
 
     def test_with_the_name_list_the_transcription_text_goes_to_the_model(self):  # LOG 2026-12-01 Q4
         path = self.root / "name-list.txt"
@@ -1857,3 +1855,76 @@ class FixNamesTests(TrialBase):
         _, out, _ = self.run_trial(client, "--machine-text", "--prompt", "notes", "--fix-names")
         self.assertIn("Soitin Mikkolle eilen.", json.dumps(client.payloads[0], ensure_ascii=False))
         self.assertIn(f"{self.rec_id}  name fixes 1: Miikolle -> Mikkolle", out)
+
+
+class ScenesTrialTests(TrialBase):
+    """ADR 0005 amendment (o): the two-arm trial `notes,scenes`. Fictional text."""
+
+    SCENE_TEXT = "Katso, tässä on traktori. Traktori sanoo brum brum. Huomenna pitää viedä auto katsastukseen."
+    SCENE = {"type": "memory", "other_name": "", "span": "", "summary": "Looking at a tractor.", "unsure": False,
+             "scene": True, "span_start": "Katso, tässä", "span_end": "brum brum"}
+    INNER = {"type": "memo", "other_name": "", "span": "Traktori sanoo brum brum", "summary": "Tractor noise.",
+             "unsure": False, "scene": False, "span_start": "", "span_end": ""}
+    LOST = {**SCENE, "span_start": "Katso, mopo", "summary": "Looking at a moped."}
+
+    def setUp(self):
+        super().setUp()
+        self.set_text(self.SCENE_TEXT)
+
+    def arms(self, scene_items):
+        return SequenceClient(answer([self.INNER], gist="tractor"), answer(scene_items, gist="tractor"))
+
+    def report(self):
+        [path] = sorted((self.state / "summary-trials").glob("*"))
+        return path.read_text(encoding="utf-8")
+
+    def test_the_scenes_arm_sends_the_scenes_prompt_and_schema(self):
+        client = self.arms([self.SCENE, self.INNER])
+        self.run_trial(client, "--prompt", "notes,scenes")
+        notes, scenes = client.payloads
+        self.assertIs(notes["format"], trial.items.SCHEMA)
+        self.assertIs(scenes["format"], trial.items.SCHEMAS["scenes"])
+        self.assertEqual(scenes["messages"][0]["content"],
+                         trial.items.build_messages(self.SCENE_TEXT, (), "scenes")[0]["content"])
+
+    def test_the_terminal_shows_scene_counts_and_no_text(self):
+        code, out, err = self.run_trial(self.arms([self.SCENE, self.INNER]), "--prompt", "notes,scenes")
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue(out[1].startswith(f"{self.rec_id}  notes   items 1 (memo 1)"))
+        self.assertTrue(out[1].endswith("unclear 0  scenes 0  in scene 0  scene anchor 0"))
+        self.assertTrue(out[2].startswith(f"{self.rec_id}  scenes  items 1 (memory 1)"))
+        self.assertTrue(out[2].endswith("unclear 0  scenes 1  in scene 1  scene anchor 0"))
+        shown = "\n".join(out).casefold()
+        for secret in ("traktori", "tractor", "katso", "brum"):
+            self.assertNotIn(secret, shown)
+
+    def test_the_report_lists_the_scene_and_every_dropped_item_with_its_text(self):
+        self.run_trial(self.arms([self.SCENE, self.INNER, self.LOST]), "--prompt", "notes,scenes")
+        report = self.report()
+        self.assertIn("[memory, scene]", report)
+        self.assertIn('span: "Katso, tässä on traktori. Traktori sanoo brum brum"', report)
+        self.assertIn("DROPPED inside a scene: [memo]  summary: Tractor noise.", report)
+        self.assertIn('   span: "Traktori sanoo brum brum"', report)
+        self.assertIn("DROPPED scene: an anchor is not in the text: [memory]  summary: Looking at a moped.", report)
+        self.assertIn('span_start: "Katso, mopo"  span_end: "brum brum"', report)
+
+    def test_without_a_scenes_arm_the_terminal_has_no_scene_counts(self):
+        _, out, _ = self.run_trial(SequenceClient(answer([self.INNER]), answer([self.INNER])),
+                                   "--prompt", "grouped,notes")
+        self.assertFalse(any("scene" in line for line in out))
+
+    def test_the_exact_trial_command_sends_the_transcription_to_both_arms(self):
+        correct.add_correction(self.archive, self.rec_id, "tr-1", self.SCENE_TEXT, "Katso, tässä on mopo.")
+        client = self.arms([self.SCENE, self.INNER])
+        code, out, err = self.run_trial(client, "--machine-text", "--prompt", "notes,scenes")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual([p["messages"][1]["content"] for p in client.payloads], [self.SCENE_TEXT] * 2)
+        self.assertNotIn("mopo", json.dumps(client.payloads))
+        self.assertTrue(out[2].endswith("scenes 1  in scene 1  scene anchor 0"))
+
+    def test_fix_names_is_refused_with_two_prompts(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            trial.run([self.rec_id, "--machine-text", "--fix-names", "--prompt", "notes,scenes",
+                       "--archive", str(self.root)], client=never, out=[].append)
+        self.assertIn("--fix-names does not work with two or more prompts", err.getvalue())

@@ -354,3 +354,77 @@ The block starts with: "Examples. They show the format and what to keep and skip
 - One run; the key stays.
 
 - Result (2026-12-02): 17 requests, reasoning 0, temperature 0.2 sent; 22 items, 20 summary lines shown after the span check and guard (guard dropped 2 summaries and 1 gist; span not in text 0; unclear 3). Agent marks against the Corrections (rec-a6ed50e5dbc87e21 left out as before; unsure = not true), 19 judged: **14 true (74%)**, against (f) 17 of 20 (85%). Non-true: rec-2395563207abf5cb x2 ("Zade" copied from the text; the Correction says Sade; one line also unsure), rec-8a780d2302882629 ("berry gummies" for Marianne candies), rec-b0fd2a619d6ed8e8 (unsure), rec-332c9d6402682b5a (cottage for a gift, unsure). The rule needs at least 90% (at most 1 non-true line): **fails, even if the owner overturns the unsure marks (15 of 19, 79%)**. The examples did not help; the run is worse than (f). Cost well under EUR 0.01.
+
+### Amendment 2026-12-02 (o): scene Items for speech to a child, prompt `scenes` (APPROVED by the owner 2026-12-03 with "Go"; BUILT; tuning trial FAILED on rule 1, 2026-12-03)
+
+Status: **approved by the owner on 2026-12-03 with the word "Go"**, given in reply to the agent's question "write '(o) approved' to start the build, or 'push'". The owner confirmed the exact prompt lines below on 2026-12-03 ("Yes"); the prompt is now fixed for the trial. Built 2026-12-03 (`scenes` prompt, `resolve_scenes`, trial arm); the default stays `notes` and the trial has not run. Design from owner grilling 2026-12-02 (Q1-Q10) and 2026-12-03 (Q11-Q12, after a side-agent note on the pass rule); owner said yes to all. Local only: qwen3:14b, `cloud` stays false. Reason: the first real `va items` run (LOG 2026-12-02) split rec-0581817fcf934098 (an adult speaking to the child) into 6 noise Items, and typed rec-0329d5af68023b80 as `memo`, not `memory`.
+
+Design:
+- Q1. The model detects speech to a child. No owner mark, no code heuristic.
+- Q2. A new answer field plus a code rule, not a prompt rule only: the code enforces one Item per scene.
+- Q3. The unit is a scene (a passage of speech to a child), not the whole recording: a 30-minute clip can hold several separate memories. A scene Item has `"scene": true`, `type` `memory`, and two short exact quotes `span_start` and `span_end`. The code builds the span from the start quote to the end quote, and the times from the segments. A short clip can be one scene over the whole text.
+- Q4. The scene summary is one `notes`-style line that names the activity. The guard checks it against the full scene span.
+- Q5. Type definitions in the prompt: `memory` is something that happened, or a family moment recorded as it happens (for example what a child says or does); `memo` is the speaker's own thought, idea or note to self. Prompt only, no code rule.
+- Q6. New prompt name `scenes`. Stored Items stay. After a pass, the owner reruns the 3 Records of the first run with `va items --again`. A Record with a decided Item is never replaced (existing rule).
+- Q7. Every new Item gets `"scene": true|false`; a missing key reads as false. The span is stored, the anchors are not. No schema 5, no `va migrate` (`records.py` checks only a list of objects). `va show` prints `[memory, scene]`.
+- Q8. Failures: an anchor not in the text, an end before the start, or no match drops the scene Item, counted as `scene_anchor` in `items_run.dropped`; the other Items stay. A repeated anchor: the first start match and the first end match after it. Overlapping scenes: the longer one stays. An Item whose span is fully inside a valid scene is dropped, counted as `in_scene`.
+- Q9. Test: unit tests with fictional text and fake answers first (valid scene, missing anchor, reversed anchors, overlap, Item inside a scene, `va show`). Then a local trial through `scripts/summary_trial.py --prompt scenes` (qwen3:14b), not through `va items`, so stored Items do not change. Clips: rec-0581817fcf934098, rec-0329d5af68023b80, rec-04f9fd292ae8b6db, the 17 trial clips, and one long clip with a child scene if the owner names one. The owner runs it, or the agent on the owner's explicit "run it"; only the owner judges the text. The trial output lists every Item dropped as `in_scene` (type, span, summary) (Q12).
+
+Pass rule, fixed before the run (Q10). Two arms on the same clips and model: `notes` (baseline) and `scenes`. `scenes` passes only if all hold:
+1. rec-0581817fcf934098 gives exactly 1 Item: a scene `memory` with a true summary.
+2. rec-0329d5af68023b80 gives a `memory`, not a `memo`.
+3. rec-04f9fd292ae8b6db still gives its 1 useful `memory`.
+4. On the 17 clips, 0 scenes where the owner sees no child scene.
+5. On the clips where the owner sees no child scene, `scenes` has at most 1 fewer true line than `notes` (Q11: on a clip with a real scene, merging lines into one scene is the intended result, so it is not counted here).
+6. On the clips with a child scene, 0 Items dropped as `in_scene` that the owner marks as a separate memory worth keeping (Q12).
+
+A pass is not adopted by itself: `DEFAULT_PROMPT = "scenes"` needs the owner's written approval. On a fail, `notes` stays the default.
+
+Prompt `scenes`, word for word: the `notes` prompt with these changes (in `src/voice_archive/items.py`; `notes`, its schema and the other prompts are pinned by a hash test and do not change).
+- The `memory` type line becomes: "- memory: something that happened, or a family moment recorded as it happens (for example what a child says or does)."
+- The `memo` type line becomes: "- memo: the speaker's own thought, idea or note to self."
+- After rule 6, two new rules:
+  "7. A scene is a passage where an adult mostly speaks to a child. Make one item for each scene: "scene" true, type "memory", "span" "", "span_start" the first words of the scene and "span_end" its last words, each copied exactly from the transcript (three to eight words). The summary says what happens in the scene. A whole recording can be one scene. A scene is always worth keeping."
+  "8. For every other item, "scene" is false and "span_start" and "span_end" are ""."
+- The schema (in the prompt and as the Ollama `format`) adds three required item keys: `scene` (boolean), `span_start`, `span_end` (strings).
+- Agent choice: the prompt does not tell the model to skip items inside a scene. The code drops them, so the trial report can list them for rule 6.
+
+Holdout (owner, 2026-12-03, AGENTS.md "tuning clips only, holdout once"): the 19 trial clips are tuning clips (the 2026-11-30 holdout clips have been in later prompt runs, and rec-0581817fcf934098 shaped the design). A new holdout of 6 Records that no model has seen: about 3 with a child scene (one long) and 3 without. The owner picks them and writes the expected outcome per clip ("1 scene memory", "0 scenes", ...) before any run. Only if the tuning trial passes does `scenes` run once on the holdout; it passes only if every expected outcome holds. On a fail `notes` stays the default, and a new try needs new holdout clips. No `va items` run may touch a holdout clip before that run. Holdout ids: not yet chosen.
+
+### Amendment 2026-12-03 (p): one cloud summary check of the ROVER arm C text (PROPOSED)
+
+Status: **APPROVED** (owner wrote "Approved", 2026-12-03) and **RUN** the same day (LOG).
+
+- One-off. ADR 0006 and the `va items` rule (Whisper text only) do not change.
+- Sent: transcript text only (no audio, no Record id, no date) of the 11 clips that arm C changed, in two arms: Whisper `base` and the voted text. 22 requests.
+- To Privatemode (Edgeless), `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation checked, Name list on in both arms, prompt `notes`: the setup of the earlier run (f). The Privatemode gaps that the owner accepted (ADR 0006) apply.
+- The agent runs it and reads both outputs and the Corrections for this task only. Outputs stay in mode-600 files in the State root.
+- Judged per clip as better, worse or same for the voted text, as in the local check. One run per arm. No result adopts anything.
+
+### Amendment 2026-12-03 (q): holdout test of the ROVER arm C text for Items (PROPOSED)
+
+Status: **APPROVED** 2026-12-03 (owner: "You do that now and give me the prompt", in reply to the request for "approved"; recorded as given). Clips picked (LOG). **RUN and judged 2026-12-03: FAIL** (voted better 4, worse 3, same 5); ROVER closed (LOG). Agreed in owner grilling on 2026-12-03 (Q1-Q9, all "yes").
+
+Goal: decide whether `va items` should make Items from the voted text (arm C, docs/plans/2026-12-03-rover-arm-c.md) instead of the Whisper text. The Transcription and `va correct` stay Whisper.
+
+- Holdout: 12 Records picked at random from those with no Correction and no mention in docs/LOG.md, 5 to 60 seconds long. The seed and ids go to the LOG. No `va items` run touches them before this test. Long family clips are not covered.
+- A clip with no speech, or whose words the owner cannot make out, is replaced by the next random one before any list exists. No other replacement.
+- The owner corrects all 12 with `va correct` **before** any list exists.
+- Texts: Whisper large-v3 as `va transcribe` makes it, against the arm C vote (same order, models, settings and script). One run each.
+- Items: the trial path of run (p): Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list, prompt `notes`. One run per text. 24 requests, text only (no audio, Record id or date). The Privatemode gaps accepted under ADR 0006 apply.
+- Judging: the owner only, blind. A private mode-600 file shows per clip the Correction and two lists, A and B in random order; the key is a separate file, opened after judging. Per clip: A better, B better or same.
+- Pass rule: the voted text is better on at least 3 more clips than it is worse. WER is reported and does not decide.
+- Fail: ROVER is closed; no second test. Pass: only a new ADR for the owner's approval, before any code in `va`.
+- Who runs: the agent runs everything and reads no text (transcripts, Corrections, lists). The owner corrects and judges.
+
+### Amendment 2026-12-03 (r): two prompt rules for Items (prompt `notes2`)
+
+Status: **APPROVED** 2026-12-03 (owner grilling Q1-Q10, "yes" to the confirmation). **RUN and judged: PASS** (7 better, 3 worse); `notes2` is the default. Faults seen in (q): a short command to yourself got "unclear" and no todo; memory and memo got swapped.
+
+- `notes2` is `notes` plus: a short command or reminder to yourself is a todo; never "unclear" only for being short; memory includes what a child says or does; memo is only your own thought, idea or note.
+- Clips: the 12 of (q) and the earlier corrected 17, no new clips. One has no Correction and is left out: 28 clips. Rules come from the 12, so this is weaker evidence than a holdout.
+- Runs: `notes` and `notes2` on the stored Transcription, Privatemode `glm-5.3-flash`, `none`, 0.2, attestation, Name list, trial quality gate off. 56 requests, text only. One run, no retuning.
+- Changed clip (agent choice, fixed before the run): the list of shown item types differs. A different wording only is "same". "unclear" and "no items" count as the same.
+- Judging: the owner only, blind, changed clips one by one: A, B or same.
+- Pass: rec-15dc5a9f6237244f gives a todo with `notes2`, and `notes2` is better on at least 3 more clips than worse.
+- Pass: `notes2` replaces `notes` as the default for cloud and local, with no separate local test. Fail: nothing changes.
