@@ -5,12 +5,12 @@ Slice 1 `va items` (ADR 0006 APPROVED, plan docs/plans/2026-12-02-slice-1-items.
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. OWNER before the first cloud run: `cd node/privatemode && npm ci`. Agent re-reads the Privatemode Trust page, DPA and prices first (ADR 0006 Q10). Only then `cloud = true` in items.toml, then `va items --pending --limit 3`. Default stays `cloud = false`.
-2. OWNER chooses: M3 slices 3-5 (parked) or the remote ceiling test (deferred, ADR 0005).
-3. Scene Items (ADR 0005 (o)): built on branch docs-1c-confirm (not merged), default still `notes`. OWNER checks the `scenes` prompt lines in (o), names a long clip if any, then "run it": command in LOG 2026-12-03 (run from the worktree).
+1. OWNER chooses: M3 slices 3-5 (parked) or the remote ceiling test (deferred, ADR 0005).
+2. Scene Items (ADR 0005 (o)): built on branch docs-1c-confirm (not merged), default still `notes`. OWNER checks the `scenes` prompt lines in (o), names a long clip if any, then "run it": command in LOG 2026-12-03 (run from the worktree).
+3. OWNER: `va backup` (Records changed by the cloud run of 2026-12-03). `cloud` is back to false.
 
 ## Decisions
-- Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
+- Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
 - Backup, language, Correction and WER decisions: docs/LOG.md, ADR 0003-0005.
 
 ## Open gaps
