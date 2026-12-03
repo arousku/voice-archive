@@ -154,8 +154,20 @@ assert all(_NOTES.count(old) == 1 for old, _ in _SCENE_TYPES) and _NOTES.count(_
 _SCENES = _NOTES.replace(_RULE6, _RULE6 + _SCENE_RULES)
 for _old, _new in _SCENE_TYPES:
     _SCENES = _SCENES.replace(_old, _new)
+# "notes2" is notes with two rules (ADR 0005 amendment (r)): a short command to yourself is a todo, and sharper
+# memory and memo lines (child talk is a memory).
+_NOTES2_EDITS = _SCENE_TYPES[:1] + (
+    (_SCENE_TYPES[1][0], "- memo: the speaker's own thought, idea or note.\n"),
+    ('is not a todo. A wish about the moment ("let us have a drink") is not a todo.\n',
+     'is not a todo. A wish about the moment ("let us have a drink") is not a todo. A short command or reminder\n'
+     '  to yourself is a todo.\n'),
+    (_RULE6, _RULE6 + '7. Do not set "unclear" only because the text is short.\n'))
+assert all(_NOTES.count(old) == 1 for old, _ in _NOTES2_EDITS)
+_NOTES2 = _NOTES
+for _old, _new in _NOTES2_EDITS:
+    _NOTES2 = _NOTES2.replace(_old, _new)
 PROMPTS = {"a2b": PROMPT, "grouped": _GROUPED, "notes": _NOTES, "notes_fi": _NOTES_FI, "fewshot": _FEWSHOT,
-           "scenes": _SCENES}
+           "scenes": _SCENES, "notes2": _NOTES2}
 _SCENE_ITEM = json.loads(json.dumps(SCHEMA["properties"]["items"]["items"]))
 _SCENE_ITEM["properties"].update({"scene": {"type": "boolean"}, "span_start": {"type": "string"},
                                   "span_end": {"type": "string"}})

@@ -416,3 +416,15 @@ Goal: decide whether `va items` should make Items from the voted text (arm C, do
 - Pass rule: the voted text is better on at least 3 more clips than it is worse. WER is reported and does not decide.
 - Fail: ROVER is closed; no second test. Pass: only a new ADR for the owner's approval, before any code in `va`.
 - Who runs: the agent runs everything and reads no text (transcripts, Corrections, lists). The owner corrects and judges.
+
+### Amendment 2026-12-03 (r): two prompt rules for Items (prompt `notes2`)
+
+Status: **APPROVED** 2026-12-03 (owner grilling Q1-Q10, "yes" to the confirmation). Faults seen in (q): a short command to yourself got "unclear" and no todo; memory and memo got swapped.
+
+- `notes2` is `notes` plus: a short command or reminder to yourself is a todo; never "unclear" only for being short; memory includes what a child says or does; memo is only your own thought, idea or note.
+- Clips: the 12 of (q) and the earlier corrected 17, no new clips. One has no Correction and is left out: 28 clips. Rules come from the 12, so this is weaker evidence than a holdout.
+- Runs: `notes` and `notes2` on the stored Transcription, Privatemode `glm-5.3-flash`, `none`, 0.2, attestation, Name list, trial quality gate off. 56 requests, text only. One run, no retuning.
+- Changed clip (agent choice, fixed before the run): the list of shown item types differs. A different wording only is "same". "unclear" and "no items" count as the same.
+- Judging: the owner only, blind, changed clips one by one: A, B or same.
+- Pass: rec-15dc5a9f6237244f gives a todo with `notes2`, and `notes2` is better on at least 3 more clips than worse.
+- Pass: `notes2` replaces `notes` as the default for cloud and local, with no separate local test. Fail: nothing changes.
