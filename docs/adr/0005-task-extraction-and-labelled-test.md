@@ -419,7 +419,7 @@ Goal: decide whether `va items` should make Items from the voted text (arm C, do
 
 ### Amendment 2026-12-03 (r): two prompt rules for Items (prompt `notes2`)
 
-Status: **APPROVED** 2026-12-03 (owner grilling Q1-Q10, "yes" to the confirmation). Faults seen in (q): a short command to yourself got "unclear" and no todo; memory and memo got swapped.
+Status: **APPROVED** 2026-12-03 (owner grilling Q1-Q10, "yes" to the confirmation). **RUN and judged: PASS** (7 better, 3 worse); `notes2` is the default. Faults seen in (q): a short command to yourself got "unclear" and no todo; memory and memo got swapped.
 
 - `notes2` is `notes` plus: a short command or reminder to yourself is a todo; never "unclear" only for being short; memory includes what a child says or does; memo is only your own thought, idea or note.
 - Clips: the 12 of (q) and the earlier corrected 17, no new clips. One has no Correction and is left out: 28 clips. Rules come from the 12, so this is weaker evidence than a holdout.

@@ -101,7 +101,7 @@ class StoreTests(ItemsBase):
              "scene": False}])
         run = record["items_run"]
         self.assertEqual((run["where"], run["model"], run["prompt"], run["transcription_id"], run["name_list"]),
-                         ("local", "qwen3:14b", "notes", "tr-1", False))
+                         ("local", "qwen3:14b", "notes2", "tr-1", False))
         self.assertEqual((run["text_quality"], run["gist"], run["reasoning"], run["temperature"]),
                          ("good", "phone call, shopping", "none", 0))
         self.assertEqual(run["dropped"], {"items_span": 0, "summary_lines": 0, "gist": 0, "todo_questions": 0,
@@ -522,8 +522,8 @@ class PromptPinTests(ItemsBase):
         self.assertEqual(hashlib.sha256(json.dumps(items.SCHEMA).encode()).hexdigest(),
                          "9ed37fc539ba37ad9429c50778ac1b13f06b74dd687366b911beff45993d15ea")
 
-    def test_the_default_stays_notes(self):
-        self.assertEqual(items.DEFAULT_PROMPT, "notes")
+    def test_the_default_is_notes2(self):
+        self.assertEqual(items.DEFAULT_PROMPT, "notes2")
 
     def test_only_scenes_has_the_new_type_lines_and_the_scene_fields(self):
         scenes = items.PROMPTS["scenes"]

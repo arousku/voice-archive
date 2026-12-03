@@ -884,14 +884,14 @@ class NameListRunTests(TrialBase):
         self.assertIn("Never replace another word with a name from the list.", on)
         self.assertLess(on.index("Never replace another word"), on.index("Answer with JSON only."))
 
-    def test_without_prompt_the_name_list_sends_notes_and_keeps_its_report(self):  # slice C, owner answer gap 1
+    def test_without_prompt_the_name_list_sends_the_default_and_keeps_its_report(self):  # slice C, owner answer gap 1
         client = self.both()
         self.run_trial(client, "--name-list", "on,off", default_run=True)
         off = client.payloads[0]["messages"][0]["content"]
-        self.assertEqual(off, trial.build_payload(NAME_TEXT, "qwen3:14b", 8192, False, "notes")["messages"][0]["content"])
+        self.assertEqual(off, trial.build_payload(NAME_TEXT, "qwen3:14b", 8192, False, "notes2")["messages"][0]["content"])
         [report] = self.reports()
         text = report.read_text(encoding="utf-8")
-        self.assertIn("prompt notes, name list", text)
+        self.assertIn("prompt notes2, name list", text)
         self.assertIn("summary (", text)  # lines as today: the default-run view is not used here
         self.assertIn("gist", text)
 
@@ -1389,7 +1389,7 @@ class NotesPromptTests(TrialBase):
         self.assertIn("prompt notes_fi", report)
 
     def test_a2b_and_grouped_do_not_change_and_the_default_is_notes(self):
-        self.assertEqual(trial.DEFAULT_PROMPT, "notes")  # slice C
+        self.assertEqual(trial.DEFAULT_PROMPT, "notes2")  # ADR 0005 (r)
         self.assertIn("one line in English that says what the recording is about", self.prompt("a2b"))
         self.assertIn("one line in English that says what the recording is about", self.prompt("grouped"))
 
@@ -1551,12 +1551,12 @@ class DefaultRunCorrectionTests(TrialBase):
         super().setUp()
         correct.add_correction(self.archive, self.rec_id, "tr-1", TEXT, C_TEXT)
 
-    def test_the_default_run_sends_notes_and_shows_type_and_span_only(self):
+    def test_the_default_run_sends_the_default_and_shows_type_and_span_only(self):
         client = FakeClient(answer(C_ITEMS, gist="shop, Pekka, Vienna"))
         code, out, err = self.run_trial(client, default_run=True)
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(client.payloads[0]["messages"][0]["content"],
-                         trial.PROMPTS["notes"].format(schema=json.dumps(trial.SCHEMA)))
+                         trial.PROMPTS["notes2"].format(schema=json.dumps(trial.SCHEMA)))
         self.assertEqual(client.payloads[0]["messages"][1]["content"], C_TEXT)
         self.assertTrue(out[0].startswith(f"{self.rec_id}  Correction co-"))
         self.assertTrue(out[0].endswith("  gate skipped (Correction)"))  # no prompt tag
@@ -1680,7 +1680,7 @@ class MachineTextTests(TrialBase):
         code, out, err = self.run_trial(client, "--machine-text", default_run=True)
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(client.payloads[0]["messages"][0]["content"],
-                         trial.PROMPTS["notes"].format(schema=json.dumps(trial.SCHEMA)))
+                         trial.PROMPTS["notes2"].format(schema=json.dumps(trial.SCHEMA)))
         self.assertEqual(client.payloads[0]["messages"][1]["content"], TEXT)
         self.assertTrue(out[0].startswith(f"{self.rec_id}  Transcription (machine caption) tr-1  model "))
         self.assertTrue(out[0].endswith("  machine text test"))

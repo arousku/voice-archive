@@ -1,4 +1,4 @@
-"""Items from machine text (ADR 0006, slice 1b): the `notes` prompt, the answer parser, the span check and the guard.
+"""Items from machine text (ADR 0006, slice 1b): the `notes2` prompt, the answer parser, the span check and the guard.
 
 Moved from scripts/summary_trial.py (plan Q9); the script imports them from here. `run_items` is the product path:
 the newest Transcription goes to Privatemode (when the switch in items.toml is on, slice 1c) or to a local Ollama,
@@ -175,7 +175,7 @@ _SCENE_ITEM["required"] += ["scene", "span_start", "span_end"]
 SCENES_SCHEMA = json.loads(json.dumps(SCHEMA))
 SCENES_SCHEMA["properties"]["items"]["items"] = _SCENE_ITEM
 SCHEMAS = {name: SCENES_SCHEMA if name == "scenes" else SCHEMA for name in PROMPTS}
-DEFAULT_PROMPT = "notes"  # slice C (ADR 0005 amendment 2026-11-30); a run without --prompt is a default run
+DEFAULT_PROMPT = "notes2"  # ADR 0005 amendment (r), judged 2026-12-03; a run without --prompt is a default run
 
 
 # Added to the prompt only when an entry's word occurs in the text. Fixed before the test run (ADR 0005 2026-11-29).

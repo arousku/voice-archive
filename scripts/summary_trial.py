@@ -3,12 +3,12 @@
 This is a trial script, not a product feature. It reads Records and prints the result.
 
 A default run (no --prompt; ADR 0005 amendment 2026-11-30, slice C) works on the newest text:
-- A Correction goes to a local Ollama server on this machine with the `notes` prompt. Each item shows its type,
+- A Correction goes to a local Ollama server on this machine with the `notes2` prompt. Each item shows its type,
   the unsure flag and the Span only: no gist, no summary line, no guard message on them.
 - A Transcription (machine text) goes to no model and no quality gate. It gets the Listen line with the path of
   the Original. A missing Original gives exit code 2.
 - Test option --machine-text (machine-text item test, LOG 2026-12-01): the newest Transcription goes through the
-  quality gate and the `notes` prompt, also when a Correction exists; the output is the same type and span only.
+  quality gate and the `notes2` prompt, also when a Correction exists; the output is the same type and span only.
   With one explicit --prompt (--machine-text --prompt notes) it shows the gist and the summary lines instead.
 
 Test options keep the output of before slice C: any explicit --prompt (also --prompt notes) shows the gist and the
