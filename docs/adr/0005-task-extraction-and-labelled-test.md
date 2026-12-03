@@ -393,7 +393,7 @@ Holdout (owner, 2026-12-03, AGENTS.md "tuning clips only, holdout once"): the 19
 
 ### Amendment 2026-12-03 (p): one cloud summary check of the ROVER arm C text (PROPOSED)
 
-Status: **PROPOSED**; nothing is sent until the owner writes "approved".
+Status: **APPROVED** (owner wrote "Approved", 2026-12-03).
 
 - One-off. ADR 0006 and the `va items` rule (Whisper text only) do not change.
 - Sent: transcript text only (no audio, no Record id, no date) of the 11 clips that arm C changed, in two arms: Whisper `base` and the voted text. 22 requests.
