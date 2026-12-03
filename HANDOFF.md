@@ -6,8 +6,9 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 
 ## Next
 1. OWNER chooses: M3 slices 3-5 (parked) or the remote ceiling test (deferred, ADR 0005).
-2. Scene Items (ADR 0005 (o)): built on branch docs-1c-confirm (not merged), default still `notes`. Prompt lines confirmed. OWNER says "run it": command in LOG 2026-12-03 (run from the worktree). Then OWNER picks 6 holdout Records with expected outcomes ((o) "Holdout"); keep them out of `va items`.
-3. OWNER: `va backup` (Records changed by the cloud run of 2026-12-03). `cloud` is back to false.
+2. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03); `notes` stays default; built on docs-1c-confirm (not merged). No holdout run.
+3. ROVER trial: plan docs/plans/2026-12-03-rover-trial.md PROPOSED; OWNER gives 2 file names, then "approved".
+4. OWNER: `va backup` (Records changed by the cloud run of 2026-12-03). `cloud` is back to false.
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
