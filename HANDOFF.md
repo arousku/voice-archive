@@ -5,7 +5,7 @@ Slice 1 `va items` (ADR 0006 APPROVED, plan docs/plans/2026-12-02-slice-1-items.
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. `va review` (ADR 0007 DRAFT, docs/plans/2026-12-04-review.md): OWNER approves, then R1. M3 slices 3-5 and the remote ceiling test wait.
+1. `va review` (ADR 0007 APPROVED, docs/plans/2026-12-04-review.md): next is slice R1 (Opus 5.5, medium). M3 slices 3-5 and the remote ceiling test wait.
 2. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va review` (ADR 0007), not built yet. `notes3` stays in the code, unused.
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
 4. Last `va backup`: 2026-12-03 23:32 EET, Snapshot 8404695e. `cloud` is back to false.

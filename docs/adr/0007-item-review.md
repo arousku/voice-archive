@@ -1,6 +1,6 @@
 # Item review: `va review`, one local page with audio
 
-Status: **DRAFT.** The design is from the owner grilling of 2026-12-04 (Q1-Q7, owner agreed). The owner has not yet approved this text. No code before that.
+Status: **APPROVED** by the owner on 2026-12-04 ("ok" to "Do you approve ADR 0007 and the plan"). Design from the owner grilling of the same day (Q1-Q7).
 
 ## Why
 
@@ -15,7 +15,7 @@ Items stay `open`: no command accepts, edits or dismisses them. A wrong type (me
 - **Q6.** The queue holds all open Items, oldest recording first. `va review <id>` shows one Record. The owner can skip and quit.
 - **Q7.** Not in this version: adding an Item by hand, a todo list, a growth log.
 
-## Agent choices (the owner confirms or changes them with the approval)
+## Agent choices (approved with this ADR)
 
 - **A1. Storage.** The Item in `derived_items` gets `decision` (`accepted`, `edited` or `dismissed`) and `decided_at`. An edit changes `type` and `summary` and adds `model: {type, other_name, summary}`. No new Record schema, so no `va migrate`. Each decision adds a change-log line without text.
 - **A2.** (Now part of Q5.)
