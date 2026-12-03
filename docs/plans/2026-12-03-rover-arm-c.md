@@ -1,6 +1,6 @@
 # Plan: ROVER arm C, three different local models (trial)
 
-Status: **APPROVED 2026-12-03** (owner wrote "approved"). Follows docs/plans/2026-12-03-rover-trial.md (arm A failed, arm B passed). Agreed in owner grilling on 2026-12-03 (Q1-Q5, all "yes").
+Status: **APPROVED 2026-12-03** (owner wrote "approved"). **RUN 2026-12-03:** voted normalised 132/498, strict 151/498: **PASS** (Whisper 150/162). Not adopted (LOG). Follows docs/plans/2026-12-03-rover-trial.md (arm A failed, arm B passed). Agreed in owner grilling on 2026-12-03 (Q1-Q5, all "yes").
 
 ## Question
 
