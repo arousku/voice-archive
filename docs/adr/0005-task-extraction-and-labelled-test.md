@@ -400,3 +400,19 @@ Status: **APPROVED** (owner wrote "Approved", 2026-12-03) and **RUN** the same d
 - To Privatemode (Edgeless), `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation checked, Name list on in both arms, prompt `notes`: the setup of the earlier run (f). The Privatemode gaps that the owner accepted (ADR 0006) apply.
 - The agent runs it and reads both outputs and the Corrections for this task only. Outputs stay in mode-600 files in the State root.
 - Judged per clip as better, worse or same for the voted text, as in the local check. One run per arm. No result adopts anything.
+
+### Amendment 2026-12-03 (q): holdout test of the ROVER arm C text for Items (PROPOSED)
+
+Status: **PROPOSED**; no clip is picked and nothing is sent until the owner writes "approved". Agreed in owner grilling on 2026-12-03 (Q1-Q9, all "yes").
+
+Goal: decide whether `va items` should make Items from the voted text (arm C, docs/plans/2026-12-03-rover-arm-c.md) instead of the Whisper text. The Transcription and `va correct` stay Whisper.
+
+- Holdout: 12 Records picked at random from those with no Correction and no mention in docs/LOG.md, 5 to 60 seconds long. The seed and ids go to the LOG. No `va items` run touches them before this test. Long family clips are not covered.
+- A clip with no speech, or whose words the owner cannot make out, is replaced by the next random one before any list exists. No other replacement.
+- The owner corrects all 12 with `va correct` **before** any list exists.
+- Texts: Whisper large-v3 as `va transcribe` makes it, against the arm C vote (same order, models, settings and script). One run each.
+- Items: the trial path of run (p): Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list, prompt `notes`. One run per text. 24 requests, text only (no audio, Record id or date). The Privatemode gaps accepted under ADR 0006 apply.
+- Judging: the owner only, blind. A private mode-600 file shows per clip the Correction and two lists, A and B in random order; the key is a separate file, opened after judging. Per clip: A better, B better or same.
+- Pass rule: the voted text is better on at least 3 more clips than it is worse. WER is reported and does not decide.
+- Fail: ROVER is closed; no second test. Pass: only a new ADR for the owner's approval, before any code in `va`.
+- Who runs: the agent runs everything and reads no text (transcripts, Corrections, lists). The owner corrects and judges.
