@@ -403,7 +403,7 @@ Status: **APPROVED** (owner wrote "Approved", 2026-12-03) and **RUN** the same d
 
 ### Amendment 2026-12-03 (q): holdout test of the ROVER arm C text for Items (PROPOSED)
 
-Status: **PROPOSED**; no clip is picked and nothing is sent until the owner writes "approved". Agreed in owner grilling on 2026-12-03 (Q1-Q9, all "yes").
+Status: **APPROVED** 2026-12-03 (owner: "You do that now and give me the prompt", in reply to the request for "approved"; recorded as given). Clips picked (LOG); nothing sent. Agreed in owner grilling on 2026-12-03 (Q1-Q9, all "yes").
 
 Goal: decide whether `va items` should make Items from the voted text (arm C, docs/plans/2026-12-03-rover-arm-c.md) instead of the Whisper text. The Transcription and `va correct` stay Whisper.
 
