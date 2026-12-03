@@ -1,4 +1,4 @@
-"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show, local, items, path, benchmark, reading, sample."""
+"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show, local, items, decide, path, benchmark, reading, sample."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 from . import archive as arch
 from . import records as rec
 from .records import RECORD_SCHEMA, RecordError
-from . import asr, backup, backup_log, benchmark, cloud, correct, importer, items, local, migrate, reading, restore_test, sampling, timeline, transcribe, verify as verifier
+from . import asr, backup, backup_log, benchmark, cloud, correct, importer, items, local, migrate, reading, restore_test, review, sampling, timeline, transcribe, verify as verifier
 from . import name_list as names
 
 
@@ -358,6 +358,31 @@ def cmd_show(args: argparse.Namespace) -> int:
     return 0
 
 
+_DECIDE = {"accept": "accepted", "edit": "edited", "dismiss": "dismissed"}
+
+
+def cmd_decide(args: argparse.Namespace) -> int:
+    """One decision on one Item (ADR 0007 amendment B3). Prints ids, never text. A refusal is exit 1."""
+    archive = arch.open_archive(_require_root(args))
+    if args.action != "edit" and (args.type is not None or args.summary is not None):
+        raise arch.ArchiveError("--type and --summary work only with edit")
+    if args.action == "edit" and args.type is None:
+        raise arch.ArchiveError("edit needs --type (give the same type to keep it)")
+    try:
+        if args.action == "reopen":
+            removed = review.reopen(archive, args.id, args.item, args.run, by=args.by)
+            print(f"{args.id}  {args.item}  reopened ({removed} removed) by the {args.by}")
+            return 0
+        seen = review.seen_now(archive, args.id, args.item, args.run)
+        review.decide(archive, args.id, args.item, seen, _DECIDE[args.action], by=args.by,
+                      new_type=args.type, new_summary=args.summary)
+    except review.ReviewError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 1
+    print(f"{args.id}  {args.item}  {_DECIDE[args.action]} by the {args.by}")
+    return 0
+
+
 def cmd_items(args: argparse.Namespace) -> int:
     """Items from the newest Transcription (ADR 0006). Prints ids and counts, never text.
 
@@ -583,6 +608,17 @@ def build_parser() -> argparse.ArgumentParser:
     itm.add_argument("--all", action="store_true", help="with --again: every Record")
     itm.add_argument("--limit", type=_positive_int, help="with --pending: at most N Records")
     itm.set_defaults(func=cmd_items)
+
+    dec = sub.add_parser("decide", help="accept, edit, dismiss or reopen one Item (ADR 0007); prints no text")
+    _archive_arg(dec)
+    dec.add_argument("id", help="Record id")
+    dec.add_argument("item", help="Item id, as `show` prints it (it-1 ...)")
+    dec.add_argument("action", choices=("accept", "edit", "dismiss", "reopen"))
+    dec.add_argument("--by", required=True, choices=review.DECIDERS, help="who decides: owner or agent")
+    dec.add_argument("--run", required=True, help="the Items run time that `show` prints; a newer run refuses")
+    dec.add_argument("--type", choices=items.TYPES, help="with edit: the new type")
+    dec.add_argument("--summary", help="with edit: the new Summary line (one line)")
+    dec.set_defaults(func=cmd_decide)
 
     loc = sub.add_parser("local", help="keep Records on the local model for Items (never sent to the cloud, ADR 0006)")
     _archive_arg(loc)

@@ -23,3 +23,16 @@ Items stay `open`: no command accepts, edits or dismisses them. A wrong type (me
 - **A4. Undo.** The page can undo the last decision of the session. No other way back in this version.
 - **A5. Server safety.** Bind to `127.0.0.1` only, random port. Every request needs the token; the `Host` header must be local; no CORS. The server serves only the page and the Originals of queued Records, read-only. No outside resource in the page. It stops on quit or Ctrl-C.
 - **A6. No Items text in logs.** The server prints no text and logs no request line.
+
+## Amendment 2026-12-04: the agent reviews the text
+
+Status: **APPROVED** by the owner on 2026-12-04 ("Ok").
+
+The owner does not run `va review` ("I do not want to run va review"). The agent reviews the Items from their text ("You review the text", owner 2026-12-04: this is the chat approval that AGENTS.md needs to read text).
+
+- **B1. Provenance.** Each decision stores `decided_by`: `owner` or `agent`. The change-log line holds it too. `va show` says "by the agent" or "by the owner". An agent decision is a suggestion with provenance. It is never the owner's judgement.
+- **B2. Reading.** The agent reads one Record at a time with `va show <id>`: the Items, the Summary lines, the Spans and the current text. The text stays in the session. It never goes into the repo, LOG, HANDOFF, memory, an issue tracker or another LLM. LOG gets counts only.
+- **B3. Writing.** A new command `va decide <id> <item> accept|dismiss|edit|reopen --by agent|owner --run <items_run time>` calls the R1 code: the lock, the read again and the stale checks. Edit takes `--type` and `--summary`. `reopen` makes an Item open again and puts back the model's values; with `--by agent` it reopens only an agent decision.
+- **B4. Rules for the agent.** Types follow the GLOSSARY (Memory, Todo, Memo; `other` may stay). A Summary line holds only what its Span says. Dismiss an Item the speaker would not care about in a week. When the text is garbled or the agent is not sure, the Item stays open: the agent does not guess. The agent hears no audio.
+- **B5.** Q5 stays: an agent decision also stops a rerun of that Record.
+- **B6.** The page (Q2-Q3, A5-A6, plan slice R2) is parked. R1 stays as it is.

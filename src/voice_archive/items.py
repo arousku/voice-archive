@@ -955,21 +955,41 @@ def _clock(seconds: float) -> str:
     return f"{whole // 60}:{whole % 60:02d}"
 
 
+def _kind(item_type: str, other_name: str) -> str:
+    return item_type + (f": {other_name}" if item_type == "other" and other_name else "")
+
+
 def show_lines(archive: Archive, record: dict) -> list[str]:
     """Lines for `va show`: the stored Items. This prints Spans and Summary lines, so it is part of `show` only."""
     run = record.get("items_run")
     if not run or record["schema_version"] != rec.RECORD_SCHEMA:
         return []
     mark = f"machine-written, {run['model']}" + (", local model" if run["where"] == "local" else "")
+    for who in ("owner", "agent"):  # an agent decision is never shown as the owner's (ADR 0007 amendment B1)
+        edited = sum(1 for item in record["derived_items"]
+                     if item.get("decision") == "edited" and item.get("decided_by", "owner") == who)
+        if edited:
+            mark += f"; {edited} edited by the {who}"
     lines = [f"Items ({len(record['derived_items'])}; {mark}; {run['created_at']})"]
     if run.get("gist"):
         lines.append(f"gist: {run['gist']}")
     original = store.find_original(archive, record["audio"]["sha256"])
     for item in record["derived_items"]:
-        kind = item["type"] + (f": {item['other_name']}" if item["type"] == "other" and item["other_name"] else "")
+        kind = _kind(item["type"], item["other_name"])
         kind += ", scene" if item.get("scene") else ""  # an Item stored before (o) has no `scene` key
-        lines.append(f"{item['id']}  [{kind}]" + ("  UNSURE" if item["unsure"] else ""))
-        lines.append(f"  summary: {item['summary']}" if item["summary"] else "  summary: (none; dropped by the check)")
+        decision = item.get("decision", "open")
+        lines.append(f"{item['id']}  [{kind}]" + ("  UNSURE" if item["unsure"] else "")
+                     + (f"  {decision.upper()} by the {item.get('decided_by', 'owner')} {item['decided_at']}"
+                        if decision != "open" else ""))
+        model = item.get("model") if decision == "edited" else None
+        if model is not None and item["summary"] != model["summary"]:
+            lines.append(f"  summary ({item.get('decided_by', 'owner')}): {item['summary']}")
+        else:
+            lines.append(f"  summary: {item['summary']}" if item["summary"]
+                         else "  summary: (none; dropped by the check)")
+        if model is not None:
+            lines.append(f"  model suggested: [{_kind(model['type'], model['other_name'])}] "
+                         + (model["summary"] or "(no Summary line)"))
         lines.append(f"  span: \"{item['span']}\"")
         if item["start"] is not None and item["end"] is not None:
             link = f"  audio {_clock(item['start'])}-{_clock(item['end'])}"
