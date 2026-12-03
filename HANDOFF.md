@@ -5,7 +5,7 @@ Slice 1 `va items` (ADR 0006 APPROVED, plan docs/plans/2026-12-02-slice-1-items.
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. `va review` (ADR 0007 APPROVED, docs/plans/2026-12-04-review.md): next is slice R1 (Opus 5.5, medium). M3 slices 3-5 and the remote ceiling test wait.
+1. `va review` (ADR 0007 APPROVED, docs/plans/2026-12-04-review.md): R1 done on branch review-r1 (not pushed). Next: R2 (Opus 5.5, high). R2 must also test that the page marks an edited Item as the owner's (carried from R1). M3 slices 3-5 and the remote ceiling test wait.
 2. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va review` (ADR 0007), not built yet. `notes3` stays in the code, unused.
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
 4. Last `va backup`: 2026-12-03 23:32 EET, Snapshot 8404695e. `cloud` is back to false.
@@ -19,4 +19,5 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 - `restore-test` logs nothing. Windows lock and paths untested. The entry records no ctranslate2 version.
 - OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes; the note has the 7 185-byte copy).
 - OWNER: confirm the agent choices in LOG 2026-11-21 (M3 slice 2) and the 2FA code, `--again` and empty-text choices (s2d, s2e). `sample` not yet run on the real archive: `va sample --dry-run` first.
+- R1: a `retry_cloud` Record can get a decision; with the switch on, `va items --pending` then selects and skips it each run (ADR 0007 Q5).
 - Speakers merge: local diarization test (ADR 0004). M3 slices 3-5 parked since 2026-11-21.
