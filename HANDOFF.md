@@ -5,7 +5,7 @@ Slice 1 `va items` (ADR 0006 APPROVED, plan docs/plans/2026-12-02-slice-1-items.
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. OWNER chooses: the memo/memory fault, M3 slices 3-5 (parked) or the remote ceiling test (deferred, ADR 0005).
+1. ADR 0005 (s), memo/memory: `notes3` built on branch items-notes3 (b364d78), not pushed, not run. Waits for the owner: arms and "run". After it: M3 slices 3-5 (parked) or remote ceiling test.
 2. Items: `notes2` is the default (ADR 0005 (r) PASS; PR #4 merged, 9036688). Open: memo and memory still get swapped. rec-29417befaefc0494: `notes2` gave a memo and no todo (judged better; owner may look).
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
 4. Last `va backup`: 2026-12-03 23:32 EET, Snapshot 8404695e. `cloud` is back to false.
