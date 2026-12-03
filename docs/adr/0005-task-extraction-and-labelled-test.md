@@ -390,3 +390,13 @@ Prompt `scenes`, word for word: the `notes` prompt with these changes (in `src/v
 - Agent choice: the prompt does not tell the model to skip items inside a scene. The code drops them, so the trial report can list them for rule 6.
 
 Holdout (owner, 2026-12-03, AGENTS.md "tuning clips only, holdout once"): the 19 trial clips are tuning clips (the 2026-11-30 holdout clips have been in later prompt runs, and rec-0581817fcf934098 shaped the design). A new holdout of 6 Records that no model has seen: about 3 with a child scene (one long) and 3 without. The owner picks them and writes the expected outcome per clip ("1 scene memory", "0 scenes", ...) before any run. Only if the tuning trial passes does `scenes` run once on the holdout; it passes only if every expected outcome holds. On a fail `notes` stays the default, and a new try needs new holdout clips. No `va items` run may touch a holdout clip before that run. Holdout ids: not yet chosen.
+
+### Amendment 2026-12-03 (p): one cloud summary check of the ROVER arm C text (PROPOSED)
+
+Status: **PROPOSED**; nothing is sent until the owner writes "approved".
+
+- One-off. ADR 0006 and the `va items` rule (Whisper text only) do not change.
+- Sent: transcript text only (no audio, no Record id, no date) of the 11 clips that arm C changed, in two arms: Whisper `base` and the voted text. 22 requests.
+- To Privatemode (Edgeless), `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation checked, Name list on in both arms, prompt `notes`: the setup of the earlier run (f). The Privatemode gaps that the owner accepted (ADR 0006) apply.
+- The agent runs it and reads both outputs and the Corrections for this task only. Outputs stay in mode-600 files in the State root.
+- Judged per clip as better, worse or same for the voted text, as in the local check. One run per arm. No result adopts anything.
