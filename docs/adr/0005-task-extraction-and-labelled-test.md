@@ -431,12 +431,12 @@ Status: **APPROVED** 2026-12-03 (owner grilling Q1-Q10, "yes" to the confirmatio
 
 ### Amendment 2026-12-04 (s): memory and memo lines (prompt `notes3`)
 
-Status: **APPROVED** 2026-12-04 (owner "yes" to the boundary "did it happen?", then "yes" to the build). Not run. `notes2` stays the default. No request goes out until the owner says "run".
+Status: **APPROVED** 2026-12-04 (owner grilling Q1-Q3, "ok" to the confirmation; this is also the "run"). `notes2` stays the default.
 
 - Fault: memory and memo get swapped, in both directions ((r), LOG).
 - `notes3` is `notes2` with two type lines replaced. memory: "something that happened, including what a child says or does, even with the speaker's comment on it." memo: "an idea, opinion, plan idea or fact to keep that is not an account of something that happened." A thing to do stays a todo.
 - Clips: the same 28 as (r), no new clips. They are all seen clips, so this is weak evidence.
-- Run: `notes3` only, one run, 28 requests, same settings as (r). The other arm is the stored `notes2` output of (r).
+- Run: `notes2` and `notes3` both fresh, one run each, 56 requests, same settings as (r). They are judged against each other.
 - Changed clip and judging: as in (r) (owner only, blind, A, B or same).
-- Pass, all of: rec-fa468ad6349e3454 gives a memo; rec-991751a2fd91d9e1 gives a memory; rec-15dc5a9f6237244f gives a todo; blind `notes3` better minus worse is 0 or more.
-- Pass: `notes3` replaces `notes2` as the default. Fail: nothing changes, no retuning.
+- Pass, all of: rec-fa468ad6349e3454 gives a memo; rec-991751a2fd91d9e1 gives a memory; rec-15dc5a9f6237244f gives a todo; blind `notes3` better minus worse is +2 or more.
+- Pass: `notes3` replaces `notes2` as the default. Fail: `notes2` stays, the memo/memory fault is closed, no third prompt; the owner changes a wrong type when accepting the Item.
