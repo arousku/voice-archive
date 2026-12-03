@@ -428,3 +428,15 @@ Status: **APPROVED** 2026-12-03 (owner grilling Q1-Q10, "yes" to the confirmatio
 - Judging: the owner only, blind, changed clips one by one: A, B or same.
 - Pass: rec-15dc5a9f6237244f gives a todo with `notes2`, and `notes2` is better on at least 3 more clips than worse.
 - Pass: `notes2` replaces `notes` as the default for cloud and local, with no separate local test. Fail: nothing changes.
+
+### Amendment 2026-12-04 (s): memory and memo lines (prompt `notes3`)
+
+Status: **APPROVED** 2026-12-04 (owner grilling Q1-Q3, "ok" to the confirmation; this is also the "run"). **RUN 2026-12-04: FAIL** (LOG). `notes2` stays the default; the memo/memory fault is closed.
+
+- Fault: memory and memo get swapped, in both directions ((r), LOG).
+- `notes3` is `notes2` with two type lines replaced. memory: "something that happened, including what a child says or does, even with the speaker's comment on it." memo: "an idea, opinion, plan idea or fact to keep that is not an account of something that happened." A thing to do stays a todo.
+- Clips: the same 28 as (r), no new clips. They are all seen clips, so this is weak evidence.
+- Run: `notes2` and `notes3` both fresh, one run each, 56 requests, same settings as (r). They are judged against each other.
+- Changed clip and judging: as in (r) (owner only, blind, A, B or same).
+- Pass, all of: rec-fa468ad6349e3454 gives a memo; rec-991751a2fd91d9e1 gives a memory; rec-15dc5a9f6237244f gives a todo; blind `notes3` better minus worse is +2 or more.
+- Pass: `notes3` replaces `notes2` as the default. Fail: `notes2` stays, the memo/memory fault is closed, no third prompt; the owner changes a wrong type when accepting the Item.

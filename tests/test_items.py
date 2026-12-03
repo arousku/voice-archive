@@ -525,6 +525,16 @@ class PromptPinTests(ItemsBase):
     def test_the_default_is_notes2(self):
         self.assertEqual(items.DEFAULT_PROMPT, "notes2")
 
+    def test_notes3_changes_only_the_memory_and_memo_lines_of_notes2(self):
+        old = items.PROMPTS["notes2"].splitlines()
+        new = items.PROMPTS["notes3"].splitlines()
+        self.assertEqual([line for line in new if line not in old], [
+            "- memory: something that happened, including what a child says or does, even with the speaker's comment",
+            "  on it.",
+            "- memo: an idea, opinion, plan idea or fact to keep that is not an account of something that happened."])
+        self.assertEqual(len([line for line in old if line not in new]), 3)
+        self.assertEqual(len(new), len(old))
+
     def test_only_scenes_has_the_new_type_lines_and_the_scene_fields(self):
         scenes = items.PROMPTS["scenes"]
         self.assertIn("a family moment recorded as it happens", scenes)

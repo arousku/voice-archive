@@ -166,8 +166,17 @@ assert all(_NOTES.count(old) == 1 for old, _ in _NOTES2_EDITS)
 _NOTES2 = _NOTES
 for _old, _new in _NOTES2_EDITS:
     _NOTES2 = _NOTES2.replace(_old, _new)
+# "notes3" is notes2 with new memory and memo lines (ADR 0005 amendment (s)): the test is "did it happen?". On trial.
+_NOTES3_EDITS = (
+    (_SCENE_TYPES[0][1], "- memory: something that happened, including what a child says or does, even with the speaker's comment\n"
+                         "  on it.\n"),
+    (_NOTES2_EDITS[1][1], "- memo: an idea, opinion, plan idea or fact to keep that is not an account of something that happened.\n"))
+assert all(_NOTES2.count(old) == 1 for old, _ in _NOTES3_EDITS)
+_NOTES3 = _NOTES2
+for _old, _new in _NOTES3_EDITS:
+    _NOTES3 = _NOTES3.replace(_old, _new)
 PROMPTS = {"a2b": PROMPT, "grouped": _GROUPED, "notes": _NOTES, "notes_fi": _NOTES_FI, "fewshot": _FEWSHOT,
-           "scenes": _SCENES, "notes2": _NOTES2}
+           "scenes": _SCENES, "notes2": _NOTES2, "notes3": _NOTES3}
 _SCENE_ITEM = json.loads(json.dumps(SCHEMA["properties"]["items"]["items"]))
 _SCENE_ITEM["properties"].update({"scene": {"type": "boolean"}, "span_start": {"type": "string"},
                                   "span_end": {"type": "string"}})
