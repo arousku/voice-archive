@@ -357,7 +357,7 @@ The block starts with: "Examples. They show the format and what to keep and skip
 
 ### Amendment 2026-12-02 (o): scene Items for speech to a child, prompt `scenes` (PROPOSED, waits for the owner's "approved")
 
-Status: **PROPOSED.** Design from owner grilling 2026-12-02 (Q1-Q10, owner said yes to all). Local only: qwen3:14b, `cloud` stays false. Reason: the first real `va items` run (LOG 2026-12-02) split rec-0581817fcf934098 (an adult speaking to the child) into 6 noise Items, and typed rec-0329d5af68023b80 as `memo`, not `memory`.
+Status: **PROPOSED.** Design from owner grilling 2026-12-02 (Q1-Q10) and 2026-12-03 (Q11-Q12, after a side-agent note on the pass rule); owner said yes to all. Local only: qwen3:14b, `cloud` stays false. Reason: the first real `va items` run (LOG 2026-12-02) split rec-0581817fcf934098 (an adult speaking to the child) into 6 noise Items, and typed rec-0329d5af68023b80 as `memo`, not `memory`.
 
 Design:
 - Q1. The model detects speech to a child. No owner mark, no code heuristic.
@@ -368,13 +368,14 @@ Design:
 - Q6. New prompt name `scenes`. Stored Items stay. After a pass, the owner reruns the 3 Records of the first run with `va items --again`. A Record with a decided Item is never replaced (existing rule).
 - Q7. Every new Item gets `"scene": true|false`; a missing key reads as false. The span is stored, the anchors are not. No schema 5, no `va migrate` (`records.py` checks only a list of objects). `va show` prints `[memory, scene]`.
 - Q8. Failures: an anchor not in the text, an end before the start, or no match drops the scene Item, counted as `scene_anchor` in `items_run.dropped`; the other Items stay. A repeated anchor: the first start match and the first end match after it. Overlapping scenes: the longer one stays. An Item whose span is fully inside a valid scene is dropped, counted as `in_scene`.
-- Q9. Test: unit tests with fictional text and fake answers first (valid scene, missing anchor, reversed anchors, overlap, Item inside a scene, `va show`). Then a local trial through `scripts/summary_trial.py --prompt scenes` (qwen3:14b), not through `va items`, so stored Items do not change. Clips: rec-0581817fcf934098, rec-0329d5af68023b80, rec-04f9fd292ae8b6db, the 17 trial clips, and one long clip with a child scene if the owner names one. The owner runs it, or the agent on the owner's explicit "run it"; only the owner judges the text.
+- Q9. Test: unit tests with fictional text and fake answers first (valid scene, missing anchor, reversed anchors, overlap, Item inside a scene, `va show`). Then a local trial through `scripts/summary_trial.py --prompt scenes` (qwen3:14b), not through `va items`, so stored Items do not change. Clips: rec-0581817fcf934098, rec-0329d5af68023b80, rec-04f9fd292ae8b6db, the 17 trial clips, and one long clip with a child scene if the owner names one. The owner runs it, or the agent on the owner's explicit "run it"; only the owner judges the text. The trial output lists every Item dropped as `in_scene` (type, span, summary) (Q12).
 
 Pass rule, fixed before the run (Q10). Two arms on the same clips and model: `notes` (baseline) and `scenes`. `scenes` passes only if all hold:
 1. rec-0581817fcf934098 gives exactly 1 Item: a scene `memory` with a true summary.
 2. rec-0329d5af68023b80 gives a `memory`, not a `memo`.
 3. rec-04f9fd292ae8b6db still gives its 1 useful `memory`.
 4. On the 17 clips, 0 scenes where the owner sees no child scene.
-5. On the 17 clips, `scenes` has at most 1 fewer true line than `notes`.
+5. On the clips where the owner sees no child scene, `scenes` has at most 1 fewer true line than `notes` (Q11: on a clip with a real scene, merging lines into one scene is the intended result, so it is not counted here).
+6. On the clips with a child scene, 0 Items dropped as `in_scene` that the owner marks as a separate memory worth keeping (Q12).
 
 A pass is not adopted by itself: `DEFAULT_PROMPT = "scenes"` needs the owner's written approval. On a fail, `notes` stays the default.
