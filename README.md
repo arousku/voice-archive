@@ -123,6 +123,14 @@ voice-archive local <ids>  [--off]             # keep a Record on the local mode
 
 `items` reads the newest Transcription (never a Correction) and writes Items, Summary lines and a gist into the Record. The default model is local (`qwen3:14b` through Ollama on 127.0.0.1). Privatemode is used only when `<State root>/items.toml` has `cloud = true`; it is `false` by default and no flag turns it on. The cloud needs `cd node/privatemode && npm ci` once, and a key file `<State root>/privatemode.key` with mode 600. After a cloud failure the Record and the rest of the run go local. The command prints ids, counts and model names only, never text. `show` lists the Items. Exit 1 when a Record stayed pending, 2 when the key check stops the run.
 
+```bash
+voice-archive decide <id> <item> accept|dismiss --by owner|agent --run <items run time>
+voice-archive decide <id> <item> edit --type memory|todo|memo --summary '<line>' --by owner|agent --run <time>
+voice-archive decide <id> <item> reopen --by owner|agent --run <time>
+```
+
+`decide` (ADR 0007 and its amendment) records one decision on one open Item. `show` prints the Item ids and the Items run time for `--run`. The command takes the writer lock and reads the Record again. It refuses, writes nothing and exits 1 when a newer `items` run replaced the Items or the Item already has a decision. An edit changes the type and the Summary line; the Span never changes, and the model's own values stay beside the new ones. `reopen` makes the Item open again with the model's values; `--by agent` reopens only an agent decision. Each decision stores `decided_by` and adds a change-log line with ids and types, never text. `show` marks each decided Item, for example `EDITED by the agent`. A Record with a decided Item is skipped by later `items` runs. The command prints ids only, never text.
+
 ### Tests
 
 ```bash

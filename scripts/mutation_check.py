@@ -181,6 +181,19 @@ MUTANTS = [
     ("items-text-in-send-log", "cloud.py", '"attestation": "unknown", "error": None}\n        try:', '"attestation": "unknown", "error": None, "text": messages[-1]["content"]}\n        try:', False),
     ("items-record-id-in-messages", "items.py", "answer = _ask_cloud(run, rec_id, build_messages(text, entries))", "answer = _ask_cloud(run, rec_id, build_messages(text + \" \" + rec_id, entries))", False),
     ("items-rerun-over-decided", "items.py", "    if rerun and _decided(record):", "    if False:", False),
+    # ADR 0007 and its amendment: a decision on the wrong Item, a lost model value or a false "by" loses data
+    ("review-ignore-run", "review.py", 'if not run or run.get("created_at") != seen.run_at:', "if not run:", False),
+    ("review-ignore-type-span", "review.py", 'if item["type"] != seen.type or item["span"] != seen.span:', "if False:", False),
+    ("review-decide-twice", "review.py", '        if _decision(item) != "open":\n            raise ReviewError(f"{rec_id} {item_id} already has a decision', '        if False:\n            raise ReviewError(f"{rec_id} {item_id} already has a decision', False),
+    ("review-model-values-lost", "review.py", 'item["model"] = {"type": item["type"], "other_name": item["other_name"], "summary": item["summary"]}', 'item["model"] = {"type": new_type, "other_name": item["other_name"], "summary": line}', False),
+    ("review-by-always-owner", "review.py", '        item["decided_by"] = by\n', '        item["decided_by"] = "owner"\n', False),
+    ("review-agent-reopens-owner", "review.py", 'if by == "agent" and item.get("decided_by") != "agent":', "if False:", False),
+    ("review-reopen-ignore-run", "review.py", 'if not run or run.get("created_at") != run_at:', "if not run:", False),
+    ("review-reopen-keeps-edit", "review.py", '        item["type"], item["other_name"], item["summary"] = model["type"], model["other_name"], model["summary"]', "        pass", False),
+    ("review-undo-any-decided-at", "review.py", ' or item.get("decided_at") != receipt.decided_at', "", False),
+    ("review-no-change-log", "review.py", "    append_change(archive, change)\n", "    pass\n", False),
+    ("cli-decide-refusal-ok", "cli.py", '        print(f"refused: {exc}", file=sys.stderr)\n        return 1', '        print(f"refused: {exc}", file=sys.stderr)\n        return 0', False),
+    ("show-agent-as-owner", "items.py", "{decision.upper()} by the {item.get('decided_by', 'owner')}", "{decision.upper()} by the {'owner'}", False),
 ]
 
 
