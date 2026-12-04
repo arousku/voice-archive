@@ -10,7 +10,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
 4. Last `va backup`: 2026-12-04 22:30 EET, Snapshot d3e1b80d (covers `labels/excluded.txt` and `sample.jsonl`). `cloud` is back to false.
 5. PR #10-#12 merged (834f470): restore-test log, ADR 0005 (t), `--pending` skip, C3 closed as designed.
-6. M4 gate design: ADR 0005 (u) APPROVED (grilling Q1-Q14, branch m4-gate-design): blind agent text labels on 30 seeded clips, M3 slices 3 and 5 return, slice 4 dropped. Guide text-label section APPROVED. Slices 3 (`va labels`) and 3b (`sample`: quotas 7/5/18, no cap, no flag, `labels/excluded.txt`) done, not pushed. Sample FROZEN on the real archive (seed 0, 30 clips, LOG 2026-12-04). Development labels done (10 clips, LOG). ADR 0005 (v) APPROVED (list, verb, due rules; Q17 fallback; holdout plan). Next: fresh Opus session, owner approves the reading run, label 20 test clips by the guide incl. (v); freeze test SHA-256 in LOG. No `va items` on the 30 clips before that.
+6. M4 gate design (ADR 0005 (u) and (v)): PR #13 merged (`39a31e1`). Sample and Labels frozen (10 development, 20 test). Test Labels validated with 0 problems, 15 explicit Todos. Q17 fallback does not apply. SHA-256 in LOG 2026-12-05. Next: M3 slice 5, counts-only scoring tool. No `va items` run on the sample.
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
