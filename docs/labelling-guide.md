@@ -38,7 +38,22 @@ For the labelled test in ADR 0005 (amendment 2026-11-21). You label 30 clips. Us
 - **Memo**: a thought, an idea or a note the speaker wants to keep.
 - **explicit**: a clear commitment or request ("I will call", "please buy"). **vague**: an intention without a commitment ("I should sometime ...").
 - One clip can hold several labels, of different types. One thing said twice is one label: use the clearest statement. Two different things are two labels.
+- A list is several things: "buy milk, bread and socks" is three Todos, one label each (ADR 0005 (v) Q16).
+- Talk the speaker marks as not to keep ("never mind, I don't want to remember this") gets no label: a Memo is a note the speaker wants to keep (ADR 0005 (v) Q19).
 - Label what the text says. Do not repair a misheard word in your head to make an item. When you are not sure the words mean an item, give no label.
+
+### Explicit or vague, by the verb (ADR 0005 (v) Q21)
+
+| Words (made up) | Value |
+|---|---|
+| "pitää / täytyy / on pakko" + verb (must), "muista ..." (remember to), "aion / ostan / soitan" (will), "haluan" + verb (I want to), a request ("voitko ...") | explicit |
+| "pitäisi / pitäis / kannattaisi" (should), "haluaisin" (would like), "voisi" (could), "ehkä" (maybe), a list of nouns with no verb | vague |
+
+"ehkä" next to a must-verb makes the Todo vague.
+
+### Due phrase (ADR 0005 (v) Q22)
+
+A due phrase is any words that fix a time window: a day, a date or a clock time ("huomenna", "perjantaina", "kolmelta"), or a week, a month, a season or a year ("ensi viikolla", "joulukuussa", "ennen joulua", "tänä vuonna"). Words with no fixed window are no due phrase: "joskus", "jossain vaiheessa", "pian", "myöhemmin".
 
 ### When unsure
 
@@ -53,6 +68,7 @@ Choose `vague` over `explicit`. Choose `memo` over `todo` when no later action i
 | "tänään puistossa se kiipes ekan kerran ylös asti" | memory | the whole sentence | | |
 | "idea: kirjahylly eteiseen" | memo | idea: kirjahylly eteiseen | | |
 | "nyt laitan kupin tähän" | (no label: present action) | | | |
+| "osta maitoa, leipää" | todo + todo | osta maitoa / leipää | | explicit |
 | "huom huom kalppa sotki" | (no label: garbled; skipped 1) | | | |
 
 ## Audio labels by the owner (parked)
