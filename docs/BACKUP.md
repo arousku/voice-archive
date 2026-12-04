@@ -40,6 +40,7 @@ voice-archive restore-test --archive "$VOICE_ARCHIVE_ROOT"
 It runs `restic check`, restores the latest Snapshot of this Archive root into a temporary folder (mode 700, outside sync folders), compares each Original's SHA-256 with its file name, runs `verify` on the copy, reports Records added, changed or missing since the Snapshot, and deletes the folder. It fails if the repository has no Snapshot of this exact path.
 
 Exit 0 means the copy is complete and verified. **RESTORE TEST FAILED** means the backup is not proven. Run it after the first backup and now and then after that.
+Each exit 0 adds one line to `<State root>/restore-test.jsonl`: the time, the Archive root, the repository, the Snapshot id and time, the counts (Originals, Records, added, changed, missing) and the Name list state. A failed test adds no line. `backup` prints the last line of this Archive root and repository ("Last restore-test: …"). If the test passes but cannot write the line, it prints a warning and exits 1; fix the State root and run it again.
 If it warns that Records are missing from the Archive root, run `voice-archive verify` on the live Archive.
 
 The test downloads the whole Snapshot from pCloud. The restored copy needs as much free space as the Archive root. It goes in the system temporary folder (`/tmp`); set `TMPDIR` to use another folder outside sync folders. If the command says the folder was not deleted, delete it by hand: it holds private audio.

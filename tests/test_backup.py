@@ -78,6 +78,7 @@ class BackupTests(ArchiveTestCase):
         root = str(self.tmp / "archive")
         self.assertEqual(argv, ["restic", "-r", "/srv/test-repo", "backup", "--json",
                                 "--exclude", root + "/.staging", "--exclude", root + "/.lock", root])
+        self.assertIn("Last restore-test: none logged", out)
         [entry] = self.log_lines()
         self.assertEqual(entry["snapshot_id"], SNAPSHOT)
         self.assertEqual(entry["versions"], {"restic": "0.16.4", "rclone": "v1.60.1-DEV"})
