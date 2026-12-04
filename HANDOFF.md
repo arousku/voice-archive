@@ -10,7 +10,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
 4. Last `va backup`: 2026-12-04 22:30 EET, Snapshot d3e1b80d (covers `labels/excluded.txt` and `sample.jsonl`). `cloud` is back to false.
 5. PR #10-#12 merged (834f470): restore-test log, ADR 0005 (t), `--pending` skip, C3 closed as designed.
-6. M4 gate design: ADR 0005 (u) APPROVED (grilling Q1-Q14, branch m4-gate-design): blind agent text labels on 30 seeded clips, M3 slices 3 and 5 return, slice 4 dropped. Guide text-label section APPROVED. Slices 3 (`va labels`) and 3b (`sample`: quotas 7/5/18, no cap, no flag, `labels/excluded.txt`) done, not pushed. Sample FROZEN on the real archive (seed 0, 30 clips, LOG 2026-12-04). Next (owner approves each reading run): label 10 development clips, then 20 test; freeze test SHA-256 in LOG. No `va items` on the 30 clips before that.
+6. M4 gate design: ADR 0005 (u) APPROVED (grilling Q1-Q14, branch m4-gate-design): blind agent text labels on 30 seeded clips, M3 slices 3 and 5 return, slice 4 dropped. Guide text-label section APPROVED. Slices 3 (`va labels`) and 3b (`sample`: quotas 7/5/18, no cap, no flag, `labels/excluded.txt`) done, not pushed. Sample FROZEN on the real archive (seed 0, 30 clips, LOG 2026-12-04). Development labels done (10 clips, LOG). Next (owner approves the reading run): label 20 test clips; freeze test SHA-256 in LOG. No `va items` on the 30 clips before that.
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
@@ -21,4 +21,5 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 - Windows lock and paths untested. The entry records no ctranslate2 version.
 - OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes; the note has the 7 185-byte copy).
 - OWNER: confirm the agent choices in LOG 2026-11-21 (M3 slice 2) and the 2FA code, `--again` and empty-text choices (s2d, s2e).
+- Second holdout (Q13) cannot run yet: the 30 sample ids are not in `excluded.txt`, and `sample --force` refuses while `labels/` holds label files.
 - Speakers merge: local diarization test (ADR 0004).
