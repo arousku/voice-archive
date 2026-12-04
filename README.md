@@ -121,6 +121,23 @@ voice-archive labels                     # check labels/development.jsonl and la
 
 The agent writes the Labels by hand, one line per clip, by the rules in `docs/labelling-guide.md`. `labels` checks them against `sample.jsonl` and the newest Transcription of each Record: the keys and values, each Span found exactly once, `due` and `explicit` on todos only, and file mode 600. It prints counts and ids only, never text, and exits 1 on a problem. A file that is complete and has no problem gets its SHA-256 printed: that value goes into `docs/LOG.md` to freeze the test Labels. The command only reads.
 
+### Frozen test scoring (M3)
+
+```bash
+va score --test-sha256 "$FROZEN_TEST_SHA256"
+va score --test-sha256 "$FROZEN_TEST_SHA256" --engine local
+```
+
+Set `FROZEN_TEST_SHA256` to the approved digest from `docs/LOG.md`. This read-only command checks the test Labels and the stored `items_run` for each test Record. The cloud mode expects `notes2` with `glm-5.3-flash` and reasoning `none`. The local mode expects `notes2` with `qwen3:14b` and shows counts only. The stored run records whether a Name list entry matched. It cannot verify that the Name list was available for a run with no match.
+
+The report uses whitespace-normalized character positions and the first case-insensitive occurrence of a repeated Item Span. An Item contributes to precision if it covers at least half the Span of any Label. Recall credits one Label per Item of the same type, with explicit Todos matched first. A 20-clip cloud holdout uses the 70% recall mark for explicit Todos when there are at least 10. It uses all Todos when there are fewer than 10 explicit Todos and at least 10 Todos in all. Precision needs 50% in either case. Other sets show the counts with a null extraction mark.
+
+The report counts unsupported recognized date or time expressions in Summary lines and optional string due fields. The check covers common English, Finnish and Czech forms, with limits for free-form expressions, ranges and context. A zero count means zero flags from this check. M4 supplies the due-date rules and their own tests. The lag report uses the first import occurrence, the stored clock-checked Recorded time without conflicts, and the Items run time.
+
+Use `--exports FILE` for Q9 if you have evidence of which Todos reached `tasks.md`. The input is a JSON object with a positive whole number `weeks` and an `items` list. Each entry has `record_id`, `item_id`, and `items_run_created_at` from the measured run. List each exported Todo once. The report gives the average per week and the false-positive share. Without export evidence this part is null.
+
+Exit 1 reports a failed extraction mark or a flagged date or time in cloud mode. Exit 2 reports unusable input. Exit 0 includes counts-only runs. The full M4 gate also needs the separate M4 tests and the owner's decision on the exported Todo volume.
+
 ### Items (ADR 0006)
 
 ```bash

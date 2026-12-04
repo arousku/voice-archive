@@ -182,7 +182,7 @@ class Problems(LabelsBase):
 
     def test_unknown_label_key(self):
         self.assert_problem([line(self.a, [dict(memo("Idea: kirjahylly eteiseen."), words="x")])],
-                            "label 1: keys differ (unknown: words; missing: none)")
+                            "label 1: keys differ (unknown: 1; missing: none)")
 
     def test_stale_transcription(self):
         c = self.add(("vanha teksti", TEXT_A))
@@ -220,7 +220,12 @@ class Problems(LabelsBase):
     def test_missing_line_key(self):
         data = line(self.a, [])
         del data["skipped"]
-        self.assert_problem([data], "keys differ (unknown: none; missing: skipped)")
+        self.assert_problem([data], "keys differ (unknown: 0; missing: skipped)")
+
+    def test_unknown_field_names_do_not_leak_into_output(self):
+        self.assert_problem([{**line(self.a, []), MARKER: True}], "keys differ (unknown: 1; missing: none)")
+        self.assert_problem([line(self.a, [{**todo("Muista ostaa maitoa huomenna."), MARKER: True}])],
+                            "keys differ (unknown: 1; missing: none)")
 
     def test_not_json_line_names_no_content(self):
         self.assert_problem([f'{{"id": "{self.a}", "span": "{MARKER}"'], "development.jsonl line 1: not JSON")
