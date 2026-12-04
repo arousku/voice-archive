@@ -9,7 +9,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 2. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
 4. Last `va backup`: 2026-12-04 10:13 EET, Snapshot c0273c8f (after A2; no archive write since). `cloud` is back to false.
-5. Branch restore-log, not pushed: C1 restore-test log done. ADR 0005 (t) DRAFT: remote ceiling test closed, owner will not label (M3 slices 3-5 stay parked; M4 gate has no labels). Waits for the owner's "approved". Then C2 or C3 (owner's choice).
+5. Branch restore-log, not pushed: C1 restore-test log done. ADR 0005 (t) APPROVED: remote ceiling test closed, owner will not label (M3 slices 3-5 stay parked; M4 gate has no labels). Next: C2 or C3 (owner's choice).
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
