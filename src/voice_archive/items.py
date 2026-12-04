@@ -668,7 +668,8 @@ def newest_transcription(record: dict) -> dict | None:
 def select_pending(archive: Archive, limit: int | None = None, cloud_on: bool = False) -> list[str]:
     """Ids of Records with a `done` Transcription and `processing.items` pending, in file order.
 
-    With the switch on, `retry_cloud` Records count too (plan Q2).
+    With the switch on, `retry_cloud` Records count too (plan Q2), but not one with a decided Item:
+    `run_items` would skip it on every run (ADR 0007 Q5), so `--pending` must not select it.
     """
     wanted = ("pending", "retry_cloud") if cloud_on else ("pending",)
     ids = []
@@ -679,7 +680,10 @@ def select_pending(archive: Archive, limit: int | None = None, cloud_on: bool = 
             ids.append(path.stem)  # reported as an error per Record, so the run cannot look clean
             continue
         processing = record["processing"]
-        if processing.get("transcription") == "done" and processing.get("items") in wanted:
+        state = processing.get("items")
+        if processing.get("transcription") == "done" and state in wanted:
+            if state == "retry_cloud" and _decided(record):
+                continue
             ids.append(record["id"])
     return ids[:limit] if limit is not None else ids
 
