@@ -53,10 +53,8 @@ class LabelsBase(ArchiveTestCase):
         return record["id"]
 
     def sample(self, development: list[str], test: list[str]) -> None:
-        lines = [json.dumps({"id": i, "group": "development", "length_group": "short", "no_item_candidate": False,
-                             "seed": 0}) for i in development]
-        lines += [json.dumps({"id": i, "group": "test", "length_group": "short", "no_item_candidate": False,
-                              "seed": 0}) for i in test]
+        lines = [json.dumps({"id": i, "group": "development", "length_group": "short", "seed": 0}) for i in development]
+        lines += [json.dumps({"id": i, "group": "test", "length_group": "short", "seed": 0}) for i in test]
         (self.labels_dir / "sample.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def write(self, group: str, lines: list, mode: int = 0o600) -> bytes:
