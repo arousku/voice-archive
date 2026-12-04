@@ -453,7 +453,7 @@ Status: **APPROVED** by the owner on 2026-12-04 ("approved"). Docs only: no code
 
 ### Amendment 2026-12-04 (u): M4 gate without owner labels (owner grilling Q1-Q14)
 
-Status: **DRAFT**, waits for the owner's "approved". Docs only: no code, no run, no text read. Source: owner grilling on 2026-12-04, all 14 recommendations accepted. Closes the open gap of (t).
+Status: **APPROVED** by the owner on 2026-12-04 ("approved"). Docs only: no code, no run, no text read. Source: owner grilling on 2026-12-04, all 14 recommendations accepted. Closes the open gap of (t).
 
 - **Gate parts (Q1).** The M4 gate keeps the five parts of docs/02 (recall, false positives, import lag, no silent wrong due dates, review friction) and the note on urgent reminders. Only the evidence changes: agent labels replace the owner labels.
 - **Recall (Q2).** The agent labels the clips from the Whisper text, blind: before any Item of a clip exists or is seen. The score is extraction recall from machine text. Items that Whisper missed or garbled are not in it, so it is not recall from the audio. Each reading run needs the owner's approval in chat (AGENTS.md). No other LLM gets the text. The owner's missed-item reports wait for M5.
