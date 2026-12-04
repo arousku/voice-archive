@@ -14,6 +14,7 @@ from . import records as rec
 from .records import RECORD_SCHEMA, RecordError
 from . import asr, backup, backup_log, benchmark, cloud, correct, importer, items, labels, local, migrate, reading, restore_test, review, sampling, timeline, transcribe, verify as verifier
 from . import name_list as names
+from . import scoring
 
 
 def _language_list(text: str | None) -> list[str] | None:
@@ -535,6 +536,22 @@ def cmd_labels(args: argparse.Namespace) -> int:
     return 1 if labels.has_problems(reports) else 0
 
 
+def cmd_score(args: argparse.Namespace) -> int:
+    """Score the frozen test Labels against a stored Items run."""
+    try:
+        archive = arch.open_archive(_require_root(args))
+        report = scoring.score(archive, args.test_sha256, args.engine, args.exports)
+    except scoring.ScoringError as exc:
+        print(json.dumps(exc.report), file=sys.stderr)
+        return 2
+    except (arch.ArchiveError, OSError, ValueError):
+        print(json.dumps({"error": "unreadable_archive", "problems": 1, "record_ids": []}), file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2))
+    mark = report["extraction_mark"]["pass"]
+    return int(mark is False or (args.engine == "cloud" and report["unsupported_date_fields"] > 0))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voice-archive", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -691,6 +708,14 @@ def build_parser() -> argparse.ArgumentParser:
                                        "sample.jsonl (counts and ids only; exit 1 on a problem)")
     _archive_arg(lb)
     lb.set_defaults(func=cmd_labels)
+
+    sc = sub.add_parser("score", help="score stored Items against the frozen test Labels (counts and IDs only)")
+    _archive_arg(sc)
+    sc.add_argument("--test-sha256", required=True, help="frozen SHA-256 from the LOG")
+    sc.add_argument("--engine", choices=("cloud", "local"), default="cloud",
+                    help="stored Items run to expect (local reports counts only)")
+    sc.add_argument("--exports", type=Path, help="optional JSON file of exported Todo IDs and weeks observed")
+    sc.set_defaults(func=cmd_score)
     return parser
 
 

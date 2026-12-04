@@ -49,6 +49,12 @@ def squash(text: str) -> str:
 
 
 @dataclass
+class ValidatedClip:
+    record: dict
+    labels: list[dict]
+
+
+@dataclass
 class GroupReport:
     group: str
     expected: list[str]  # Record ids of this group in sample.jsonl
@@ -89,15 +95,14 @@ def read_sample(archive: Archive) -> dict[str, list[str]]:
             raise ArchiveError(f"{SAMPLE_NAME} line {number}: not JSON") from None
         rec_id = data.get("id") if isinstance(data, dict) else None
         group = data.get("group") if isinstance(data, dict) else None
-        if not isinstance(rec_id, str) or not rec.ID_RE.match(rec_id) or group not in GROUPS or rec_id in seen:
+        if not isinstance(rec_id, str) or not rec.ID_RE.fullmatch(rec_id) or group not in GROUPS or rec_id in seen:
             raise ArchiveError(f"{SAMPLE_NAME} line {number}: bad id or group")
         seen.add(rec_id)
         groups[group].append(rec_id)
     return groups
 
 
-def _newest_transcription(archive: Archive, rec_id: str) -> tuple[dict | None, str | None]:
-    """(entry, problem). The entry is the newest Transcription, the text `va items` reads."""
+def _load_record(archive: Archive, rec_id: str) -> tuple[dict | None, str | None]:
     path = rec.find_record_path(archive, rec_id)
     if path is None:
         return None, "no such Record"
@@ -107,7 +112,9 @@ def _newest_transcription(archive: Archive, rec_id: str) -> tuple[dict | None, s
         return None, "damaged Record"
     if not record["transcriptions"]:
         return None, "the Record has no Transcription"
-    return record["transcriptions"][-1], None
+    if record["id"] != rec_id:
+        return None, "wrong Record id"
+    return record, None
 
 
 def _check_label(index: int, label: object, text: str, seen: set) -> list[str]:
@@ -116,9 +123,9 @@ def _check_label(index: int, label: object, text: str, seen: set) -> list[str]:
         return [f"{where}: not an object"]
     keys = set(label)
     if keys != LABEL_KEYS:
-        extra = ", ".join(sorted(keys - LABEL_KEYS))
+        extra = len(keys - LABEL_KEYS)
         lack = ", ".join(sorted(LABEL_KEYS - keys))
-        return [f"{where}: keys differ (unknown: {extra or 'none'}; missing: {lack or 'none'})"]
+        return [f"{where}: keys differ (unknown: {extra}; missing: {lack or 'none'})"]
     problems = []
     kind = label["type"]
     if kind not in TYPES:
@@ -154,7 +161,7 @@ def _check_label(index: int, label: object, text: str, seen: set) -> list[str]:
     return problems
 
 
-def _check_line(archive: Archive, report: GroupReport, number: int, raw: str) -> None:
+def _check_line(archive: Archive, report: GroupReport, number: int, raw: str) -> ValidatedClip | None:
     def problem(message: str, rec_id: str | None = None) -> None:
         report.problems.append(f"{file_name(report.group)} line {number}{' ' + rec_id if rec_id else ''}: {message}")
 
@@ -167,13 +174,13 @@ def _check_line(archive: Archive, report: GroupReport, number: int, raw: str) ->
         problem("not an object")
         return
     rec_id = data.get("id")
-    if not isinstance(rec_id, str) or not rec.ID_RE.match(rec_id):
+    if not isinstance(rec_id, str) or not rec.ID_RE.fullmatch(rec_id):
         problem("id is not a Record id")
         return
     if set(data) != LINE_KEYS:
-        extra = ", ".join(sorted(set(data) - LINE_KEYS))
+        extra = len(set(data) - LINE_KEYS)
         lack = ", ".join(sorted(LINE_KEYS - set(data)))
-        problem(f"keys differ (unknown: {extra or 'none'}; missing: {lack or 'none'})", rec_id)
+        problem(f"keys differ (unknown: {extra}; missing: {lack or 'none'})", rec_id)
         return
     if rec_id not in report.expected:
         problem(f"not a {report.group} clip of the sample", rec_id)
@@ -183,10 +190,11 @@ def _check_line(archive: Archive, report: GroupReport, number: int, raw: str) ->
         return
     report.labelled.append(rec_id)
 
-    entry, why = _newest_transcription(archive, rec_id)
-    if entry is None:
+    record, why = _load_record(archive, rec_id)
+    if record is None:
         problem(why, rec_id)
         return
+    entry = record["transcriptions"][-1]
     if data["transcription"] != entry["id"]:
         problem("transcription is not the newest Transcription id (stale or wrong)", rec_id)
     skipped = data["skipped"]
@@ -217,9 +225,12 @@ def _check_line(archive: Archive, report: GroupReport, number: int, raw: str) ->
             report.types[label["type"]] += 1
             if label["type"] == "todo" and label["explicit"] == "explicit":
                 report.explicit_todos += 1
+    return ValidatedClip(record, labels)
 
 
-def check_group(archive: Archive, group: str, expected: list[str]) -> GroupReport:
+def check_group(archive: Archive, group: str, expected: list[str],
+                *, expected_sha256: str | None = None,
+                clips: dict[str, ValidatedClip] | None = None) -> GroupReport:
     report = GroupReport(group, expected)
     folder = labels_folder(archive)
     path = folder / file_name(group)
@@ -229,9 +240,17 @@ def check_group(archive: Archive, group: str, expected: list[str]) -> GroupRepor
     if path.is_symlink():
         report.problems.append(f"{file_name(group)}: a symbolic link, refusing")
         return report
-    if stat.S_IMODE(path.stat().st_mode) & 0o077:
+    mode = path.stat().st_mode
+    if not stat.S_ISREG(mode):
+        report.problems.append(f"{file_name(group)}: not a regular file")
+        return report
+    if stat.S_IMODE(mode) & 0o077:
         report.problems.append(f"{file_name(group)}: mode is not 600 (others can read it)")
     data = path.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    if expected_sha256 is not None and digest != expected_sha256:
+        report.problems.append(f"{file_name(group)}: SHA-256 differs from the freeze")
+        return report
     try:
         content = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -241,9 +260,12 @@ def check_group(archive: Archive, group: str, expected: list[str]) -> GroupRepor
         if not raw.strip():
             report.problems.append(f"{file_name(group)} line {number}: empty line")
             continue
-        _check_line(archive, report, number, raw)
+        previous = len(report.problems)
+        clip = _check_line(archive, report, number, raw)
+        if clips is not None and clip is not None and len(report.problems) == previous:
+            clips[clip.record["id"]] = clip
     if report.complete and not report.problems:
-        report.sha256 = hashlib.sha256(data).hexdigest()
+        report.sha256 = digest
     return report
 
 
