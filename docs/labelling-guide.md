@@ -8,7 +8,7 @@ For the labelled test in ADR 0005 (amendment 2026-11-21). You label 30 clips. Us
 
 ## Text labels by the agent (ADR 0005 (u))
 
-**Status: DRAFT, waits for the owner's approval.** No reading run starts before that approval. Written from GLOSSARY.md and this guide only, never from real text. All examples are made up.
+**Status: APPROVED by the owner on 2026-12-04 ("Yes"), with the four agent choices in LOG 2026-12-04.** Each reading run still needs its own approval. Written from GLOSSARY.md and this guide only, never from real text. All examples are made up.
 
 ### Before a reading run
 

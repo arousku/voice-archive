@@ -10,7 +10,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
 4. Last `va backup`: 2026-12-04 10:13 EET, Snapshot c0273c8f (after A2; no archive write since). `cloud` is back to false.
 5. PR #10-#12 merged (834f470): restore-test log, ADR 0005 (t), `--pending` skip, C3 closed as designed.
-6. M4 gate design: ADR 0005 (u) APPROVED (grilling Q1-Q14, branch m4-gate-design): blind agent text labels on 30 seeded clips, M3 slices 3 and 5 return, slice 4 dropped. Text-label section in docs/labelling-guide.md: DRAFT, waits for the owner's approval. Then slice 3 (label format, validator).
+6. M4 gate design: ADR 0005 (u) APPROVED (grilling Q1-Q14, branch m4-gate-design): blind agent text labels on 30 seeded clips, M3 slices 3 and 5 return, slice 4 dropped. Text-label section in docs/labelling-guide.md APPROVED. Next: slice 3 (label format, validator), after the owner's go.
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
