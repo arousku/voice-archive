@@ -30,6 +30,7 @@ Archive root: $VOICE_ARCHIVE_ROOT
   va correct <id>            add a Correction
   va local <id>              keep a Record on the local model (--off clears)
   va decide <id> <item> ...  accept, edit, dismiss or reopen one Item (--help)
+  va labels                  check the agent's text Labels (counts and ids only)
   va path <id>               print the Original path
   va verify                  check hashes and references
   va backup                  restic Snapshot to pCloud

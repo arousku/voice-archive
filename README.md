@@ -113,6 +113,14 @@ voice-archive sample [--seed N]          # write <Archive root>/labels/sample.js
 
 Picks the 30 clips of the labelled test (ADR 0005) from Record metadata and freezes them in `<Archive root>/labels/sample.jsonl` (folder mode 700, file mode 600): 15 short (up to 15 s), 10 medium (over 15 s up to 60 s), 5 long, split into 10 development and 20 test clips, at most 2 hours of audio, 5 of them marked as no-item candidates. The pool is the Records with a done Transcription and a known length (Record duration, else the audio header, else the end of the last segment). The command prints counts and ids only, never text. It refuses to replace an existing sample without `--force`, and refuses `--force` while other files are in `labels/`. A group that cannot be filled stops the run and writes nothing. Run `--dry-run` first: the rules are in `src/voice_archive/sampling.py` and in `docs/LOG.md`.
 
+### Text Labels (ADR 0005 (u))
+
+```bash
+voice-archive labels                     # check labels/development.jsonl and labels/test.jsonl
+```
+
+The agent writes the Labels by hand, one line per clip, by the rules in `docs/labelling-guide.md`. `labels` checks them against `sample.jsonl` and the newest Transcription of each Record: the keys and values, each Span found exactly once, `due` and `explicit` on todos only, and file mode 600. It prints counts and ids only, never text, and exits 1 on a problem. A file that is complete and has no problem gets its SHA-256 printed: that value goes into `docs/LOG.md` to freeze the test Labels. The command only reads.
+
 ### Items (ADR 0006)
 
 ```bash
