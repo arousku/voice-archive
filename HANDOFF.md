@@ -5,7 +5,7 @@ Slice 1 `va items` (ADR 0006 APPROVED, plan docs/plans/2026-12-02-slice-1-items.
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. `va review` (ADR 0007 APPROVED, docs/plans/2026-12-04-review.md): R1, A1, A2 and R3 done on branch review-r1 (A2 and R3 not pushed). A2: the agent decided 5 of 11 Items (LOG 2026-12-04). R3: docs, 12 review mutants all killed. Next: owner approves the push and a PR. R2 page parked. M3 slices 3-5 and the remote ceiling test wait.
+1. `va review` (ADR 0007 APPROVED, docs/plans/2026-12-04-review.md): R1, A1, A2 and R3 done and merged to main (owner approved push and merge 2026-12-04). A2: the agent decided 5 of 11 Items (LOG 2026-12-04). R3: docs, 12 review mutants all killed. R2 page parked. Next: the owner chooses between M3 slices 3-5 and the remote ceiling test (ADR 0007 Q1 put `va review` first).
 2. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
 4. Last `va backup`: 2026-12-04 01:36 EET, Snapshot 19087df7 (before A2; A2 decisions written after it). `cloud` is back to false.
