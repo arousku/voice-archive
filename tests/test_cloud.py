@@ -365,6 +365,17 @@ class RetryCloudTests(CloudBase):
         self.assertEqual(items.select_pending(self.archive), [])
         self.assertEqual(items.select_pending(self.archive, cloud_on=True), [self.rec_id])
 
+    def test_select_pending_leaves_out_a_retry_cloud_record_with_a_decided_item(self):
+        # ADR 0007 Q5: run_items skips it, so selecting it would skip it again on every run.
+        self.make_retry()
+        record = self.read()
+        record["derived_items"][0]["decision"] = "accepted"
+        self.write(record)
+        self.assertEqual(items.select_pending(self.archive, cloud_on=True), [])
+        record["derived_items"][0]["decision"] = "open"
+        self.write(record)
+        self.assertEqual(items.select_pending(self.archive, cloud_on=True), [self.rec_id])
+
     def test_a_cloud_rerun_replaces_the_local_items(self):
         self.make_retry()
         [outcome] = self.run_cloud(self.route({"stdout": cloud_out([MEMORY])}))
