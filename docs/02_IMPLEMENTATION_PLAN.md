@@ -70,6 +70,7 @@ Deliver:
 - Benchmark Obsidian on 10–20 fictional clips: day view, audio, correction, tasks; if wiki-like friction persists, do **not** force it. UI choice does not affect archive format.
 
 - ADR 0005 (owner-approved 2026-11-19): the owner labels 30 clips from the audio during M3 (docs/research/labelled-test-plan.md); the same labels serve the M4 gate. Amendment 2026-11-21: M3 is approved for the labelled-test tools only (`va`, sampling script, label format and validator, `label` page, scoring tool; branch `m3-labels`), no extraction code. Child-note timeline layout: throwaway prototype on synthetic data in the vault pilot.
+- ADR 0005 (t) and (u) (2026-12-04): the owner does not label. Slices 3 and 5 come back for text labels written by the agent (label format and validator, counts-only scoring tool); slice 4 (`label` page) is dropped. M3 closes when slice 5 is done.
 
 **Gate:** User can retrieve 10 known synthetic or locally generated test moments and play them quickly; no source editing required; an ASR failure doesn't hide the clip.
 
@@ -84,8 +85,9 @@ Deliver:
 - Explicit states: recorded → arrived → preserved → transcribed → candidate → reviewed → handed-off; **no 'reminder scheduled' without scheduler acknowledgement.**
 
 - ADR 0005: task and child-note candidates with a passive summary line (local model, guard, quoted-span fallback), thought-or-task owner choice, `sync` command, `tasks.md` for manual paste into Keep.
+- ADR 0005 (u) (2026-12-04): Items come from `va items` (`notes2` on Privatemode, ADR 0006); M4 builds no rule baseline for Items, so the first Deliver line no longer applies to Items. M4 rules apply to due dates only.
 
-**Gate:** Hand-labelled Finnish clips show useful recall with tolerable false positives; import lag measured; no silent wrong due dates; review friction tolerable. Urgent reminders remain **unreliable until the phone delivery loop is actually validated**.
+**Gate:** Hand-labelled Finnish clips show useful recall with tolerable false positives; import lag measured; no silent wrong due dates; review friction tolerable. Since ADR 0005 (u): the evidence is blind agent labels from the Whisper text on 20 frozen test clips (extraction recall from machine text, not recall from the audio); explicit Todo recall at least 70%, precision at least 50%, zero unsupported dates on real text and zero missed planted faults on synthetic text; two import lags measured; Todos per week and their false-positive share, plus the owner's yes-or-no on that amount. Urgent reminders remain **unreliable until the phone delivery loop is actually validated**.
 
 ## M5 — 30–60-day real pilot and decision gate
 

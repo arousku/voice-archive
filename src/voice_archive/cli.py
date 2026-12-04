@@ -12,7 +12,7 @@ from pathlib import Path
 from . import archive as arch
 from . import records as rec
 from .records import RECORD_SCHEMA, RecordError
-from . import asr, backup, backup_log, benchmark, cloud, correct, importer, items, local, migrate, reading, restore_test, review, sampling, timeline, transcribe, verify as verifier
+from . import asr, backup, backup_log, benchmark, cloud, correct, importer, items, labels, local, migrate, reading, restore_test, review, sampling, timeline, transcribe, verify as verifier
 from . import name_list as names
 
 
@@ -526,6 +526,15 @@ def cmd_sample(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_labels(args: argparse.Namespace) -> int:
+    """Checks the agent's text Labels against sample.jsonl; prints counts and ids only (ADR 0005 (u))."""
+    archive = arch.open_archive(_require_root(args))
+    reports = labels.check(archive)
+    for line in labels.report_lines(reports):
+        print(line)
+    return 1 if labels.has_problems(reports) else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voice-archive", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -677,6 +686,11 @@ def build_parser() -> argparse.ArgumentParser:
     sm.add_argument("--force", action="store_true",
                     help="replace an existing sample.jsonl (refused while other label files exist)")
     sm.set_defaults(func=cmd_sample)
+
+    lb = sub.add_parser("labels", help="check the agent's text Labels in <Archive root>/labels/ against "
+                                       "sample.jsonl (counts and ids only; exit 1 on a problem)")
+    _archive_arg(lb)
+    lb.set_defaults(func=cmd_labels)
     return parser
 
 

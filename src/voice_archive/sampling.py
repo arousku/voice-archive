@@ -1,18 +1,18 @@
-"""`sample`: pick the 30 clips of the labelled test and freeze them (M3 slice 2, ADR 0005 amendment 2026-11-21).
+"""`sample`: pick the 30 clips of the labelled test and freeze them (M3 slice 2; rules of ADR 0005 (u), slice 3b).
 
 Reads Record metadata only: length, Transcription segment numbers (avg_logprob), ids. No transcript text is
 read into any output. The only audio access is a header-only length read when a Record has no duration (MP3).
 The result is `<Archive root>/labels/sample.jsonl` (folder 700, file 600), written once.
 
-Rules (agent choices where the ADR is silent are marked "choice"; the owner confirms them before the first run):
-- Pool: Records with a done Transcription and a known length.
-- Length groups: short up to 15.0 s, medium over 15.0 up to 60.0 s, long over 60.0 s. 15 / 10 / 5 clips.
-- Split into development and test by the same proportions, largest remainder (choice): 5/3/2 and 10/7/3.
+Rules (ADR 0005 (u) Q3 and owner Q15, 2026-12-04; agent choices are marked "choice"):
+- Pool: Records with a done Transcription and a known length, that the agent has not read: a Record with an
+  `items_run` or an Item is left out, and so is each id in `labels/excluded.txt` (ids only, one per line, built
+  by the agent from LOG, docs and State root trial files). The file must exist; an empty file means none.
+- Length groups: short up to 15.0 s, medium over 15.0 up to 60.0 s, long over 60.0 s. 7 / 5 / 18 clips, the
+  shares of the unread pool (LOG 2026-12-04): development 2/2/6, test 5/3/12.
 - Order inside a group: sha256 of "seed:id" (same seed, same clips, on every Python version).
-- Cap: the 30 clips hold at most 2 hours of audio. A candidate that would break the cap is skipped (choice);
-  a group that cannot be filled stops the run, nothing is written, nothing is taken from another group.
-- 5 "no-item candidates" among the 30 (choice): the 2 with the lowest mean segment avg_logprob (a clip with no
-  number at all counts as lowest) and 3 more by seeded order. The flag is a hypothesis; the owner's Labels decide.
+- No cap on the hours (the cap was for the owner's listening time) and no "no-item candidate" flag.
+- A group that cannot be filled stops the run: nothing is written, nothing is taken from another group.
 """
 
 from __future__ import annotations
@@ -30,14 +30,12 @@ from .archive import Archive, ArchiveError, fsync_dir, writer_lock
 
 FOLDER_NAME = "labels"
 FILE_NAME = "sample.jsonl"
+EXCLUDED_NAME = "excluded.txt"
 
 SHORT_MAX = 15.0
 MEDIUM_MAX = 60.0
 LENGTH_GROUPS = ("short", "medium", "long")
-QUOTAS = {"short": (5, 10), "medium": (3, 7), "long": (2, 3)}  # (development, test); 15 / 10 / 5 in all
-CAP_SECONDS = 2 * 60 * 60.0
-NOISY_NO_ITEM = 2
-RANDOM_NO_ITEM = 3
+QUOTAS = {"short": (2, 5), "medium": (2, 3), "long": (6, 12)}  # (development, test); 7 / 5 / 18 in all
 
 DurationReader = Callable[[Path], "float | None"]
 
@@ -62,7 +60,6 @@ class Candidate:
     record_id: str
     seconds: float
     source: str  # record | header | speech-end
-    noise: float | None  # mean avg_logprob of the newest Transcription's segments; None when there is no number
 
 
 @dataclass
@@ -70,7 +67,6 @@ class Entry:
     record_id: str
     group: str  # development | test
     length_group: str
-    no_item_candidate: bool
     seconds: float
 
 
@@ -83,7 +79,8 @@ class Plan:
     skipped: dict[str, int] = field(default_factory=dict)
     sources: dict[str, int] = field(default_factory=dict)
     pool_by_length: dict[str, int] = field(default_factory=dict)
-    skipped_for_cap: int = 0
+    excluded_listed: int = 0
+    excluded_unknown: int = 0  # ids in excluded.txt that name no Record of this archive
 
     @property
     def total_seconds(self) -> float:
@@ -102,25 +99,38 @@ def seeded_key(seed: int, rec_id: str) -> str:
     return hashlib.sha256(f"{seed}:{rec_id}".encode("utf-8")).hexdigest()
 
 
-def _mean_logprob(entry: dict) -> float | None:
-    values = [s["avg_logprob"] for s in entry["segments"]
-              if isinstance(s.get("avg_logprob"), (int, float)) and not isinstance(s["avg_logprob"], bool)]
-    return sum(values) / len(values) if values else None
+def read_excluded(archive: Archive) -> set[str]:
+    """Ids in labels/excluded.txt. ArchiveError when the file is missing, a link, or holds a line that is no id."""
+    folder = labels_folder(archive)
+    path = folder / EXCLUDED_NAME
+    if folder.is_symlink() or path.is_symlink():
+        raise ArchiveError(f"the labels folder or {EXCLUDED_NAME} is a symbolic link, refusing")
+    if not path.is_file():
+        raise ArchiveError(f"no {path}: list the Records the agent has read, one id per line "
+                           "(an empty file means none); nothing written")
+    ids = set()
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        value = line.strip()
+        if not value:
+            continue
+        if not rec.ID_RE.match(value):
+            raise ArchiveError(f"{EXCLUDED_NAME} line {number}: not a Record id; nothing written")
+        ids.add(value)
+    return ids
 
 
 def _candidate(archive: Archive, record: dict, reader: DurationReader) -> Candidate | None:
     entry = record["transcriptions"][-1]
-    noise = _mean_logprob(entry)
     audio = record["audio"]
     seconds = audio.get("duration_seconds")
     if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and seconds > 0:
-        return Candidate(record["id"], float(seconds), "record", noise)
+        return Candidate(record["id"], float(seconds), "record")
     seconds = reader(archive.root / audio["relative_path"])
     if seconds is not None and seconds > 0:
-        return Candidate(record["id"], float(seconds), "header", noise)
+        return Candidate(record["id"], float(seconds), "header")
     ends = [s["end"] for s in entry["segments"] if isinstance(s.get("end"), (int, float))]
     if ends and max(ends) > 0:  # speech end: shorter than the clip when it ends in silence
-        return Candidate(record["id"], float(max(ends)), "speech-end", noise)
+        return Candidate(record["id"], float(max(ends)), "speech-end")
     return None
 
 
@@ -131,6 +141,9 @@ def _bump(counts: dict[str, int], key: str) -> None:
 def build_plan(archive: Archive, seed: int, reader: DurationReader = container_duration) -> Plan:
     """Choose the 30 clips. Writes nothing. Raises ArchiveError when a group cannot be filled."""
     plan = Plan(seed=seed, entries=[])
+    excluded = read_excluded(archive)
+    plan.excluded_listed = len(excluded)
+    found_ids: set[str] = set()
     pool: dict[str, list[Candidate]] = {name: [] for name in LENGTH_GROUPS}
     for path in rec.record_files(archive):
         plan.records += 1
@@ -138,6 +151,13 @@ def build_plan(archive: Archive, seed: int, reader: DurationReader = container_d
             record = rec.load_record(path)
         except rec.RecordError:
             _bump(plan.skipped, "damaged Record")
+            continue
+        found_ids.add(record["id"])
+        if record["id"] in excluded:
+            _bump(plan.skipped, "in excluded.txt")
+            continue
+        if record.get("items_run") is not None or record.get("derived_items"):
+            _bump(plan.skipped, "has Items (read by the agent)")
             continue
         if record["processing"].get("transcription") != "done" or not record.get("transcriptions"):
             _bump(plan.skipped, "no done Transcription")
@@ -150,40 +170,22 @@ def build_plan(archive: Archive, seed: int, reader: DurationReader = container_d
         pool[length_group(candidate.seconds)].append(candidate)
         plan.pool += 1
     plan.pool_by_length = {name: len(pool[name]) for name in LENGTH_GROUPS}
+    plan.excluded_unknown = len(excluded - found_ids)
 
     chosen: dict[str, list[Candidate]] = {}
-    total = 0.0
     for name in LENGTH_GROUPS:
         need = sum(QUOTAS[name])
-        picked: list[Candidate] = []
-        for candidate in sorted(pool[name], key=lambda c: seeded_key(seed, c.record_id)):
-            if len(picked) == need:
-                break
-            if total + candidate.seconds > CAP_SECONDS:
-                plan.skipped_for_cap += 1
-                continue
-            picked.append(candidate)
-            total += candidate.seconds
+        picked = sorted(pool[name], key=lambda c: seeded_key(seed, c.record_id))[:need]
         if len(picked) < need:
-            raise ArchiveError(
-                f"cannot fill the {name} group: need {need}, found {len(picked)} usable "
-                f"(pool {len(pool[name])}, skipped for the 2-hour cap {plan.skipped_for_cap}); nothing written")
+            raise ArchiveError(f"cannot fill the {name} group: need {need}, found {len(picked)}; nothing written")
         chosen[name] = picked
-
-    everyone = [c for name in LENGTH_GROUPS for c in chosen[name]]
-    noisiest = sorted(everyone, key=lambda c: (c.noise is not None, c.noise if c.noise is not None else 0.0,
-                                               c.record_id))[:NOISY_NO_ITEM]
-    left = [c for c in everyone if c not in noisiest]
-    random_ones = sorted(left, key=lambda c: seeded_key(seed, c.record_id))[:RANDOM_NO_ITEM]
-    flagged = {c.record_id for c in noisiest + random_ones}
 
     for group in ("development", "test"):
         for name in LENGTH_GROUPS:
             dev_count = QUOTAS[name][0]
             part = chosen[name][:dev_count] if group == "development" else chosen[name][dev_count:]
             for candidate in part:
-                plan.entries.append(Entry(candidate.record_id, group, name,
-                                          candidate.record_id in flagged, candidate.seconds))
+                plan.entries.append(Entry(candidate.record_id, group, name, candidate.seconds))
     return plan
 
 
@@ -191,7 +193,7 @@ def plan_lines(plan: Plan) -> list[bytes]:
     lines = []
     for entry in plan.entries:
         data = {"id": entry.record_id, "group": entry.group, "length_group": entry.length_group,
-                "no_item_candidate": entry.no_item_candidate, "seed": plan.seed}
+                "seed": plan.seed}
         lines.append((json.dumps(data, sort_keys=True) + "\n").encode("utf-8"))
     return lines
 
@@ -214,7 +216,7 @@ def write_plan(archive: Archive, plan: Plan, force: bool = False) -> Path:
             if not force:
                 raise ArchiveError(f"{target} exists; the sample is frozen (--force replaces it)")
             others = sorted(p.name for p in folder.iterdir()
-                            if p.name != FILE_NAME and not p.name.startswith(".tmp-"))
+                            if p.name not in (FILE_NAME, EXCLUDED_NAME) and not p.name.startswith(".tmp-"))
             if others:
                 raise ArchiveError(f"--force refused: labels/ holds other files ({len(others)}) "
                                    "that belong to the old sample")
@@ -244,15 +246,13 @@ def report_lines(plan: Plan) -> list[str]:
     lines = [
         f"Records: {plan.records}; in the pool: {plan.pool} ({pool}); skipped: {skipped}",
         f"length from: {sources}",
-        f"skipped for the 2-hour cap: {plan.skipped_for_cap}",
-        f"chosen: {len(plan.entries)} clips, {plan.total_seconds / 3600:.2f} h of audio (cap 2 h), seed {plan.seed}",
+        f"excluded.txt: {plan.excluded_listed} ids ({plan.excluded_unknown} name no Record of this archive)",
+        f"chosen: {len(plan.entries)} clips, {plan.total_seconds / 3600:.2f} h of audio, seed {plan.seed}",
     ]
     for group in ("development", "test"):
         counts = {name: sum(1 for e in plan.entries if e.group == group and e.length_group == name)
                   for name in LENGTH_GROUPS}
         lines.append(f"{group}: " + ", ".join(f"{name} {counts[name]}" for name in LENGTH_GROUPS))
-    lines.append(f"no-item candidates: {sum(1 for e in plan.entries if e.no_item_candidate)}")
     for entry in plan.entries:
-        flag = "  no-item candidate" if entry.no_item_candidate else ""
-        lines.append(f"{entry.record_id}  {entry.group}  {entry.length_group}  {entry.seconds:.1f} s{flag}")
+        lines.append(f"{entry.record_id}  {entry.group}  {entry.length_group}  {entry.seconds:.1f} s")
     return lines

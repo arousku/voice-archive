@@ -1,7 +1,7 @@
 """`sample` (M3 slice 2): the frozen sample of the labelled test. Synthetic Records only, no real audio.
 
-Expected numbers are written by hand from the ADR (15/10/5 clips, 10 development and 20 test, 2 h cap), not
-computed with the code under test.
+Expected numbers are written by hand from ADR 0005 (u) and owner Q15 (7/5/18 clips, 10 development and 20 test,
+no cap, Records the agent has read left out), not computed with the code under test.
 """
 
 from __future__ import annotations
@@ -45,8 +45,15 @@ class SampleBase(ArchiveTestCase):
         path.unlink()
         self.count = 0
         self.shas = {}
+        self.labels = self.root / "labels"
+        self.labels.mkdir(mode=0o700)
+        self.exclude()
 
-    def add(self, seconds, logprobs=(-0.3,), state="done", with_entry=True, end=None, name=None):
+    def exclude(self, *ids):
+        """Write labels/excluded.txt with these ids (none: an empty file)."""
+        (self.labels / "excluded.txt").write_text("".join(f"{i}\n" for i in ids), encoding="utf-8")
+
+    def add(self, seconds, logprobs=(-0.3,), state="done", with_entry=True, end=None, name=None, items=False):
         """One synthetic Record. `seconds` None = unknown duration (an MP3). Returns its id."""
         self.count += 1
         sha = hashlib.sha256(f"record {self.count}".encode()).hexdigest()
@@ -68,6 +75,9 @@ class SampleBase(ArchiveTestCase):
                 "audio_sha256": sha, "elapsed_seconds": 1.0, "text": f"{MARKER}", "segments": segments}]
         else:
             record["transcriptions"] = []
+        if items:  # an Items run: the agent has read this Record (A2)
+            record["processing"]["items"] = "done"
+            record["items_run"] = {"where": "cloud", "created_at": "2026-12-04T01:00:00+02:00"}
         (self.folder / f"{record['id']}.json").write_text(json.dumps(record), encoding="utf-8")
         return record["id"]
 
@@ -99,12 +109,13 @@ class LengthGroupTests(ArchiveTestCase):
         self.assertEqual(sampling.length_group(60.0), "medium")  # exactly 60 s is "15 to 60 s"
         self.assertEqual(sampling.length_group(60.001), "long")
 
-    def test_the_quotas_are_the_adr_numbers(self):
+    def test_the_quotas_are_the_owner_numbers(self):
         dev = sum(d for d, _ in sampling.QUOTAS.values())
         test = sum(t for _, t in sampling.QUOTAS.values())
         self.assertEqual((dev, test), (10, 20))
-        self.assertEqual([sum(sampling.QUOTAS[g]) for g in ("short", "medium", "long")], [15, 10, 5])
-        self.assertEqual(sampling.CAP_SECONDS, 7200.0)
+        self.assertEqual([sum(sampling.QUOTAS[g]) for g in ("short", "medium", "long")], [7, 5, 18])
+        self.assertEqual([sampling.QUOTAS[g][0] for g in ("short", "medium", "long")], [2, 2, 6])
+        self.assertFalse(hasattr(sampling, "CAP_SECONDS"))
 
 
 class PlanTests(SampleBase):
@@ -116,11 +127,9 @@ class PlanTests(SampleBase):
         self.assertEqual(len(lines), 30)
         self.assertEqual(len({line["id"] for line in lines}), 30)
         cell = lambda g, n: sum(1 for x in lines if x["group"] == g and x["length_group"] == n)  # noqa: E731
-        self.assertEqual([cell("development", n) for n in ("short", "medium", "long")], [5, 3, 2])
-        self.assertEqual([cell("test", n) for n in ("short", "medium", "long")], [10, 7, 3])
-        self.assertEqual(sum(1 for x in lines if x["no_item_candidate"]), 5)
-        self.assertEqual({tuple(sorted(x)) for x in lines},
-                         {("group", "id", "length_group", "no_item_candidate", "seed")})
+        self.assertEqual([cell("development", n) for n in ("short", "medium", "long")], [2, 2, 6])
+        self.assertEqual([cell("test", n) for n in ("short", "medium", "long")], [5, 3, 12])
+        self.assertEqual({tuple(sorted(x)) for x in lines}, {("group", "id", "length_group", "seed")})
 
     def test_each_clip_is_in_the_group_its_length_says(self):
         self.fill()
@@ -143,34 +152,16 @@ class PlanTests(SampleBase):
         self.assertTrue(all(line["seed"] == 8 for line in self.lines()))
 
     def test_dev_and_test_clips_are_the_seeded_order_not_the_file_order(self):
-        # The first 5 short clips of the seeded order are the development ones.
+        # The first 2 short clips of the seeded order are the development ones.
         self.fill()
         ids = [r["id"] for r in (json.loads(p.read_text(encoding="utf-8")) for p in records.record_files(self.archive))
                if r["audio"]["duration_seconds"] <= 15.0]
-        expected = sorted(ids, key=lambda i: hashlib.sha256(f"3:{i}".encode()).hexdigest())[:15]
+        expected = sorted(ids, key=lambda i: hashlib.sha256(f"3:{i}".encode()).hexdigest())[:7]
         self.sample("--seed", "3")
         got = [x["id"] for x in self.lines() if x["length_group"] == "short"]
         self.assertEqual(sorted(got), sorted(expected))
         dev = {x["id"] for x in self.lines() if x["length_group"] == "short" and x["group"] == "development"}
-        self.assertEqual(dev, set(expected[:5]))
-
-    def test_the_two_noisiest_clips_and_a_clip_without_any_number_are_no_item_candidates(self):
-        # A pool of exactly 30, so every clip is chosen. Noise is the mean of the segment avg_logprob values.
-        for _ in range(12):
-            self.add(5.0, (-0.1,))
-        silent = self.add(5.0, (), end=0.0)  # no segments: no number at all
-        noisy_a = self.add(5.0, (-2.0, -1.0))  # mean -1.5
-        self.add(5.0, (-0.9, None))  # mean -0.9: the None is ignored; third lowest, so not one of the noisy 2
-        for _ in range(10):
-            self.add(30.0, (-0.1,))
-        for _ in range(5):
-            self.add(90.0, (-0.1,))
-        plan = sampling.build_plan(self.archive, 0)
-        flagged = {e.record_id for e in plan.entries if e.no_item_candidate}
-        self.assertEqual(len(flagged), 5)
-        self.assertIn(silent, flagged)   # lowest: nothing was recognised
-        self.assertIn(noisy_a, flagged)  # then -1.5
-        self.assertEqual(len(flagged - {silent, noisy_a}), 3)  # the other 3 come from the seeded order
+        self.assertEqual(dev, set(expected[:2]))
 
     def test_the_plan_writes_nothing(self):
         self.fill()
@@ -213,69 +204,86 @@ class PoolTests(SampleBase):
         sampling.build_plan(self.archive, 0, reader=lambda path: self.fail("the audio was opened"))
 
     def test_a_group_that_cannot_be_filled_stops_and_writes_nothing(self):
-        self.fill(long=4)  # 4 long clips, 5 needed; the other groups have plenty
+        self.fill(long=17)  # 17 long clips, 18 needed; the other groups have plenty
         before = self.snapshot(self.root)
         code, out, err = self.sample()
         self.assertEqual(code, 2)
-        self.assertIn("cannot fill the long group: need 5, found 4", err)
-        self.assertFalse((self.root / "labels").exists())
+        self.assertIn("cannot fill the long group: need 18, found 17", err)
+        self.assertFalse(self.target.exists())
         self.assertEqual(self.snapshot(self.root), before)
 
     def test_a_group_is_never_filled_from_another_group(self):
-        self.fill(short=14)  # one short clip too few
+        self.fill(short=6)  # one short clip too few
         code, _, err = self.sample()
         self.assertEqual(code, 2)
-        self.assertIn("cannot fill the short group: need 15, found 14", err)
+        self.assertIn("cannot fill the short group: need 7, found 6", err)
 
 
-class CapTests(SampleBase):
-    def test_the_total_never_goes_over_two_hours_and_long_candidates_are_skipped(self):
-        # 6 walk clips of 1800 s and 4 of 100 s are long. Five walks would be 9000 s: at most 3 walks fit.
-        for i in range(6):
+class NoCapTests(SampleBase):
+    def test_long_walk_clips_are_not_capped(self):
+        # 18 walk clips of 1800 s: 9 hours of long audio. The old 2-hour cap would refuse; now all fit.
+        for i in range(18):
             self.add(1800.0 + i)
-        for i in range(4):
-            self.add(100.0 + i)
         self.fill(long=0)
-        skipped = []
-        for seed in range(20):
-            plan = sampling.build_plan(self.archive, seed)
-            self.assertLessEqual(plan.total_seconds, 7200.0, f"seed {seed}")
-            self.assertEqual(len(plan.entries), 30)
-            skipped.append(plan.skipped_for_cap)
-        self.assertTrue(any(skipped), "no seed hit the cap: the test does not test it")
+        plan = sampling.build_plan(self.archive, 0)
+        self.assertEqual(len(plan.entries), 30)
+        self.assertGreater(plan.total_seconds, 9 * 3600.0)
 
-    def test_when_no_draw_fits_the_run_stops_with_counts(self):
-        for i in range(8):
-            self.add(1800.0 + i)  # only walk clips are long: 5 would be 9000 s
-        self.fill(long=0)
+
+class ExclusionTests(SampleBase):
+    def test_an_excluded_id_is_never_chosen_and_is_counted(self):
+        # Exactly 7 short clips are left after 3 are excluded, so all 7 left must be chosen.
+        shorts = [self.add(2.0 + i) for i in range(10)]
+        self.fill(short=0)
+        self.exclude(*shorts[:3], "rec-0123456789abcdef")  # the last id names no Record
+        code, out, err = self.sample()
+        self.assertEqual((code, err), (0, ""))
+        chosen = {x["id"] for x in self.lines()}
+        self.assertFalse(chosen & set(shorts[:3]))
+        self.assertEqual(chosen & set(shorts), set(shorts[3:]))
+        self.assertIn("skipped: 3 in excluded.txt", out)
+        self.assertIn("excluded.txt: 4 ids (1 name no Record of this archive)", out)
+
+    def test_a_record_with_an_items_run_is_left_out_without_a_list(self):
+        read = [self.add(3.0 + i, items=True) for i in range(5)]
+        self.fill(short=7)  # exactly the 7 short clips needed besides the 5 read ones
+        code, out, _ = self.sample()
+        self.assertEqual(code, 0)
+        self.assertFalse({x["id"] for x in self.lines()} & set(read))
+        self.assertIn("5 has Items (read by the agent)", out)
+
+    def test_a_missing_list_stops_the_run(self):
+        self.fill()
+        (self.labels / "excluded.txt").unlink()
+        code, _, err = self.sample("--dry-run")
+        self.assertEqual(code, 2)
+        self.assertIn("excluded.txt", err)
+        self.assertIn("list the Records the agent has read", err)
+        self.assertFalse(self.target.exists())
+
+    def test_a_line_that_is_no_id_stops_the_run(self):
+        self.fill()
+        (self.labels / "excluded.txt").write_text("rec-0123456789abcdef\n" + MARKER + "\n", encoding="utf-8")
+        code, out, err = self.sample()
+        self.assertEqual(code, 2)
+        self.assertIn("excluded.txt line 2: not a Record id", err)
+        self.assertNotIn(MARKER, out + err)
+        self.assertFalse(self.target.exists())
+
+    def test_a_linked_list_is_refused(self):
+        self.fill()
+        elsewhere = self.tmp / "ids.txt"
+        elsewhere.write_text("", encoding="utf-8")
+        (self.labels / "excluded.txt").unlink()
+        (self.labels / "excluded.txt").symlink_to(elsewhere)
         code, _, err = self.sample()
         self.assertEqual(code, 2)
-        self.assertIn("cannot fill the long group", err)
-        self.assertIn("skipped for the 2-hour cap", err)
-        self.assertFalse((self.root / "labels").exists())
+        self.assertIn("symbolic link", err)
 
-    def test_exactly_two_hours_is_allowed_and_a_little_more_is_not(self):
-        # Hand sum: 15 * 10 s + 10 * 20 s + 5 * 1370 s = 150 + 200 + 6850 = 7200 s.
-        for _ in range(15):
-            self.add(10.0)
-        for _ in range(10):
-            self.add(20.0)
-        for _ in range(5):
-            self.add(1370.0)
-        self.assertEqual(sampling.build_plan(self.archive, 0).total_seconds, 7200.0)
-        self.add(1370.0)  # a sixth long clip changes nothing: only 5 are drawn
-        self.assertEqual(sampling.build_plan(self.archive, 0).total_seconds, 7200.0)
-
-    def test_half_a_second_over_two_hours_is_refused(self):
-        for _ in range(15):
-            self.add(10.0)
-        for _ in range(10):
-            self.add(20.0)
-        for _ in range(5):
-            self.add(1370.1)  # 5 * 1370.1 = 6850.5 s, total 7200.5 s
-        code, _, err = self.sample()
-        self.assertEqual(code, 2)
-        self.assertIn("found 4", err)
+    def test_force_is_allowed_next_to_the_list(self):
+        self.fill()
+        self.sample()
+        self.assertEqual(self.sample("--seed", "5", "--force")[0], 0)
 
 
 class FileTests(SampleBase):
@@ -289,13 +297,12 @@ class FileTests(SampleBase):
         self.assertNotIn(MARKER, self.target.read_text(encoding="utf-8"))
         self.assertIn("written:", out)
         self.assertIn(str(self.target), out)
-        self.assertIn("development: short 5, medium 3, long 2", out)
-        self.assertIn("test: short 10, medium 7, long 3", out)
-        self.assertEqual(sorted(p.name for p in (self.root / "labels").iterdir()), ["sample.jsonl"])
+        self.assertIn("development: short 2, medium 2, long 6", out)
+        self.assertIn("test: short 5, medium 3, long 12", out)
+        self.assertEqual(sorted(p.name for p in (self.root / "labels").iterdir()), ["excluded.txt", "sample.jsonl"])
 
     def test_an_existing_folder_with_open_mode_is_tightened(self):
         self.fill()
-        (self.root / "labels").mkdir(mode=0o755)
         (self.root / "labels").chmod(0o755)
         self.sample()
         self.assertEqual(mode(self.root / "labels"), 0o700)
@@ -341,6 +348,9 @@ class FileTests(SampleBase):
         self.fill()
         elsewhere = self.tmp / "elsewhere"
         elsewhere.mkdir()
+        for path in self.labels.iterdir():
+            path.unlink()
+        self.labels.rmdir()
         (self.root / "labels").symlink_to(elsewhere)
         code, _, err = self.sample()
         self.assertEqual(code, 2)
@@ -353,14 +363,14 @@ class FileTests(SampleBase):
         with mock.patch.object(sampling.os, "replace", side_effect=OSError("disk")):
             with self.assertRaises(OSError):
                 sampling.write_plan(self.archive, plan)
-        self.assertEqual([p.name for p in (self.root / "labels").iterdir()], [])
+        self.assertEqual([p.name for p in (self.root / "labels").iterdir()], ["excluded.txt"])
 
     def test_the_run_changes_no_record_and_verify_ignores_labels(self):
         # A real import, so verify has Originals to check.
         self.make("a.wav", b"abc", mtime=1_700_000_000)
         importer.import_folder(self.archive, self.src, now=LATE)
         records_before = self.snapshot(self.archive.records)
-        plan = sampling.Plan(seed=0, entries=[sampling.Entry("rec-ba7816bf8f01cfea", "test", "short", False, 3.0)])
+        plan = sampling.Plan(seed=0, entries=[sampling.Entry("rec-ba7816bf8f01cfea", "test", "short", 3.0)])
         sampling.write_plan(self.archive, plan)
         self.assertEqual(self.snapshot(self.archive.records), records_before)
         code, out, _ = self.run_cli("verify", "--archive", str(self.root))
