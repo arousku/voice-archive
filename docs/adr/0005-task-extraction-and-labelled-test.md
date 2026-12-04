@@ -440,3 +440,13 @@ Status: **APPROVED** 2026-12-04 (owner grilling Q1-Q3, "ok" to the confirmation;
 - Changed clip and judging: as in (r) (owner only, blind, A, B or same).
 - Pass, all of: rec-fa468ad6349e3454 gives a memo; rec-991751a2fd91d9e1 gives a memory; rec-15dc5a9f6237244f gives a todo; blind `notes3` better minus worse is +2 or more.
 - Pass: `notes3` replaces `notes2` as the default. Fail: `notes2` stays, the memo/memory fault is closed, no third prompt; the owner changes a wrong type when accepting the Item.
+
+### Amendment 2026-12-04 (t): remote ceiling test closed; no owner labelling
+
+Status: **APPROVED** by the owner on 2026-12-04 ("approved"). Docs only: no code, no run. Source: owner choice of the next work on 2026-12-04 (LOG): "not going to do 4 hours of labelling".
+
+- **Remote ceiling test: CLOSED.** It was deferred on 2026-11-30 ("deferred, not rejected"). The later one-off tests answer its question. The Sonnet checks on Whisper and Speechmatics text (LOG 2026-12-01) and the Privatemode GLM-5.3-Flash runs (d), (e) and (f) show this: a strong LLM makes almost none of qwen3:14b's translation errors, and the ASR text (names, misheard words) is the limit. GLM-5.3-Flash on Privatemode is now the cloud path (ADR 0006).
+- A new remote LLM or ASR test still needs its own lettered amendment with the owner's approval. This amendment approves no run. AGENTS.md privacy defaults stand.
+- **Larger local models.** On this PC (16 GB RAM, 13 GB for WSL, RTX 3060 12 GB), Qwen3.5-35B-A3B and Gemma 4 26B-A4B did not run (LOG 2026-12-01). A MoE model with more than about 20 GB of weights at 4 bits does not fit. No such trial without more RAM.
+- **Labelled test.** The owner will not label the 30 clips (about 3-4 hours by ear). M3 slices 3-5 (label format, `label` page, scoring tool) stay parked. The 2026-11-21 amendment stays as written, but nothing in it can run.
+- Open gap: the M4 gate ("the same labels serve the M4 gate") has no labels. M4 needs a new gate design before it starts, for example one built from `va decide` decisions. This amendment does not choose one.

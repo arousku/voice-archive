@@ -2,6 +2,7 @@
 
 import json
 import os
+from datetime import datetime, timedelta, timezone
 import shutil
 import stat
 import tempfile
@@ -83,11 +84,49 @@ class RestoreTestTests(ArchiveTestCase):
             return self.run_cli("restore-test", "--archive", str(self.root), "--repo", "/srv/test-repo",
                                 "--password-file", str(self.pw))
 
+    def log_lines(self):
+        path = self.state / "restore-test.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
     def assert_failed(self, code, out, runner):
         self.assertNotEqual(code, 0)
         self.assertIn("RESTORE TEST FAILED", out)
         self.assertNotIn("restore-test ok", out)
         self.assertEqual(list(self.tempparent.iterdir()), [], "restore folder left behind")
+        self.assertEqual(self.log_lines(), [], "a failed restore-test was logged")
+
+    def test_good_restore_logs_what_it_covers(self):
+        before = datetime.now(timezone.utc) - timedelta(seconds=1)
+        code, out, _ = self.run_rt(self.fake())
+        after = datetime.now(timezone.utc) + timedelta(seconds=1)
+        self.assertEqual(code, 0, out)
+        [line] = self.log_lines()
+        at = datetime.fromisoformat(line.pop("at"))
+        self.assertTrue(before <= at <= after, at)
+        self.assertEqual(line, {
+            "root": str(self.tmp / "archive"), "repo": "/srv/test-repo", "snapshot_id": SNAP_ID,
+            "snapshot_time": "2026-11-03T13:38:04.336027468+02:00", "name_list": "none",
+            "counts": {"originals": 2, "records": 2, "added": 0, "changed": 0, "missing": 0}})
+        self.assertNotIn(str(self.tempparent), (self.state / "restore-test.jsonl").read_text())
+
+    def test_log_line_counts_missing_records(self):
+        gone = next(p for p in self.root.rglob("rec-*.json") if p.name.startswith("rec-" + SHA_HELLO[:16]))
+        gone.unlink()
+        code, out, _ = self.run_rt(self.fake())
+        self.assertEqual(code, 0, out)
+        [line] = self.log_lines()
+        self.assertEqual(line["counts"], {"originals": 2, "records": 2, "added": 0, "changed": 0, "missing": 1})
+
+    def test_log_not_written_fails_without_ok(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "restore-test.jsonl").mkdir()  # a folder in its place: the append fails
+        runner = self.fake()
+        code, out, _ = self.run_rt(runner)
+        self.assertEqual(code, 1)
+        self.assertIn("the restore-test passed, but its log was not written", out)
+        self.assertNotIn("restore-test ok", out)
+        self.assertNotIn("RESTORE TEST FAILED", out)
+        self.assertEqual(list(self.tempparent.iterdir()), [])
 
     def test_good_restore_runs_exact_commands_and_deletes_folder(self):
         before = self.snapshot(self.root)
@@ -249,6 +288,7 @@ class RestoreTestTests(ArchiveTestCase):
         self.assertIn("RESTORE TEST FAILED", out)
         self.assertIn(f"Delete it by hand: {runner.target}", out)
         self.assertIn("private audio", out)
+        self.assertEqual(self.log_lines(), [], "a restore-test that left its folder was logged")
         shutil.rmtree(runner.target)
 
     def test_restore_folder_in_sync_folder_or_archive_root_is_refused(self):

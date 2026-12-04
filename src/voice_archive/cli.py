@@ -6,7 +6,7 @@ import argparse
 import json
 import os
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import archive as arch
@@ -203,7 +203,9 @@ def cmd_backup(args: argparse.Namespace) -> int:
         print(backup.NOT_PROTECTED)
         return 130
     print(f"backup ok: snapshot {snapshot}")
-    print(backup_log.status_line(arch.open_archive(_require_root(args)), args.repo))
+    archive = arch.open_archive(_require_root(args))
+    print(backup_log.status_line(archive, args.repo))
+    print(backup_log.restore_test_line(archive.root, args.repo))
     print("A backup is not proof of recovery. Run restore-test.")
     return 0
 
@@ -245,6 +247,15 @@ def cmd_restore_test(args: argparse.Namespace) -> int:
     print(restore_test_name_list_line(report.name_list))
     if report.cleanup_error:
         print(restore_test.FAILED)
+        return 1
+    counts = {"originals": report.originals, "records": report.records, "added": len(report.added),
+              "changed": len(report.changed), "missing": len(report.missing)}
+    try:
+        backup_log.record_restore_test(datetime.now(timezone.utc), Path(report.snapshot_path), args.repo,
+                                       report.snapshot_id, report.snapshot_time, counts, report.name_list)
+    except (OSError, ValueError) as exc:
+        print(f"warning: the restore-test passed, but its log was not written: {exc}")
+        print("Fix the State root and run restore-test again.")
         return 1
     print("restore-test ok. The restore folder is deleted.")
     return 0

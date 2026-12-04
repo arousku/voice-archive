@@ -124,3 +124,44 @@ class BackupLogTests(ArchiveTestCase):
         self.assertIsInstance(json.loads(out), list)
         _, out, _ = self.run_cli("import", str(self.src), "--archive", str(self.root), "--dry-run")
         self.assertNotIn("Last good backup", out)
+
+
+class RestoreTestLogTests(ArchiveTestCase):
+    COUNTS = {"originals": 3, "records": 3, "added": 0, "changed": 0, "missing": 0}
+
+    def record(self, snapshot_id, at, root=None, repo=REPO):
+        backup_log.record_restore_test(at, root or self.archive.root, repo, snapshot_id,
+                                       "2026-03-05T10:00:00+02:00", self.COUNTS, "unchanged")
+
+    def test_no_log_means_none_logged(self):
+        self.assertIsNone(backup_log.last_restore_test(self.archive.root, REPO))
+        self.assertEqual(backup_log.restore_test_line(self.archive.root, REPO), "Last restore-test: none logged")
+
+    def test_newest_line_of_this_root_and_repo_wins(self):
+        utc = timezone.utc
+        self.record("a" * 64, datetime(2026, 3, 6, 10, 0, tzinfo=utc))   # 12:00 EET: the right one
+        self.record("b" * 64, datetime(2026, 3, 6, 11, 0, tzinfo=EET))   # 09:00 UTC: older
+        self.record("c" * 64, datetime(2026, 3, 9, 10, 0, tzinfo=utc), root=Path("/home/old-pc/archive"))
+        self.record("d" * 64, datetime(2026, 3, 9, 10, 0, tzinfo=utc), repo="/srv/other-repo")
+        with open(backup_log.restore_log_path(), "a", encoding="utf-8") as handle:
+            handle.write("{not json\n")
+            handle.write(json.dumps({"at": "2026-03-10T10:00:00", "root": str(self.archive.root), "repo": REPO,
+                                     "snapshot_id": "e" * 64}) + "\n")   # no UTC offset
+            handle.write(json.dumps({"at": "2026-03-10T10:00:00+00:00", "root": str(self.archive.root),
+                                     "repo": REPO, "snapshot_id": ""}) + "\n")
+        entry = backup_log.last_restore_test(self.archive.root, REPO)
+        self.assertEqual(entry["snapshot_id"], "a" * 64)
+        self.assertEqual(entry["counts"], self.COUNTS)
+        self.assertEqual(backup_log.restore_test_line(self.archive.root, REPO),
+                         "Last restore-test: 2026-03-06T10:00:00+00:00, Snapshot aaaaaaaa")
+
+    def test_line_without_root_repo_or_offset_is_refused(self):
+        at = datetime(2026, 3, 6, 10, 0, tzinfo=timezone.utc)
+        for kwargs in ({"at": datetime(2026, 3, 6, 10, 0)}, {"root": Path("relative/archive")},
+                       {"repo": ""}, {"snapshot_id": ""}):
+            with self.subTest(kwargs=kwargs):
+                args = {"at": at, "root": self.archive.root, "repo": REPO, "snapshot_id": "a" * 64} | kwargs
+                with self.assertRaises(ValueError):
+                    backup_log.record_restore_test(args["at"], args["root"], args["repo"], args["snapshot_id"],
+                                                   "t", self.COUNTS, "none")
+        self.assertFalse(backup_log.restore_log_path().exists())
