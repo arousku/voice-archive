@@ -28,15 +28,28 @@ def library_inventory(archive: Archive) -> list[dict]:
         except rec.RecordError:
             continue
         gist = None
+        source = None
         counts = dict.fromkeys(("todo", "memo", "memory"), 0)
         if record["schema_version"] == rec.RECORD_SCHEMA:
             for item in record["derived_items"]:
                 kind = item.get("type")
                 if isinstance(kind, str) and kind in counts and item.get("decision") != "dismissed":
                     counts[kind] += 1
-            if record["transcriptions"]:
-                run = record.get("items_run") or {}
-                if run.get("transcription_id") == record["transcriptions"][-1]["id"] and isinstance(run.get("gist"), str):
+            run = record.get("items_run")
+            if run is not None:
+                processing = record["processing"]
+                if run.get("text_quality") == "empty":
+                    source = "empty"
+                elif processing["items"] == "retry_cloud":
+                    source = "retry_cloud"
+                elif run.get("where") == "local":
+                    source = "local_only" if processing.get("items_local") else "local"
+                elif run.get("where") == "cloud":
+                    source = "cloud"
+                else:
+                    source = "unknown"
+                if (record["transcriptions"] and run.get("transcription_id") == record["transcriptions"][-1]["id"]
+                        and isinstance(run.get("gist"), str)):
                     gist = run["gist"]
         inventory.append({
             "id": record["id"],
@@ -44,6 +57,7 @@ def library_inventory(archive: Archive) -> list[dict]:
             "recorded_at_candidate": record["time"].get("recorded_at_candidate"),
             "gist": gist,
             "item_counts": counts,
+            "items_source": source,
         })
     return sorted(inventory, key=lambda row: row["id"])
 

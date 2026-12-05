@@ -137,6 +137,35 @@ class StoreTests(ItemsBase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)[0]["item_counts"], {"todo": 0, "memo": 1, "memory": 0})
 
+    def test_library_identifies_the_source_even_when_no_items_were_extracted(self):
+        def source():
+            code, out, _ = self.run_cli("list", "--library", "--archive", str(self.root))
+            self.assertEqual(code, 0)
+            return json.loads(out)[0]["items_source"]
+
+        self.assertIsNone(source())
+        self.run_items(FakeOllama(answer()))
+        self.assertEqual(source(), "local")
+        record = self.read()
+        record["processing"]["items_local"] = True
+        self.write(record)
+        self.assertEqual(source(), "local_only")
+        del record["processing"]["items_local"]
+        record["processing"]["items"] = "retry_cloud"
+        self.write(record)
+        self.assertEqual(source(), "retry_cloud")
+        record["processing"]["items"] = "done"
+        record["items_run"]["where"] = "cloud"
+        self.write(record)
+        self.assertEqual(source(), "cloud")
+
+    def test_library_does_not_label_an_empty_transcription_as_local_model_output(self):
+        self.set_text("")
+        self.run_items(never)
+        code, out, _ = self.run_cli("list", "--library", "--archive", str(self.root))
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)[0]["items_source"], "empty")
+
     def test_a_good_answer_stores_items_the_run_and_the_state(self):
         [outcome] = self.run_items(FakeOllama(answer([TODO, MEMORY])))
         self.assertEqual((outcome.status, outcome.items), ("done", 2))

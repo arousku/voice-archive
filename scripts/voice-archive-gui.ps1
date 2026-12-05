@@ -35,8 +35,8 @@ catch {
 
 $form = New-Object Windows.Forms.Form
 $form.Text = 'Voice Archive'
-$form.ClientSize = [Drawing.Size]::new(1050, 580)
-$form.MinimumSize = [Drawing.Size]::new(760, 460)
+$form.ClientSize = [Drawing.Size]::new(1170, 580)
+$form.MinimumSize = [Drawing.Size]::new(900, 460)
 $form.StartPosition = 'CenterScreen'
 $form.Font = [Drawing.Font]::new('Segoe UI', 10)
 $form.AutoScaleMode = 'Dpi'
@@ -65,9 +65,9 @@ $layout.Controls.Add($actions, 0, 1)
 
 $split = New-Object Windows.Forms.SplitContainer
 $split.Dock = 'Fill'
-$split.Size = [Drawing.Size]::new(920, 420)
-$split.SplitterDistance = 545
-$split.Panel1MinSize = 470
+$split.Size = [Drawing.Size]::new(1050, 420)
+$split.SplitterDistance = 675
+$split.Panel1MinSize = 610
 $split.Panel2MinSize = 230
 $split.SplitterWidth = 8
 $layout.Controls.Add($split, 0, 2)
@@ -81,14 +81,15 @@ $records.HideSelection = $false
 $records.ShowItemToolTips = $true
 $records.AccessibleName = 'Recordings'
 $itemColumns = @('Todo', 'Memo', 'Memory')
-$columnNames = @('Suggested topics', 'Recorded time (candidate)') + $itemColumns
+$columnNames = @('Suggested topics', 'Recorded time (candidate)') + $itemColumns + @('Items source')
 [void]$records.Columns.Add($columnNames[0], 175)
 [void]$records.Columns.Add($columnNames[1], 181)
 foreach ($name in $itemColumns) {
     $width = if ($name -eq 'Memory') { 75 } else { 54 }
     [void]$records.Columns.Add($name, $width, 'Right')
 }
-$records.Add_Resize({ $records.Columns[0].Width = [Math]::Max(94, $records.ClientSize.Width - 384) })
+[void]$records.Columns.Add($columnNames[-1], 134)
+$records.Add_Resize({ $records.Columns[0].Width = [Math]::Max(94, $records.ClientSize.Width - 518) })
 
 $library = New-Object Windows.Forms.TableLayoutPanel
 $library.Dock = 'Fill'
@@ -101,12 +102,12 @@ $library.ColumnCount = 1
 $split.Panel1.Controls.Add($library)
 
 $searchLabel = New-Object Windows.Forms.Label
-$searchLabel.Text = 'Search &topics, dates or Record IDs'
+$searchLabel.Text = 'Search &topics, dates, source or Record ID'
 $searchLabel.AutoSize = $true
 $library.Controls.Add($searchLabel, 0, 0)
 $search = New-Object Windows.Forms.TextBox
 $search.Dock = 'Fill'
-$search.AccessibleName = 'Search topics, dates or Record IDs'
+$search.AccessibleName = 'Search topics, dates, source or Record ID'
 $library.Controls.Add($search, 0, 1)
 $library.Controls.Add($records, 0, 2)
 
@@ -216,6 +217,18 @@ function Get-TopicText($Row) {
     ([string]$Row.gist -replace '\s+', ' ').Trim()
 }
 
+function Get-ItemsSourceText($Row) {
+    switch ($Row.items_source) {
+        'cloud' { 'Cloud' }
+        'local' { 'Local' }
+        'local_only' { 'Local only' }
+        'retry_cloud' { 'Local (retry cloud)' }
+        'empty' { 'Empty transcript' }
+        'unknown' { 'Unknown' }
+        default { 'No run' }
+    }
+}
+
 function Get-RecordedTicks($Row) {
     $stamp = [DateTimeOffset]::MinValue
     if ([DateTimeOffset]::TryParse([string]$Row.recorded_at_candidate, [Globalization.CultureInfo]::InvariantCulture,
@@ -241,6 +254,11 @@ function Sort-LibraryRows {
         1 {
             $timeMissing
             @{ Expression = $recorded.Expression; Descending = $script:sortDescending }
+        }
+        5 {
+            @{ Expression = { Get-ItemsSourceText $_ }; Descending = $script:sortDescending }
+            $timeMissing
+            $recorded
         }
         default {
             $type = $itemColumns[$script:sortColumn - 2].ToLowerInvariant()
@@ -273,7 +291,8 @@ function Show-LibraryRows([switch]$SearchChanged) {
                 $candidate.Substring(0, 16).Replace('T', ' ')
             } else { 'Unknown' }
             $gist = Get-TopicText $row
-            $text = "$gist $date $($row.id)"
+            $itemsSource = Get-ItemsSourceText $row
+            $text = "$gist $date $itemsSource $($row.id)"
             if ($text.IndexOf($query, [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
             $topics = if ($gist) { $gist } else { 'No topics saved' }
             $item = [Windows.Forms.ListViewItem]::new($topics)
@@ -281,6 +300,7 @@ function Show-LibraryRows([switch]$SearchChanged) {
             $item.ToolTipText = "$topics`r`n$($row.id)"
             [void]$item.SubItems.Add($date)
             foreach ($name in $itemColumns) { [void]$item.SubItems.Add([string]$row.item_counts.($name.ToLowerInvariant())) }
+            [void]$item.SubItems.Add($itemsSource)
             [void]$records.Items.Add($item)
             if ($row.id -eq $selected) { $item.Selected = $true }
         }
@@ -400,7 +420,7 @@ $records.Add_ColumnClick({
     if ($script:sortColumn -eq $event.Column) {
         $script:sortDescending = -not $script:sortDescending
     } else {
-        $script:sortDescending = $event.Column -ne 0
+        $script:sortDescending = $event.Column -notin @(0, 5)
     }
     $script:sortColumn = $event.Column
     Sort-LibraryRows

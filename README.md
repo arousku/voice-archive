@@ -7,6 +7,7 @@ With the existing WSL installation, open this checkout's `scripts` folder in Win
 - Use **Import folder** to copy Kodak recordings. Use **Transcribe pending** to make local Transcriptions.
 - The library shows **Suggested topics** from each current machine-written gist. Search by topic, recorded date or Record ID. A recording stays in the list when it has no saved topics.
 - Click **Suggested topics**, **Recorded time**, **Todo**, **Memo** or **Memory** to sort. Click again to reverse the order. Recordings with missing topics or times sort last in those columns. Dismissed Items do not count.
+- **Items source** shows which model route produced the saved result. Click its heading to group local and cloud results, or search for `retry cloud` to find recordings queued for another cloud attempt.
 - Select a recording for its Transcription and Items. Use **Play audio** for the Original or **Open reading page** to jump to audio from a Transcription segment.
 - **Suggest Items** runs the eligible queue in one batch and shows progress. It preserves the sampled test recordings and the unread pool from before the M5 pilot. With `cloud = true`, eligible machine Transcriptions go to Privatemode after you confirm the action. The launcher can use an installed NVM default when system Node is older than 22.
 - **Back up** writes a Snapshot to the configured encrypted restic repository. **Test restore** verifies a temporary restore.
