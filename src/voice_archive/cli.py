@@ -398,6 +398,14 @@ def cmd_decide(args: argparse.Namespace) -> int:
     return 0
 
 
+def _items_test_sample(archive: arch.Archive) -> frozenset[str]:
+    folder = sampling.labels_folder(archive)
+    sample = folder / labels.SAMPLE_NAME
+    if folder.is_symlink() or sample.is_symlink() or sample.exists():
+        return frozenset(labels.read_sample(archive)["test"])
+    return frozenset()
+
+
 def cmd_items(args: argparse.Namespace) -> int:
     """Items from the newest Transcription (ADR 0006). Prints ids and counts, never text.
 
@@ -413,9 +421,16 @@ def cmd_items(args: argparse.Namespace) -> int:
         raise arch.ArchiveError("--limit works only with --pending")
     if args.again and args.keep_unread_before is not None:
         raise arch.ArchiveError("--keep-unread-before works only with --pending")
+    if args.cloud_only and (not args.again or args.all or len(args.ids) != 1):
+        raise arch.ArchiveError("--cloud-only requires --again with one explicit Record id")
     archive = arch.open_archive(_require_root(args))
     migrate.require_current_schema(archive, "items")
     config = cloud.load_config()
+    if args.cloud_only:
+        if not config.cloud:
+            raise arch.ArchiveError("--cloud-only requires cloud = true in items.toml")
+        if args.ids[0] in _items_test_sample(archive):
+            raise arch.ArchiveError("Record is in the test sample; existing Items kept")
     client = items.ollama_client(config.ollama_host)  # refuses a host that is not this machine
     route = cloud.route(config)  # with cloud = true: key and send-log checks before any send (exit 2)
     if backup_log.last_good_backup(archive.root, backup.configured_repo()) is None:
@@ -428,9 +443,7 @@ def cmd_items(args: argparse.Namespace) -> int:
             path = folder / sampling.EXCLUDED_NAME
             if folder.is_symlink() or path.is_symlink() or path.exists():
                 excluded = frozenset(sampling.read_excluded(archive))
-            sample = folder / labels.SAMPLE_NAME
-            if sample.is_symlink() or sample.exists():
-                held_test = frozenset(labels.read_sample(archive)["test"])
+            held_test = _items_test_sample(archive)
         ids = items.select_pending(archive, args.limit, cloud_on=route is not None,
                                    keep_unread_before=args.keep_unread_before, label_excluded=excluded,
                                    held_test=held_test)
@@ -442,13 +455,16 @@ def cmd_items(args: argparse.Namespace) -> int:
         return 0
     if route is None:
         print(f"{len(ids)} Record(s), local model {config.local_model}", flush=True)
+    elif args.cloud_only:
+        print(f"1 Record(s), cloud {route.model} (reasoning {route.reasoning}); "
+              f"replaces local Items on success; each send is logged in {route.log_path}", flush=True)
     else:
         print(f"{len(ids)} Record(s), cloud {route.model} (reasoning {route.reasoning}), "
               f"fallback local model {config.local_model}; each send is logged in {route.log_path}", flush=True)
     try:
         outcomes = items.run_items(archive, ids, bool(args.again), client, model=config.local_model,
                                    notice=lambda line: print(line, flush=True), cloud=route,
-                                   name_list_sha256=args.name_list_sha256)
+                                   name_list_sha256=args.name_list_sha256, cloud_only=args.cloud_only)
     except KeyboardInterrupt:
         print("interrupted: the current Record is left as it was")
         print(backup_log.status_line(archive, backup.configured_repo()))
@@ -664,6 +680,8 @@ def build_parser() -> argparse.ArgumentParser:
     itm.add_argument("ids", nargs="*", help="Record ids (with --again)")
     itm.add_argument("--pending", action="store_true", help="Records with a Transcription and no Items yet")
     itm.add_argument("--again", action="store_true", help="replace the stored Items (not when an Item has a decision)")
+    itm.add_argument("--cloud-only", action="store_true",
+                     help="with --again and one id: replace a local result only after a successful cloud run")
     itm.add_argument("--all", action="store_true", help="with --again: every Record")
     itm.add_argument("--limit", type=_positive_int, help="with --pending: at most N Records")
     itm.add_argument("--keep-unread-before", type=_date, metavar="DATE",

@@ -8,6 +8,7 @@ With the existing WSL installation, open this checkout's `scripts` folder in Win
 - The library shows **Suggested topics** from each current machine-written gist. Search by topic, recorded date or Record ID. A recording stays in the list when it has no saved topics.
 - Click **Suggested topics**, **Recorded time**, **Todo**, **Memo** or **Memory** to sort. Click again to reverse the order. Recordings with missing topics or times sort last in those columns. Dismissed Items do not count.
 - **Items source** shows which model route produced the saved result. Click its heading to group local and cloud results, or search for `retry cloud` to find recordings queued for another cloud attempt.
+- To replace an unreviewed local result, select the recording and click **Rerun in cloud…**. This requires `cloud = true`. The app keeps the existing result if the request fails.
 - Select a recording for its Transcription and Items. Use **Play audio** for the Original or **Open reading page** to jump to audio from a Transcription segment.
 - **Suggest Items** runs the eligible queue in one batch and shows progress. It preserves the sampled test recordings and the unread pool from before the M5 pilot. With `cloud = true`, eligible machine Transcriptions go to Privatemode after you confirm the action. The launcher can use an installed NVM default when system Node is older than 22.
 - **Back up** writes a Snapshot to the configured encrypted restic repository. **Test restore** verifies a temporary restore.
@@ -165,10 +166,11 @@ Exit 1 reports a failed extraction mark or a flagged date or time in cloud mode.
 ```bash
 voice-archive items --pending [--limit N]      # Records with a Transcription and no Items yet
 voice-archive items --again <ids>|--all        # replace stored Items (stops on a decided Item)
+voice-archive items --again --cloud-only <id>   # replace one eligible local result after a cloud success
 voice-archive local <ids>  [--off]             # keep a Record on the local model; never sent to the cloud
 ```
 
-`items` reads the newest Transcription (never a Correction) and writes Items, Summary lines and a gist into the Record. The default model is local (`qwen3:14b` through Ollama on 127.0.0.1). Privatemode is used only when `<State root>/items.toml` has `cloud = true`; it is `false` by default and no flag turns it on. The cloud needs `cd node/privatemode && npm ci` once, and a key file `<State root>/privatemode.key` with mode 600. After a cloud failure the Record and the rest of the run go local. The command prints ids, counts and model names only, never text. `show` lists the Items. Exit 1 when a Record stayed pending, 2 when the key check stops the run.
+`items` reads the newest Transcription (never a Correction) and writes Items, Summary lines and a gist into the Record. The default model is local (`qwen3:14b` through Ollama on 127.0.0.1). Privatemode is used only when `<State root>/items.toml` has `cloud = true`; it is `false` by default and no flag turns it on. The cloud needs `cd node/privatemode && npm ci` once, and a key file `<State root>/privatemode.key` with mode 600. On a cloud failure, the normal batch keeps a current local result or uses the local model if it needs one. A cloud-only rerun keeps the existing result until a usable cloud result arrives. The command prints ids, counts and model names only, never text. `show` lists the Items. Exit 1 when a Record stayed pending or reported an error, 2 when a preflight check stops the run.
 
 ```bash
 voice-archive decide <id> <item> accept|dismiss --by owner|agent --run <items run time>

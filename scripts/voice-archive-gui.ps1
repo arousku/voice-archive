@@ -133,10 +133,11 @@ $script:sortColumn = 1
 $script:sortDescending = $true
 $script:buttons = @()
 $script:recordButtons = @()
+$script:cloudRerunButton = $null
 $script:refreshing = $false
 $pilotStart = '2026-12-06'
 
-function Add-Action($Panel, [string]$Label, [scriptblock]$Handler, [switch]$NeedsRecord) {
+function Add-Action($Panel, [string]$Label, [scriptblock]$Handler, [switch]$NeedsRecord, [switch]$CloudRerun) {
     $button = New-Object Windows.Forms.Button
     $button.Text = $Label
     $button.AutoSize = $true
@@ -145,10 +146,16 @@ function Add-Action($Panel, [string]$Label, [scriptblock]$Handler, [switch]$Need
     $Panel.Controls.Add($button)
     $script:buttons += $button
     if ($NeedsRecord) { $script:recordButtons += $button }
+    if ($CloudRerun) { $script:cloudRerunButton = $button }
+}
+
+function Selected-Row {
+    if ($records.SelectedItems.Count -eq 1) { return $records.SelectedItems[0].Tag }
 }
 
 function Selected-Id {
-    if ($records.SelectedItems.Count -eq 1) { return [string]$records.SelectedItems[0].Tag }
+    $row = Selected-Row
+    if ($row) { return [string]$row.id }
 }
 
 function Update-Actions {
@@ -158,6 +165,11 @@ function Update-Actions {
     foreach ($button in $script:buttons) { $button.Enabled = $idle }
     foreach ($button in $script:recordButtons) {
         $button.Enabled = $idle -and $records.SelectedItems.Count -eq 1
+    }
+    if ($script:cloudRerunButton) {
+        $row = Selected-Row
+        $script:cloudRerunButton.Enabled = $idle -and $row -and -not $row.items_reviewed -and
+            $row.items_source -in @('local', 'retry_cloud')
     }
 }
 
@@ -218,6 +230,9 @@ function Get-TopicText($Row) {
 }
 
 function Get-ItemsSourceText($Row) {
+    if ($Row.items_reviewed -and $Row.items_source -in @('local', 'retry_cloud')) {
+        return 'Local (reviewed)'
+    }
     switch ($Row.items_source) {
         'cloud' { 'Cloud' }
         'local' { 'Local' }
@@ -296,7 +311,7 @@ function Show-LibraryRows([switch]$SearchChanged) {
             if ($text.IndexOf($query, [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
             $topics = if ($gist) { $gist } else { 'No topics saved' }
             $item = [Windows.Forms.ListViewItem]::new($topics)
-            $item.Tag = $row.id
+            $item.Tag = $row
             $item.ToolTipText = "$topics`r`n$($row.id)"
             [void]$item.SubItems.Add($date)
             foreach ($name in $itemColumns) { [void]$item.SubItems.Add([string]$row.item_counts.($name.ToLowerInvariant())) }
@@ -409,6 +424,14 @@ Add-Action $actions 'Open reading page' {
         } else { Show-Result $output $code }
     }
 } -NeedsRecord
+Add-Action $actions 'Rerun in cloud...' {
+    $id = Selected-Id
+    if (-not $id -or -not $script:cloudRerunButton.Enabled) { return }
+    $prompt = "Send the machine Transcription for $id and any matching Name list entries to Privatemode? A successful run replaces its local Items and gist."
+    if ([Windows.Forms.MessageBox]::Show($form, $prompt, 'Rerun in cloud', 'YesNo', 'Question', 'Button2') -eq 'Yes') {
+        Start-Va 'Rerun in cloud' @('items', '--again', '--cloud-only', $id) ${function:Show-ResultAndRefresh}
+    }
+} -CloudRerun
 $records.Add_SelectedIndexChanged({
     Update-Actions
     if ($null -eq $script:pending -and -not $script:refreshing) { Show-Selection }

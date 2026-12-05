@@ -29,10 +29,12 @@ def library_inventory(archive: Archive) -> list[dict]:
             continue
         gist = None
         source = None
+        reviewed = False
         counts = dict.fromkeys(("todo", "memo", "memory"), 0)
         if record["schema_version"] == rec.RECORD_SCHEMA:
             for item in record["derived_items"]:
                 kind = item.get("type")
+                reviewed |= item.get("decision", "open") != "open"
                 if isinstance(kind, str) and kind in counts and item.get("decision") != "dismissed":
                     counts[kind] += 1
             run = record.get("items_run")
@@ -58,6 +60,7 @@ def library_inventory(archive: Archive) -> list[dict]:
             "gist": gist,
             "item_counts": counts,
             "items_source": source,
+            "items_reviewed": reviewed,
         })
     return sorted(inventory, key=lambda row: row["id"])
 

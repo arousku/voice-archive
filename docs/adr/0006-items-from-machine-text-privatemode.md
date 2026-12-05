@@ -30,3 +30,9 @@ Evidence: ADR 0005 amendments 2026-12-01, (d) and (e); LOG 2026-12-01. Privatemo
 ## Cost
 
 Run (e), Name-list arm: 17 requests, 15 261 input and 31 887 output tokens at reasoning `max`. At €0.20 / €0.65 per 1M tokens (C1) that is about €0.024, or about €0.0015 per clip. Prices change: they are re-checked with Q10.
+
+## 2026-12-06 — Cloud reruns of local Items
+
+The owner asked to keep existing local Items when a cloud attempt fails. For Q4, the normal batch keeps a local result from the current Transcription and uses fallback when it needs a current result. An unclear cloud answer leaves a good local result in place.
+
+The owner can explicitly rerun one unreviewed local result with cloud enabled. A cloud-only rerun replaces it after a usable cloud response. The existing per-Record local flag, Item decisions and the test sample protect their Records. The rerun checks the Record again before the send and under the write lock before storing a result. A change after the send affects future requests and whether this result can be saved.

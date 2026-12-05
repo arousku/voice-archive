@@ -843,6 +843,7 @@ class _Run:
     lock_wait: float
     sleep: Callable[[float], None]
     cloud: cloud_mod.CloudRoute | None
+    cloud_only: bool = False
     cloud_down: bool = False
 
 
@@ -850,20 +851,24 @@ def run_items(archive: Archive, ids: list[str], again: bool, client, notice: Cal
               model: str = DEFAULT_MODEL, lock_wait: float = LOCK_WAIT_SECONDS,
               sleep: Callable[[float], None] = time.sleep,
               cloud: cloud_mod.CloudRoute | None = None, *,
-              name_list_sha256: str | None = None) -> list[Outcome]:
+              name_list_sha256: str | None = None, cloud_only: bool = False) -> list[Outcome]:
     """Items for the Records in `ids`. With again=False only `pending` (with the cloud also `retry_cloud`) Records.
 
     `cloud` None means the switch is off: every Record goes to the local model `model`. With a route, a Record
     without the `local` flag goes to the cloud first. After an offline, attestation, timeout, API or setup failure
-    the rest of the run goes local; a bad answer sends only that Record local (plan Q5).
+    later Records skip cloud for the rest of the run. A failed cloud attempt keeps a current local result.
+    A cloud-only rerun requires an existing local run and uses no local fallback.
     The model runs without the archive lock. Each write takes the lock and reads the Record again.
     KeyboardInterrupt propagates; the Record being worked on is left as it was.
     """
+    if cloud_only and (cloud is None or not again or len(ids) != 1):
+        raise ArchiveError("cloud-only requires cloud enabled and one explicit Record to rerun")
     migrate.require_current_schema(archive, "items")
     names = name_list.load(archive.root, notice=notice)  # a broken list stops the run before the first call
     if name_list_sha256 is not None and (names is None or names.sha256 != name_list_sha256):
         raise ArchiveError("Name list is missing or differs from the gate digest")
-    run = _Run(again, client, notice, model, names, names.words() if names else None, lock_wait, sleep, cloud)
+    run = _Run(again, client, notice, model, names, names.words() if names else None, lock_wait, sleep, cloud,
+               cloud_only=cloud_only)
     outcomes = []
     for rec_id in ids:
         try:
@@ -893,23 +898,22 @@ def outcome_line(o: Outcome) -> str:
     return f"{o.record_id}  {o.status}" + (f"  ({o.detail})" if o.detail else "")
 
 
-_FALLBACK_NOTICE = {
-    "attestation": "WARNING: Privatemode attestation failed; not retried. The rest of this run uses the local model.",
-    "setup": f"the cloud helper could not run (is node installed? run: {cloud_mod.INSTALL_HINT}); "
-             "the rest of this run uses the local model",
+_CLOUD_FAILURE = {
+    "attestation": "WARNING: Privatemode attestation failed; not retried.",
+    "setup": f"the cloud helper could not run (check Node and dependencies: {cloud_mod.INSTALL_HINT})",
 }
 
 
 def _ask_cloud(run: _Run, rec_id: str, messages: list[dict]) -> tuple[dict, tuple[int, int] | None] | None:
-    """The cloud answer, or None when this Record goes local. Sets `cloud_down` for the rest of the run."""
+    """The cloud answer, or None on failure. Sets `cloud_down` for run-wide failures."""
     try:
         return run.cloud.call(rec_id, messages, SCHEMAS[DEFAULT_PROMPT], parse_answer)
     except cloud_mod.CloudError as exc:
         if exc.kind == "bad_answer":
-            run.notice(f"{rec_id}  cloud answer not usable; this Record uses the local model")
+            run.notice(f"Cloud answer not usable for {rec_id}.")
         else:
             run.cloud_down = True
-            run.notice(_FALLBACK_NOTICE.get(exc.kind, f"cloud {exc.kind}; the rest of this run uses the local model"))
+            run.notice(_CLOUD_FAILURE.get(exc.kind, f"Cloud {exc.kind}; no more cloud attempts in this run."))
         return None
 
 
@@ -924,20 +928,42 @@ def _one(archive: Archive, rec_id: str, run: _Run) -> Outcome:
     cloud_on = run.cloud is not None
     why = _eligible(record, run.again, cloud_on)
     if why:
-        return Outcome(rec_id, "skipped", why)
+        return Outcome(rec_id, "error" if run.cloud_only else "skipped", why)
     entry = newest_transcription(record)
     text = entry["text"]
+    previous_run = record.get("items_run") or {}
+    local_result = previous_run.get("where") == "local" and previous_run.get("text_quality") in ("good", "unclear")
+    current_local = local_result and previous_run.get("transcription_id") == entry["id"]
+    try_cloud = cloud_on and not record["processing"].get("items_local")
+    if run.cloud_only and (not try_cloud or not local_result or not text.strip()):
+        return Outcome(rec_id, "error", "cloud rerun needs an eligible local result and a non-empty Transcription")
     tokens = None
     where, model, reasoning, temperature = "local", run.model, "none", TEMPERATURE
     if text.strip():
         entries = tuple(name_list.matching_entries(text, run.names)) if run.names else ()
         answer = None
-        if cloud_on and not run.cloud_down and not record["processing"].get("items_local"):
-            answer = _ask_cloud(run, rec_id, build_messages(text, entries))
+        if try_cloud and not run.cloud_down:
+            messages = build_messages(text, entries)
+            if run.cloud_only:
+                # Check changes made while preparing the request. The model runs outside the Archive lock.
+                try:
+                    latest = rec.load_record(path)
+                except rec.RecordError as exc:
+                    return Outcome(rec_id, "error", str(exc))
+                latest_entry = newest_transcription(latest)
+                if (_eligible(latest, True, True) or latest["processing"].get("items_local")
+                        or latest.get("items_run") != previous_run or latest_entry["id"] != entry["id"]):
+                    return Outcome(rec_id, "pending", "Record changed before cloud send; existing Items kept")
+            answer = _ask_cloud(run, rec_id, messages)
             if answer is not None:
+                if (previous_run.get("text_quality") == "good" and answer[0]["text_quality"] == "unclear"
+                        and (run.cloud_only or current_local)):
+                    return Outcome(rec_id, "pending", "cloud marked the Transcription unclear; existing local Items kept")
                 where, model, reasoning = "cloud", run.cloud.model, run.cloud.reasoning
                 temperature = cloud_mod.TEMPERATURE
         if answer is None:
+            if run.cloud_only or (try_cloud and current_local):
+                return Outcome(rec_id, "pending", "cloud result unavailable; existing local Items kept")
             try:
                 answer = _answer(run.client, local_payload(text, entries, run.model))
             except ItemsError as exc:
@@ -961,9 +987,11 @@ def _one(archive: Archive, rec_id: str, run: _Run) -> Outcome:
         current = rec.load_record(path)  # read again: a Correction, a Transcription or `va local` may have changed it
         why = _eligible(current, run.again, cloud_on)
         if why:
-            return Outcome(rec_id, "skipped", f"{why} (changed meanwhile)")
+            return Outcome(rec_id, "error" if run.cloud_only else "skipped", f"{why} (changed meanwhile)")
         if newest_transcription(current)["id"] != entry["id"]:
             return Outcome(rec_id, "pending", "a newer Transcription arrived meanwhile; run again", model)
+        if run.cloud_only and (current["processing"].get("items_local") or current.get("items_run") != previous_run):
+            return Outcome(rec_id, "pending", "Items run or local flag changed; existing Items kept")
         # A local answer while the switch is on gets the retry flag, unless the Record is `local` (ADR 0006 Q11).
         # An empty text needs no model, so it never waits for the cloud.
         retry = cloud_on and where == "local" and bool(text.strip()) \

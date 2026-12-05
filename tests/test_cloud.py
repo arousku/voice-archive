@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from unittest import mock
 
-from voice_archive import cloud, correct, importer, items, records
+from voice_archive import cloud, correct, importer, items, records, sampling
 from voice_archive.archive import ArchiveError
 
 from .base import ArchiveTestCase
@@ -277,7 +277,7 @@ class CloudRunTests(CloudBase):
         self.assertEqual(json.loads(second_path.read_text())["processing"]["items"], "retry_cloud")
         [line] = self.log_lines()
         self.assertEqual((line["error"], line["attestation"], line["tokens_in"]), ("offline", "unknown", None))
-        self.assertIn("cloud offline; the rest of this run uses the local model", self.lines)
+        self.assertIn("Cloud offline; no more cloud attempts in this run.", self.lines)
         self.assertIn(f"{self.rec_id}  local qwen3:14b (retry cloud)  items 1  dropped span 0 line 0  tokens 300/80",
                       self.lines)
         records.validate_record(self.read())
@@ -291,8 +291,7 @@ class CloudRunTests(CloudBase):
 
     def test_a_failed_attestation_warns_and_logs_failed(self):
         self.run_cloud(self.route({"exit": 4}), client=FakeOllama(answer([])))
-        self.assertIn("WARNING: Privatemode attestation failed; not retried. The rest of this run uses the local "
-                      "model.", self.lines)
+        self.assertIn("WARNING: Privatemode attestation failed; not retried.", self.lines)
         self.assertEqual(self.log_lines()[0]["attestation"], "failed")
 
     def test_a_bad_answer_sends_only_this_record_local(self):
@@ -303,7 +302,7 @@ class CloudRunTests(CloudBase):
         self.assertEqual(len(self.calls()), 2)
         self.assertEqual([(x["error"], x["attestation"]) for x in self.log_lines()],
                          [("bad_answer", "ok"), (None, "ok")])
-        self.assertIn(f"{self.rec_id}  cloud answer not usable; this Record uses the local model", self.lines)
+        self.assertIn(f"Cloud answer not usable for {self.rec_id}.", self.lines)
 
     def test_a_cut_or_empty_cloud_answer_is_a_bad_answer(self):
         for out in (cloud_out(finish="length"), {**cloud_out(), "content": None},
@@ -383,6 +382,23 @@ class RetryCloudTests(CloudBase):
         record = self.read()
         self.assertEqual((record["processing"]["items"], record["derived_items"][0]["type"]), ("done", "memory"))
 
+    def test_failed_retry_keeps_current_local_items_without_running_ollama(self):
+        self.make_retry()
+        before = self.path.read_bytes()
+        [outcome] = self.run_cloud(self.route({"exit": 3}), client=never)
+        self.assertEqual(outcome.status, "pending")
+        self.assertIn("existing local Items kept", outcome.detail)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_unclear_cloud_result_keeps_a_good_local_result(self):
+        self.make_retry()
+        before = self.path.read_bytes()
+        [outcome] = self.run_cloud(self.route({"stdout": cloud_out(quality="unclear")}), client=never)
+        self.assertEqual(outcome.status, "pending")
+        self.assertIn("marked the Transcription unclear", outcome.detail)
+        self.assertEqual(self.path.read_bytes(), before)
+
     def test_the_switch_off_skips_a_retry_cloud_record(self):
         self.make_retry()
         [outcome] = items.run_items(self.archive, [self.rec_id], False, never, notice=self.lines.append)
@@ -461,6 +477,75 @@ class CloudCliTests(CloudBase):
         self.assertEqual(code, 0)
         self.assertIn(f"{self.rec_id}  cloud glm-5.3-flash", out)
         self.assertEqual(self.read()["processing"]["items"], "done")
+
+    def test_cloud_only_replaces_an_existing_local_result_after_success(self):
+        self.cli("--pending", client=FakeOllama(answer([TODO])))
+        self.config()
+        code, out, _ = self.cli("--again", "--cloud-only", self.rec_id,
+                                scenarios=({"stdout": cloud_out([MEMORY])},))
+        self.assertEqual(code, 0)
+        self.assertIn("cloud glm-5.3-flash", out)
+        self.assertEqual(self.read()["derived_items"][0]["type"], "memory")
+
+    def test_cloud_only_failure_or_disabled_cloud_keeps_the_local_result(self):
+        self.cli("--pending", client=FakeOllama(answer([TODO])))
+        before = self.path.read_bytes()
+        code, _, err = self.cli("--again", "--cloud-only", self.rec_id)
+        self.assertEqual(code, 2)
+        self.assertIn("requires cloud = true", err)
+        self.assertEqual(self.calls(), [])
+        self.config()
+        code, out, _ = self.cli("--again", "--cloud-only", self.rec_id, scenarios=({"exit": 3},))
+        self.assertEqual(code, 1)
+        self.assertIn("existing local Items kept", out)
+        self.assertEqual(len(self.calls()), 1)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_cloud_only_refuses_reviewed_or_local_only_records_before_sending(self):
+        self.cli("--pending", client=FakeOllama(answer([TODO])))
+        self.config()
+        record = self.read()
+        record["derived_items"][0]["decision"] = "accepted"
+        self.write(record)
+        code, out, _ = self.cli("--again", "--cloud-only", self.rec_id)
+        self.assertEqual(code, 1)
+        self.assertIn("an Item has a decision", out)
+        record["derived_items"][0]["decision"] = "open"
+        record["processing"]["items_local"] = True
+        self.write(record)
+        code, out, _ = self.cli("--again", "--cloud-only", self.rec_id)
+        self.assertEqual(code, 1)
+        self.assertIn("needs an eligible local result", out)
+        self.assertEqual(self.calls(), [])
+
+    def test_cloud_only_refuses_a_record_in_the_test_sample(self):
+        self.cli("--pending", client=FakeOllama(answer([TODO])))
+        self.config()
+        folder = sampling.labels_folder(self.archive)
+        folder.mkdir()
+        (folder / sampling.FILE_NAME).write_text(
+            json.dumps({"id": self.rec_id, "group": "test"}) + "\n", encoding="utf-8")
+        code, _, err = self.cli("--again", "--cloud-only", self.rec_id)
+        self.assertEqual(code, 2)
+        self.assertIn("Record is in the test sample", err)
+        self.assertEqual(self.calls(), [])
+
+    def test_cloud_only_rechecks_the_local_flag_after_preparing_the_request(self):
+        self.cli("--pending", client=FakeOllama(answer([TODO])))
+        self.config()
+        messages = items.build_messages
+
+        def place_local_flag(*args):
+            record = self.read()
+            record["processing"]["items_local"] = True
+            self.write(record)
+            return messages(*args)
+
+        with mock.patch.object(items, "build_messages", side_effect=place_local_flag):
+            code, out, _ = self.cli("--again", "--cloud-only", self.rec_id)
+        self.assertEqual(code, 1)
+        self.assertIn("Record changed before cloud send", out)
+        self.assertEqual(self.calls(), [])
 
     def test_the_local_model_and_host_come_from_items_toml(self):
         self.config('local_model = "gemma4:12b"\nollama_host = "http://localhost:11500"\n')
