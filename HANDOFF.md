@@ -7,11 +7,12 @@ On Windows, double-click `scripts/Voice Archive.cmd` to use the existing workflo
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-1. `va review` (ADR 0007 APPROVED): R1, A1, A2, R3 merged (LOG 2026-12-04). R2 page parked.
-2. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
-3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
-4. Pilot backup baseline: 2026-12-04 22:30 EET, Snapshot d3e1b80d. Archive changes followed. The active Archive and repository have no matching restore-test entry in the local log. `cloud` remains true by owner request.
-5. PR #10-#12 merged (834f470): restore-test log, ADR 0005 (t), `--pending` skip, C3 closed as designed.
+1. **Plan Summary line browsing in the Windows app.** Decide whether to group by Todo, Memo and Memory or show one dated list with type filters. Decide the date basis, how to show undated Items and how to open the source Span. Confirm the plan with the owner before building.
+2. `va review` (ADR 0007 APPROVED): R1, A1, A2, R3 merged (LOG 2026-12-04). R2 page parked.
+3. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
+4. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
+5. Pilot backup baseline: 2026-12-04 22:30 EET, Snapshot d3e1b80d. Archive changes followed. The active Archive and repository have no matching restore-test entry in the local log. `cloud` remains true by owner request.
+6. PR #10-#12 merged (834f470): restore-test log, ADR 0005 (t), `--pending` skip, C3 closed as designed.
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
