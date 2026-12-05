@@ -80,14 +80,15 @@ $records.MultiSelect = $false
 $records.HideSelection = $false
 $records.ShowItemToolTips = $true
 $records.AccessibleName = 'Recordings'
-[void]$records.Columns.Add('Suggested topics', 175)
-[void]$records.Columns.Add('Recorded time (candidate)', 168)
 $itemColumns = @('Todo', 'Memo', 'Memory')
+$columnNames = @('Suggested topics', 'Recorded time (candidate)') + $itemColumns
+[void]$records.Columns.Add($columnNames[0], 175)
+[void]$records.Columns.Add($columnNames[1], 181)
 foreach ($name in $itemColumns) {
     $width = if ($name -eq 'Memory') { 75 } else { 54 }
     [void]$records.Columns.Add($name, $width, 'Right')
 }
-$records.Add_Resize({ $records.Columns[0].Width = [Math]::Max(94, $records.ClientSize.Width - 371) })
+$records.Add_Resize({ $records.Columns[0].Width = [Math]::Max(94, $records.ClientSize.Width - 384) })
 
 $library = New-Object Windows.Forms.TableLayoutPanel
 $library.Dock = 'Fill'
@@ -127,7 +128,7 @@ $layout.Controls.Add($status, 0, 3)
 $script:pending = $null
 $script:archiveRoot = ''
 $script:libraryRows = @()
-$script:itemSort = ''
+$script:sortColumn = 1
 $script:sortDescending = $true
 $script:buttons = @()
 $script:recordButtons = @()
@@ -211,19 +212,52 @@ function Show-Result([string]$Output, [int]$ExitCode) {
     if ($Output.Trim()) { $detail.Text = $Output.TrimEnd() -replace '\r?\n', [Environment]::NewLine }
 }
 
+function Get-TopicText($Row) {
+    ([string]$Row.gist -replace '\s+', ' ').Trim()
+}
+
+function Get-RecordedTicks($Row) {
+    $stamp = [DateTimeOffset]::MinValue
+    if ([DateTimeOffset]::TryParse([string]$Row.recorded_at_candidate, [Globalization.CultureInfo]::InvariantCulture,
+                                   [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$stamp)) {
+        return $stamp.UtcTicks
+    }
+}
+
 function Sort-LibraryRows {
-    $order = @(
-        @{ Expression = 'recorded_at_candidate'; Descending = $true }
+    $recorded = @{ Expression = { Get-RecordedTicks $_ }; Descending = $true }
+    $timeMissing = @{ Expression = { $null -eq (Get-RecordedTicks $_) }; Ascending = $true }
+    $ties = @(
         @{ Expression = 'first_imported_at'; Descending = $true }
         'id'
     )
-    if ($script:itemSort) {
-        $order = @(@{
-            Expression = { [int]$_.item_counts.($script:itemSort) }
-            Descending = $script:sortDescending
-        }) + $order
+    $order = switch ($script:sortColumn) {
+        0 {
+            @{ Expression = { -not (Get-TopicText $_) }; Ascending = $true }
+            @{ Expression = { Get-TopicText $_ }; Descending = $script:sortDescending }
+            $timeMissing
+            $recorded
+        }
+        1 {
+            $timeMissing
+            @{ Expression = $recorded.Expression; Descending = $script:sortDescending }
+        }
+        default {
+            $type = $itemColumns[$script:sortColumn - 2].ToLowerInvariant()
+            @{ Expression = { [int]$_.item_counts.$type }; Descending = $script:sortDescending }
+            $timeMissing
+            $recorded
+        }
     }
-    $script:libraryRows = @($script:libraryRows | Sort-Object -Property $order)
+    $script:libraryRows = @($script:libraryRows | Sort-Object -Property ($order + $ties))
+    for ($i = 0; $i -lt $columnNames.Count; $i++) {
+        $header = $columnNames[$i]
+        if ($i -eq $script:sortColumn) {
+            $arrow = if ($script:sortDescending) { [char]0x2193 } else { [char]0x2191 }
+            $header += " $arrow"
+        }
+        $records.Columns[$i].Text = $header
+    }
 }
 
 function Show-LibraryRows([switch]$SearchChanged) {
@@ -234,10 +268,11 @@ function Show-LibraryRows([switch]$SearchChanged) {
     try {
         $records.Items.Clear()
         foreach ($row in $script:libraryRows) {
-            $date = if ($row.recorded_at_candidate) {
-                ([string]$row.recorded_at_candidate).Substring(0, 16).Replace('T', ' ')
+            $candidate = [string]$row.recorded_at_candidate
+            $date = if ($candidate.Length -ge 16 -and $null -ne (Get-RecordedTicks $row)) {
+                $candidate.Substring(0, 16).Replace('T', ' ')
             } else { 'Unknown' }
-            $gist = ([string]$row.gist -replace '\s+', ' ').Trim()
+            $gist = Get-TopicText $row
             $text = "$gist $date $($row.id)"
             if ($text.IndexOf($query, [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
             $topics = if ($gist) { $gist } else { 'No topics saved' }
@@ -361,19 +396,13 @@ $records.Add_SelectedIndexChanged({
 $records.Add_DoubleClick({ Play-Selection })
 $records.Add_ColumnClick({
     param($sender, $event)
-    if ($event.Column -lt 2 -or $null -ne $script:pending) { return }
-    $type = $itemColumns[$event.Column - 2].ToLowerInvariant()
-    $script:sortDescending = $script:itemSort -ne $type -or -not $script:sortDescending
-    $script:itemSort = $type
-    for ($i = 0; $i -lt $itemColumns.Count; $i++) {
-        $name = $itemColumns[$i]
-        $header = $name
-        if ($name -ieq $type) {
-            $arrow = if ($script:sortDescending) { [char]0x2193 } else { [char]0x2191 }
-            $header += " $arrow"
-        }
-        $records.Columns[$i + 2].Text = $header
+    if ($null -ne $script:pending) { return }
+    if ($script:sortColumn -eq $event.Column) {
+        $script:sortDescending = -not $script:sortDescending
+    } else {
+        $script:sortDescending = $event.Column -ne 0
     }
+    $script:sortColumn = $event.Column
     Sort-LibraryRows
     Show-LibraryRows
 })
