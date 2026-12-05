@@ -9,7 +9,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
 4. Last `va backup`: 2026-12-04 22:30 EET, Snapshot d3e1b80d (covers `labels/excluded.txt` and `sample.jsonl`). `cloud` remains true by owner request.
 5. PR #10-#12 merged (834f470): restore-test log, ADR 0005 (t), `--pending` skip, C3 closed as designed.
-6. M4 gate (ADR 0005 (u) and (v)): cloud recall 3/15 explicit Todos, precision 25/44, date flags 0. Q9 export 6 Todos, 2 false positives, weekly rate open. Todo-first trial failed recall at 4/15. Round 2 remains sealed. See LOG for the audit, scores and private State root paths.
+6. M4 gate (ADR 0005 (u) and (v)): baseline 3/15 explicit Todos. Todo-first trial 4/15. Separate Todo pass 10/15 (target 11), precision 41/76, date flags 0. Of 32 added Todos, 16 hit no Label. Two failed chats covered zero explicit Todo Labels. Round 2 remains sealed. See LOG for scores and private paths.
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
