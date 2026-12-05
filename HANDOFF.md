@@ -1,6 +1,6 @@
 # HANDOFF (max 40 lines, 4 000 bytes; history in docs/LOG.md)
 
-Milestone: M4 Event time and Q9 preparation complete. M4 gate has not run.
+Milestone: M4 local comparison stopped at the owner's request. 12 of 20 Items runs saved, 8 pending. No score.
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
@@ -9,7 +9,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
 4. Last `va backup`: 2026-12-04 22:30 EET, Snapshot d3e1b80d (covers `labels/excluded.txt` and `sample.jsonl`). `cloud` is back to false.
 5. PR #10-#12 merged (834f470): restore-test log, ADR 0005 (t), `--pending` skip, C3 closed as designed.
-6. M4 gate (ADR 0005 (u) and (v)): test Labels frozen with 20 clips and 15 explicit Todos. Get the SHA-256 from LOG 2026-12-05. After owner approval, score the local comparison before replacing its Items with the cloud run. See README for the gate order and `va score --write-tasks`.
+6. M4 gate (ADR 0005 (u) and (v)): resume only on the owner's request. Verify the frozen Labels and Name list against the 12 saved runs. Run only the 8 pending test clips with cloud off. Save the full local score before any separately approved cloud run. See LOG 2026-12-05 and README.
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
