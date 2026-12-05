@@ -122,6 +122,12 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 def cmd_list(args: argparse.Namespace) -> int:
     archive = arch.open_archive(_require_root(args))
+    if args.library:
+        print(json.dumps(verifier.library_inventory(archive), indent=2, ensure_ascii=False))
+        return 0
+    if args.lines:
+        print(json.dumps(verifier.lines_inventory(archive), indent=2, ensure_ascii=False))
+        return 0
     report = verifier.verify(archive)
     if args.json:
         print(json.dumps(report.inventory, indent=2, ensure_ascii=False))
@@ -363,7 +369,7 @@ def cmd_correct(args: argparse.Namespace) -> int:
 
 
 def cmd_show(args: argparse.Namespace) -> int:
-    """The only command that prints transcript text. Changes nothing."""
+    """Prints transcript text (`list --lines` prints only Spans and Summary lines). Changes nothing."""
     archive = arch.open_archive(_require_root(args))
     for line in correct.show_text(archive, args.id, args.all):
         print(line)
@@ -395,6 +401,14 @@ def cmd_decide(args: argparse.Namespace) -> int:
     return 0
 
 
+def _items_test_sample(archive: arch.Archive) -> frozenset[str]:
+    folder = sampling.labels_folder(archive)
+    sample = folder / labels.SAMPLE_NAME
+    if folder.is_symlink() or sample.is_symlink() or sample.exists():
+        return frozenset(labels.read_sample(archive)["test"])
+    return frozenset()
+
+
 def cmd_items(args: argparse.Namespace) -> int:
     """Items from the newest Transcription (ADR 0006). Prints ids and counts, never text.
 
@@ -408,15 +422,34 @@ def cmd_items(args: argparse.Namespace) -> int:
         raise arch.ArchiveError("--pending takes no Record ids; use --again <id>")
     if args.again and args.limit is not None:
         raise arch.ArchiveError("--limit works only with --pending")
+    if args.again and args.keep_unread_before is not None:
+        raise arch.ArchiveError("--keep-unread-before works only with --pending")
+    if args.cloud_only and (not args.again or args.all or len(args.ids) != 1):
+        raise arch.ArchiveError("--cloud-only requires --again with one explicit Record id")
     archive = arch.open_archive(_require_root(args))
     migrate.require_current_schema(archive, "items")
     config = cloud.load_config()
+    if args.cloud_only:
+        if not config.cloud:
+            raise arch.ArchiveError("--cloud-only requires cloud = true in items.toml")
+        if args.ids[0] in _items_test_sample(archive):
+            raise arch.ArchiveError("Record is in the test sample; existing Items kept")
     client = items.ollama_client(config.ollama_host)  # refuses a host that is not this machine
     route = cloud.route(config)  # with cloud = true: key and send-log checks before any send (exit 2)
     if backup_log.last_good_backup(archive.root, backup.configured_repo()) is None:
         print(backup.NOT_PROTECTED)
     if args.pending:
-        ids = items.select_pending(archive, args.limit, cloud_on=route is not None)
+        excluded = frozenset()
+        held_test = frozenset()
+        if args.keep_unread_before is not None:
+            folder = sampling.labels_folder(archive)
+            path = folder / sampling.EXCLUDED_NAME
+            if folder.is_symlink() or path.is_symlink() or path.exists():
+                excluded = frozenset(sampling.read_excluded(archive))
+            held_test = _items_test_sample(archive)
+        ids = items.select_pending(archive, args.limit, cloud_on=route is not None,
+                                   keep_unread_before=args.keep_unread_before, label_excluded=excluded,
+                                   held_test=held_test)
     else:
         ids = items.select_all(archive) if args.all else args.ids
     if not ids:
@@ -425,12 +458,16 @@ def cmd_items(args: argparse.Namespace) -> int:
         return 0
     if route is None:
         print(f"{len(ids)} Record(s), local model {config.local_model}", flush=True)
+    elif args.cloud_only:
+        print(f"1 Record(s), cloud {route.model} (reasoning {route.reasoning}); "
+              f"replaces local Items on success; each send is logged in {route.log_path}", flush=True)
     else:
         print(f"{len(ids)} Record(s), cloud {route.model} (reasoning {route.reasoning}), "
               f"fallback local model {config.local_model}; each send is logged in {route.log_path}", flush=True)
     try:
         outcomes = items.run_items(archive, ids, bool(args.again), client, model=config.local_model,
-                                   notice=lambda line: print(line, flush=True), cloud=route)
+                                   notice=lambda line: print(line, flush=True), cloud=route,
+                                   name_list_sha256=args.name_list_sha256, cloud_only=args.cloud_only)
     except KeyboardInterrupt:
         print("interrupted: the current Record is left as it was")
         print(backup_log.status_line(archive, backup.configured_repo()))
@@ -540,7 +577,9 @@ def cmd_score(args: argparse.Namespace) -> int:
     """Score the frozen test Labels against a stored Items run."""
     try:
         archive = arch.open_archive(_require_root(args))
-        report = scoring.score(archive, args.test_sha256, args.engine, args.exports)
+        report = scoring.score(archive, args.test_sha256, args.engine, args.exports,
+                               write_tasks=args.write_tasks, tasks_weeks=args.tasks_weeks,
+                               name_list_sha256=args.name_list_sha256)
     except scoring.ScoringError as exc:
         print(json.dumps(exc.report), file=sys.stderr)
         return 2
@@ -570,7 +609,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     lst = sub.add_parser("list", help="list records")
     _archive_arg(lst)
-    lst.add_argument("--json", action="store_true", help="deterministic machine-readable inventory")
+    listing = lst.add_mutually_exclusive_group()
+    listing.add_argument("--json", action="store_true", help="deterministic machine-readable inventory")
+    listing.add_argument("--library", action="store_true", help="JSON library rows with private machine-written topics")
+    listing.add_argument("--lines", action="store_true",
+                         help="JSON rows of all Items with private Summary lines and Spans (prints text)")
     lst.set_defaults(func=cmd_list)
 
     ver = sub.add_parser("verify", help="check hashes and references, change nothing")
@@ -642,8 +685,13 @@ def build_parser() -> argparse.ArgumentParser:
     itm.add_argument("ids", nargs="*", help="Record ids (with --again)")
     itm.add_argument("--pending", action="store_true", help="Records with a Transcription and no Items yet")
     itm.add_argument("--again", action="store_true", help="replace the stored Items (not when an Item has a decision)")
+    itm.add_argument("--cloud-only", action="store_true",
+                     help="with --again and one id: replace a local result only after a successful cloud run")
     itm.add_argument("--all", action="store_true", help="with --again: every Record")
     itm.add_argument("--limit", type=_positive_int, help="with --pending: at most N Records")
+    itm.add_argument("--keep-unread-before", type=_date, metavar="DATE",
+                     help="with --pending: keep older unread Records available for a holdout")
+    itm.add_argument("--name-list-sha256", metavar="H", help="require the Name list with this SHA-256 before Items run")
     itm.set_defaults(func=cmd_items)
 
     dec = sub.add_parser("decide", help="accept, edit, dismiss or reopen one Item (ADR 0007); prints no text")
@@ -712,9 +760,15 @@ def build_parser() -> argparse.ArgumentParser:
     sc = sub.add_parser("score", help="score stored Items against the frozen test Labels (counts and IDs only)")
     _archive_arg(sc)
     sc.add_argument("--test-sha256", required=True, help="frozen SHA-256 from the LOG")
+    sc.add_argument("--name-list-sha256", metavar="H", help="require the stored Name list SHA-256 on every run")
     sc.add_argument("--engine", choices=("cloud", "local"), default="cloud",
                     help="stored Items run to expect (local reports counts only)")
-    sc.add_argument("--exports", type=Path, help="optional JSON file of exported Todo IDs and weeks observed")
+    evidence = sc.add_mutually_exclusive_group()
+    evidence.add_argument("--exports", type=Path, help="optional JSON file of exported Todo IDs and weeks observed")
+    evidence.add_argument("--write-tasks", action="store_true",
+                          help="write the cloud Todo list and its evidence without a weekly rate")
+    evidence.add_argument("--tasks-weeks", type=_positive_int, metavar="N",
+                          help="write the cloud Todo list and its evidence to the State root for N observed weeks")
     sc.set_defaults(func=cmd_score)
     return parser
 

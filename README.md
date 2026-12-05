@@ -1,6 +1,24 @@
-# Voice Archive — build-ready starter (2026-11-01)
+# Voice Archive
 
-**Status:** implementation handoff, not a completed or validated application. Suitable for starting a new repository in Codex or Claude Code. This package is the *plan*; it does not include production code or real audio.
+## Open the Windows app
+
+With the existing WSL installation, open this checkout's `scripts` folder in Windows File Explorer and double-click **Voice Archive.cmd**. The title shows the active Archive. The default is `~/voice-archive-data`. For an Archive or restic repository configured in your Bash startup file, use the WSL CLI with that configuration.
+
+- Use **Import folder** to copy Kodak recordings. Use **Transcribe pending** to make local Transcriptions.
+- The library shows **Suggested topics** from each current machine-written gist. Search by topic, recorded date or Record ID. A recording stays in the list when it has no saved topics.
+- Click **Suggested topics**, **Recorded time**, **Todo**, **Memo** or **Memory** to sort. Click again to reverse the order. Recordings with missing topics or times sort last in those columns. Dismissed Items do not count.
+- **Items source** shows which model route produced the saved result. Click its heading to group local and cloud results, or search for `retry cloud` to find recordings queued for another cloud attempt.
+- To replace an unreviewed local result, select the recording and click **Rerun in cloud…**. This requires `cloud = true`. The app keeps the existing result if the request fails.
+- Select a recording for its Transcription and Items. Use **Play audio** for the Original or **Open reading page** to jump to audio from a Transcription segment.
+- The **Summary lines** tab lists every saved Item, newest Recorded time first. Use the Todo, Memo and Memory boxes to filter, and **Show dismissed** to include dismissed Items. Search matches the line, the Span, the type and the topics. **Flags** shows `unsure`, `scene`, `no line` (the Span is shown in quotes) and `stale` (an open Item from an older text version). Select a line to see its Span and time in the clip. **Play audio** opens the whole clip. **Show recording** opens the source recording in the Recordings tab. The tab is read-only.
+- **Suggest Items** runs the eligible queue in one batch and shows progress. It preserves the sampled test recordings and the unread pool from before the M5 pilot. With `cloud = true`, eligible machine Transcriptions go to Privatemode after you confirm the action. The launcher can use an installed NVM default when system Node is older than 22.
+- **Back up** writes a Snapshot to the configured encrypted restic repository. **Test restore** verifies a temporary restore.
+
+To find the launcher from WSL once, open the repository's `scripts` folder. You can reuse the launcher directly in Explorer.
+
+```bash
+explorer.exe "$(wslpath -w "$PWD/scripts")"
+```
 
 ## The one-sentence product
 
@@ -8,7 +26,7 @@
 
 The user's Kodak VRC550 is the primary recorder. Short Finnish voice recordings (sometimes English, sometimes mixed) eventually become a durable, searchable, private **life log + memory archive + action inbox**. Later, optional visual connections and reflection/voice letters can reuse the same data. Galaxy S24 and UpCloud are **deferred, optional capture/transport components**, not prerequisites.
 
-## Start here
+## Development setup
 
 1. Read `AGENTS.md` and `docs/01_PRODUCT_SCOPE.md`.
 2. Read `docs/02_IMPLEMENTATION_PLAN.md`, `docs/03_ARCHITECTURE_AND_DATA.md`, and `docs/04_TESTS_AND_ACCEPTANCE.md`.
@@ -128,25 +146,32 @@ va score --test-sha256 "$FROZEN_TEST_SHA256"
 va score --test-sha256 "$FROZEN_TEST_SHA256" --engine local
 ```
 
-Set `FROZEN_TEST_SHA256` to the approved digest from `docs/LOG.md`. This read-only command checks the test Labels and the stored `items_run` for each test Record. The cloud mode expects `notes2` with `glm-5.3-flash` and reasoning `none`. The local mode expects `notes2` with `qwen3:14b` and shows counts only. The stored run records whether a Name list entry matched. It cannot verify that the Name list was available for a run with no match.
+Set `FROZEN_TEST_SHA256` to the approved digest from `docs/LOG.md`. The command checks the test Labels and the stored `items_run` for each test Record. It reads only by default. The cloud mode expects `notes2` with `glm-5.3-flash` and reasoning `none`. The local mode expects `notes2` with `qwen3:14b` and shows counts only.
 
 The report uses whitespace-normalized character positions and the first case-insensitive occurrence of a repeated Item Span. An Item contributes to precision if it covers at least half the Span of any Label. Recall credits one Label per Item of the same type, with explicit Todos matched first. A 20-clip cloud holdout uses the 70% recall mark for explicit Todos when there are at least 10. It uses all Todos when there are fewer than 10 explicit Todos and at least 10 Todos in all. Precision needs 50% in either case. Other sets show the counts with a null extraction mark.
 
-The report counts unsupported recognized date or time expressions in Summary lines and optional string due fields. The check covers common English, Finnish and Czech forms, with limits for free-form expressions, ranges and context. A zero count means zero flags from this check. M4 supplies the due-date rules and their own tests. The lag report uses the first import occurrence, the stored clock-checked Recorded time without conflicts, and the Items run time.
+The report counts unsupported recognized date or time expressions in Summary lines and optional string due fields. The check covers common English, Finnish and Czech forms, with limits for free-form expressions, ranges and context. A zero count means zero flags from this check. The lag report uses the first import occurrence, clock-checked Recorded time without conflicts, and the Items run time.
 
-Use `--exports FILE` for Q9 if you have evidence of which Todos reached `tasks.md`. The input is a JSON object with a positive whole number `weeks` and an `items` list. Each entry has `record_id`, `item_id`, and `items_run_created_at` from the measured run. List each exported Todo once. The report gives the average per week and the false-positive share. Without export evidence this part is null.
+Use `--exports FILE` for Q9 if you have evidence of which Todos reached `tasks.md`. The input is a JSON object with `weeks` (a positive whole number or `null` if unknown) and an `items` list. Each entry has `record_id`, `item_id`, and `items_run_created_at` from the measured run. List each exported Todo once. The report gives the false-positive share and the average per week when the observation period is known.
+
+For an unreviewed cloud gate run, add `--write-tasks` to the score command. The score writes `tasks.md` and `exports.json` in the private State root subfolder named by `tasks_export`. Both use the same test Todos. Each line shows the model and the Span, with an audio time link when available. The list marks unsure Todos and uses the Span if the Summary line is missing or the date check flags the Item. `--tasks-weeks N` reports a sampled rate when the observation period is known. The quota sample alone leaves the actual weekly inbox volume pending.
+
+Run the local comparison first, with the cloud switch off, and save its counts before starting the approved cloud run. Use the same frozen test Record IDs with `va items --again` in both runs. Compute the SHA-256 of `name-list.txt` in the Archive root. Pass that digest with `--name-list-sha256 H` to both Items runs and both scores. This checks that the same Name list was loaded, even for clips without a matching entry. The cloud run needs the owner's approval and cloud switch. Use the cloud score to make the Q9 list and report the sampled false-positive share. The owner judges whether the volume is tolerable once there is weekly volume evidence.
 
 Exit 1 reports a failed extraction mark or a flagged date or time in cloud mode. Exit 2 reports unusable input. Exit 0 includes counts-only runs. The full M4 gate also needs the separate M4 tests and the owner's decision on the exported Todo volume.
 
 ### Items (ADR 0006)
 
+`va show` displays Event time for new Todos with one recognized fixed window at the end of the Span. Examples include `perjantaina` and `before Friday`. The display keeps the words as said beside any computed day. Relative days need a Clock check and a Recorded time without conflicts. Weekdays without a deadline phrase, ambiguous numeric dates, and compound windows have limited support. The late flag uses the first Import occurrence and the recorder's checked offset within its time-change window. The Items guard drops a Summary line with a recognized time expression that the Span cannot support.
+
 ```bash
 voice-archive items --pending [--limit N]      # Records with a Transcription and no Items yet
 voice-archive items --again <ids>|--all        # replace stored Items (stops on a decided Item)
+voice-archive items --again --cloud-only <id>   # replace one eligible local result after a cloud success
 voice-archive local <ids>  [--off]             # keep a Record on the local model; never sent to the cloud
 ```
 
-`items` reads the newest Transcription (never a Correction) and writes Items, Summary lines and a gist into the Record. The default model is local (`qwen3:14b` through Ollama on 127.0.0.1). Privatemode is used only when `<State root>/items.toml` has `cloud = true`; it is `false` by default and no flag turns it on. The cloud needs `cd node/privatemode && npm ci` once, and a key file `<State root>/privatemode.key` with mode 600. After a cloud failure the Record and the rest of the run go local. The command prints ids, counts and model names only, never text. `show` lists the Items. Exit 1 when a Record stayed pending, 2 when the key check stops the run.
+`items` reads the newest Transcription (never a Correction) and writes Items, Summary lines and a gist into the Record. The default model is local (`qwen3:14b` through Ollama on 127.0.0.1). Privatemode is used only when `<State root>/items.toml` has `cloud = true`; it is `false` by default and no flag turns it on. The cloud needs `cd node/privatemode && npm ci` once, and a key file `<State root>/privatemode.key` with mode 600. On a cloud failure, the normal batch keeps a current local result or uses the local model if it needs one. A cloud-only rerun keeps the existing result until a usable cloud result arrives. The command prints ids, counts and model names only, never text. `show` lists the Items. Exit 1 when a Record stayed pending or reported an error, 2 when a preflight check stops the run.
 
 ```bash
 voice-archive decide <id> <item> accept|dismiss --by owner|agent --run <items run time>

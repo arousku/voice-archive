@@ -76,6 +76,8 @@ Deliver:
 
 ## M4 — Actions Inbox + calendar drafts (small product)
 
+**Status — parked, high-priority follow-up.** Continue using the existing Items workflow. The separate Todo pass improved explicit Todo recall from 3/15 to 10/15, one short of the tuning target. Of 32 additional Todos, 16 hit no Label. Before using the fresh holdout, find an approach that meets the agreed tuning targets and reduces the review work from added Todos. See the 2026-12-05 M4 entries in `docs/LOG.md`.
+
 **Goal:** Surface candidates without creating false obligations or missing deadlines silently.
 
 Deliver:
@@ -92,6 +94,16 @@ Deliver:
 ## M5 — 30–60-day real pilot and decision gate
 
 Use in normal life, tracking only operational metrics, not sensitive content: import latency, failures, restore status, ASR corrections, action hit/miss samples, review time, known-moment retrieval, whether UI gets reopened voluntarily. Address any recurring import/backlog problem before adding AI or more UIs. Two **optional** voice letters may be recorded manually (one now, one later); no coaching product needed.
+
+**Pilot window.** Start 2026-12-06. Review after 30 days on 2027-01-05. Use the existing import, Transcription, Items and Timeline workflow.
+
+Keep a short weekly note outside the repository. Record counts and elapsed times. Use the Recorder time only when a Clock check supports it. Leave an unmeasured field blank and use zero for a measured zero.
+
+| Week ending | Imports and delays | Processing failures | Review minutes and Corrections | Retrieval attempts and time to playback | Voluntary opens | False and missed actions in a small checked sample | Backup and restore status |
+|---|---|---|---|---|---|---|---|
+| Example only | 3 imports, delays 2 h, 5 h, 1 day | 1 Transcription failure | 8 min, 1 Correction | 2/2 played, 20 s and 45 s | 2 | 1 false, 1 missed, 4 candidates checked | Backup passed, restore unmeasured |
+
+During ordinary use, record the time from looking for a known moment to hearing it. For the action sample, check the source locally and tally only the false and missed candidates. Record successful backups and restore-tests for the active Archive and repository. Use the steps in [BACKUP.md](BACKUP.md).
 
 **Decision:** If the habit is valuable, pick one next improvement. If not, simplify. Avoid judging a whole life from biased snippets.
 

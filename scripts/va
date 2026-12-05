@@ -42,4 +42,28 @@ HELP
     exit 0
 fi
 
-exec voice-archive "$@"
+# Explorer starts WSL without Bash startup files. Use the already-installed
+# NVM default if Node on PATH is missing or too old for the Privatemode SDK.
+if [ "$1" = "items" ]; then
+    node_version="$(node --version 2>/dev/null || true)"
+    if ! { [[ "$node_version" =~ ^v([0-9]+)\. ]] && (( BASH_REMATCH[1] >= 22 )); }; then
+        nvm_dir="${NVM_DIR:-$HOME/.nvm}"
+        if [ -r "$nvm_dir/nvm.sh" ]; then
+            nvm_node="$(
+                # NVM expects the shell defaults. Keep its setup in the subshell.
+                set +eu
+                export NVM_DIR="$nvm_dir"
+                . "$NVM_DIR/nvm.sh" --no-use >/dev/null 2>&1 || exit 1
+                nvm which default 2>/dev/null
+            )" || nvm_node=""
+            if [[ "$nvm_node" = /* ]] && [ -x "$nvm_node" ]; then
+                node_version="$("$nvm_node" --version 2>/dev/null || true)"
+                if [[ "$node_version" =~ ^v([0-9]+)\. ]] && (( BASH_REMATCH[1] >= 22 )); then
+                    export PATH="${nvm_node%/*}:$PATH"
+                fi
+            fi
+        fi
+    fi
+fi
+
+exec "$venv/bin/voice-archive" "$@"

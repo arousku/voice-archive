@@ -17,7 +17,7 @@ AT = "2026-12-04T10:00:00+02:00"
 LATER = "2026-12-04T10:05:00+02:00"
 TODO_STORED = {"id": "it-1", "type": "todo", "other_name": "", "span": "soittaa Mikalle huomenna",
                "summary": "Call Mikalle tomorrow.", "unsure": False, "start": 0.0, "end": 4.0, "decision": "open",
-               "scene": False}
+               "scene": False, "due": "huomenna"}
 MEMORY_STORED = {"id": "it-2", "type": "memory", "other_name": "", "span": "kävimme Prahassa",
                  "summary": "Visited Prahassa.", "unsure": True, "start": 9.5, "end": 15.0, "decision": "open",
                  "scene": False}
@@ -80,7 +80,7 @@ class DecideTests(ReviewBase):
         self.assertEqual(self.read()["derived_items"][0], {
             "id": "it-1", "type": "memo", "other_name": "", "span": "soittaa Mikalle huomenna",
             "summary": "Phone Mikalle.", "unsure": False, "start": 0.0, "end": 4.0, "decision": "edited",
-            "scene": False, "decided_at": AT, "decided_by": "owner",
+            "scene": False, "due": "huomenna", "decided_at": AT, "decided_by": "owner",
             "model": {"type": "todo", "other_name": "", "summary": "Call Mikalle tomorrow."}})
         self.assert_verify_ok()
 

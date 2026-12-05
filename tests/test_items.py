@@ -14,7 +14,7 @@ from io import BytesIO
 from unittest import mock
 
 from voice_archive import archive as arch
-from voice_archive import correct, importer, items, records
+from voice_archive import correct, importer, items, records, sampling
 from voice_archive import name_list as names
 
 from .base import EET, ArchiveTestCase
@@ -87,6 +87,150 @@ class ItemsBase(ArchiveTestCase):
 
 
 class StoreTests(ItemsBase):
+    def test_library_includes_current_gist_without_hashing_or_exporting_the_transcription(self):
+        self.run_items(FakeOllama(answer([TODO])))
+        with mock.patch("voice_archive.verify.store.hash_file", side_effect=AssertionError("opened Original")):
+            code, out, _ = self.run_cli("list", "--library", "--archive", str(self.root))
+        self.assertEqual(code, 0)
+        [row] = json.loads(out)
+        self.assertEqual(row["id"], self.rec_id)
+        self.assertEqual(row["gist"], "phone call, shopping")
+        self.assertEqual(row["item_counts"], {"todo": 1, "memo": 0, "memory": 0})
+        self.assertNotIn(TODO["span"], out)
+        _, plain, _ = self.run_cli("list", "--json", "--archive", str(self.root))
+        self.assertNotIn("gist", json.loads(plain)[0])
+        self.assertNotIn("item_counts", json.loads(plain)[0])
+
+        record = self.read()
+        record["transcriptions"].append(dict(record["transcriptions"][0], id="tr-2"))
+        self.write(record)
+        _, stale, _ = self.run_cli("list", "--library", "--archive", str(self.root))
+        self.assertIsNone(json.loads(stale)[0]["gist"])
+
+    def test_library_keeps_older_records_and_ignores_a_non_string_gist(self):
+        self.run_items(FakeOllama(answer()))
+        record = self.read()
+        record["items_run"]["gist"] = {"unrecognized": "private value"}
+        self.write(record)
+        code, malformed, _ = self.run_cli("list", "--library", "--archive", str(self.root))
+        self.assertEqual(code, 0)
+        self.assertIsNone(json.loads(malformed)[0]["gist"])
+
+        record["schema_version"] = 2
+        del record["transcriptions"]
+        del record["items_run"]
+        self.write(record)
+        code, old, _ = self.run_cli("list", "--library", "--archive", str(self.root))
+        self.assertEqual(code, 0)
+        [row] = json.loads(old)
+        self.assertEqual(row["id"], self.rec_id)
+        self.assertIsNone(row["gist"])
+        self.assertEqual(row["item_counts"], {"todo": 0, "memo": 0, "memory": 0})
+
+    def test_library_counts_saved_edits_and_skips_dismissed_items(self):
+        self.run_items(FakeOllama(answer([TODO, MEMORY])))
+        record = self.read()
+        record["derived_items"][0].update(type="memo", decision="edited")
+        record["derived_items"][1]["decision"] = "dismissed"
+        self.write(record)
+        code, out, _ = self.run_cli("list", "--library", "--archive", str(self.root))
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)[0]["item_counts"], {"todo": 0, "memo": 1, "memory": 0})
+
+    def test_library_identifies_the_source_even_when_no_items_were_extracted(self):
+        def source():
+            code, out, _ = self.run_cli("list", "--library", "--archive", str(self.root))
+            self.assertEqual(code, 0)
+            return json.loads(out)[0]["items_source"]
+
+        self.assertIsNone(source())
+        self.run_items(FakeOllama(answer()))
+        self.assertEqual(source(), "local")
+        record = self.read()
+        record["processing"]["items_local"] = True
+        self.write(record)
+        self.assertEqual(source(), "local_only")
+        del record["processing"]["items_local"]
+        record["processing"]["items"] = "retry_cloud"
+        self.write(record)
+        self.assertEqual(source(), "retry_cloud")
+        record["processing"]["items"] = "done"
+        record["items_run"]["where"] = "cloud"
+        self.write(record)
+        self.assertEqual(source(), "cloud")
+
+    def test_library_does_not_label_an_empty_transcription_as_local_model_output(self):
+        self.set_text("")
+        self.run_items(never)
+        code, out, _ = self.run_cli("list", "--library", "--archive", str(self.root))
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)[0]["items_source"], "empty")
+
+    def summary_rows(self):
+        code, out, _ = self.run_cli("list", "--lines", "--archive", str(self.root))
+        self.assertEqual(code, 0)
+        return json.loads(out)
+
+    def test_lines_list_every_item_with_current_text_decision_and_flags(self):
+        self.assertEqual(self.summary_rows(), [])
+        self.run_items(FakeOllama(answer([TODO, MEMORY])))
+        record = self.read()
+        record["derived_items"][0].update(type="memo", summary="Phone Mikalle.", decision="edited",
+                                          model={"type": "todo", "other_name": None, "summary": TODO["summary"]})
+        record["derived_items"][1].update(decision="dismissed", summary=None, scene=True)
+        self.write(record)
+        before = self.path.read_bytes()
+        with mock.patch("voice_archive.verify.store.hash_file", side_effect=AssertionError("opened Original")):
+            edited, dismissed = self.summary_rows()
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(edited["record_id"], self.rec_id)
+        self.assertEqual((edited["item_id"], edited["type"], edited["summary"], edited["decision"]),
+                         ("it-1", "memo", "Phone Mikalle.", "edited"))
+        self.assertEqual(edited["model_summary"], TODO["summary"])
+        self.assertEqual(edited["span"], TODO["span"])
+        self.assertEqual(edited["flags"], [])
+        self.assertEqual(edited["topics"], "phone call, shopping")
+        self.assertEqual(edited["recorded_at_candidate"], record["time"]["recorded_at_candidate"])
+        self.assertIsInstance(edited["start"], float)
+        self.assertEqual(dismissed["decision"], "dismissed")
+        self.assertIsNone(dismissed["summary"])
+        self.assertIsNone(dismissed["model_summary"])
+        self.assertEqual(dismissed["flags"], ["unsure", "scene", "no line"])
+
+    def test_lines_mark_only_open_items_stale_after_a_newer_correction_or_transcription(self):
+        self.run_items(FakeOllama(answer([TODO, MEMORY])))
+        record = self.read()
+        record["derived_items"][1]["decision"] = "accepted"
+        self.write(record)
+        self.assertEqual([row["flags"] for row in self.summary_rows()], [[], ["unsure"]])
+        based_on, shown = correct.prepare(self.archive, self.rec_id)
+        correct.add_correction(self.archive, self.rec_id, based_on, shown, "Korjattu teksti.")
+        todo, memory = self.summary_rows()
+        self.assertEqual(todo["flags"], ["stale"])
+        self.assertEqual(memory["flags"], ["unsure"])
+
+        record = self.read()
+        newer = dict(record["transcriptions"][0], id="tr-2", created_at="2099-01-01T12:00:00+02:00")
+        record["transcriptions"].append(newer)
+        record["items_run"]["transcription_id"] = "tr-2"
+        self.write(record)
+        self.assertEqual([row["flags"] for row in self.summary_rows()], [[], ["unsure"]])
+        record["items_run"]["transcription_id"] = "tr-1"
+        self.write(record)
+        self.assertEqual([row["flags"] for row in self.summary_rows()], [["stale"], ["unsure"]])
+
+    def test_lines_skip_records_without_an_items_run_and_keep_undated_records(self):
+        self.run_items(FakeOllama(answer([TODO])))
+        record = self.read()
+        record["time"]["recorded_at_candidate"] = None
+        self.write(record)
+        [row] = self.summary_rows()
+        self.assertIsNone(row["recorded_at_candidate"])
+        del record["items_run"]
+        record["processing"]["items"] = "pending"
+        self.write(record)
+        self.assertEqual(self.summary_rows(), [])
+
     def test_a_good_answer_stores_items_the_run_and_the_state(self):
         [outcome] = self.run_items(FakeOllama(answer([TODO, MEMORY])))
         self.assertEqual((outcome.status, outcome.items), ("done", 2))
@@ -95,7 +239,7 @@ class StoreTests(ItemsBase):
         self.assertEqual(record["derived_items"], [
             {"id": "it-1", "type": "todo", "other_name": "", "span": "soittaa Mikalle huomenna",
              "summary": "Call Mikalle tomorrow.", "unsure": False, "start": 0.0, "end": 4.0, "decision": "open",
-             "scene": False},
+             "scene": False, "due": "huomenna"},
             {"id": "it-2", "type": "memory", "other_name": "", "span": "kävimme Prahassa",
              "summary": "Visited Prahassa.", "unsure": True, "start": 9.5, "end": 15.0, "decision": "open",
              "scene": False}])
@@ -107,6 +251,63 @@ class StoreTests(ItemsBase):
         self.assertEqual(run["dropped"], {"items_span": 0, "summary_lines": 0, "gist": 0, "todo_questions": 0,
                                           "duplicates": 0, "scene_anchor": 0, "in_scene": 0})
         records.validate_record(record)
+
+    def test_event_time_uses_current_clock_check_and_keeps_source_words(self):
+        span = "Palauta kirjat ennen perjantaita."
+        self.set_text(span)
+        proposed = {**TODO, "span": span, "summary": "Return the books before Friday."}
+        self.run_items(FakeOllama(answer([proposed])))
+        stored = self.read()
+        self.assertEqual(stored["derived_items"][0].get("due"), "ennen perjantaita")
+        # Wednesday 18 November 2026. Friday was 20 November; this fixture was imported on Saturday.
+        stored["sources"][0]["imported_at"] = "2026-11-21T11:00:00+02:00"
+        stored["time"].update(recorded_at_candidate="2026-11-18T16:00:00+02:00",
+                              recorded_at_status="clock-checked", recorded_at_conflict=False)
+        self.write(stored)
+        shown = self.show()
+        self.assertIn('  Event time (as said): "ennen perjantaita" (2026-11-20, computed from Recorded time)'
+                      ' (window passed before import)', shown)
+        for status, conflict in (("clock-assumed", False), ("clock-checked", True)):
+            with self.subTest(status=status, conflict=conflict):
+                stored["time"].update(recorded_at_status=status, recorded_at_conflict=conflict)
+                self.write(stored)
+                shown = self.show()
+                self.assertIn('  Event time (as said): "ennen perjantaita" (Recorded time untrusted)', shown)
+                self.assertFalse(any("computed from Recorded time" in line for line in shown))
+                self.assertFalse(any("window passed before import" in line for line in shown))
+
+    def show(self):
+        code, out, err = self.run_cli("show", self.rec_id, "--archive", str(self.root))
+        self.assertEqual(code, 0, err)
+        return out.splitlines()
+
+    def test_changed_window_drops_summary_but_keeps_todo(self):
+        span = "Palauta kirjat ensi viikolla."
+        self.set_text(span)
+        proposed = {**TODO, "span": span, "summary": "Return the books this week."}
+        [outcome] = self.run_items(FakeOllama(answer([proposed])))
+        [stored] = self.read()["derived_items"]
+        self.assertEqual(stored["span"], span)
+        self.assertIsNone(stored["summary"])
+        self.assertEqual(outcome.dropped["summary_lines"], 1)
+
+    def test_event_time_accepts_uppercase_ordinals(self):
+        span = "File by 1ST June 2026."
+        self.set_text(span)
+        proposed = {**TODO, "span": span, "summary": "File by 1ST June 2026."}
+        [outcome] = self.run_items(FakeOllama(answer([proposed])))
+        self.assertEqual(outcome.status, "done")
+        self.assertEqual(self.read()["derived_items"][0]["due"], "by 1ST June 2026")
+
+    def test_vague_words_cannot_supply_a_deadline(self):
+        span = "Palauta kirjat joskus myöhemmin."
+        self.set_text(span)
+        proposed = {**TODO, "span": span, "summary": "Return the books next week.", "due": "next week"}
+        self.run_items(FakeOllama(answer([proposed])))
+        [stored] = self.read()["derived_items"]
+        self.assertNotIn("due", stored)
+        self.assertIsNone(stored["summary"])
+        self.assertFalse(any("Event time" in line for line in self.show()))
 
     def test_the_output_line_has_counts_and_no_text(self):
         self.run_items(FakeOllama(answer([TODO])))
@@ -234,11 +435,22 @@ class RequestTests(ItemsBase):
         self.assertTrue(self.read()["items_run"]["name_list"])
 
     def test_without_a_matching_entry_the_prompt_has_no_name_block(self):
-        (self.archive.root / names.FILE).write_text("Zorblax: a made-up place\n", encoding="utf-8")
+        data = b"Zorblax: a made-up place\n"
+        (self.archive.root / names.FILE).write_bytes(data)
         client = FakeOllama(answer([]))
         self.run_items(client)
         self.assertNotIn("Name list.", client.payloads[0]["messages"][0]["content"])
         self.assertFalse(self.read()["items_run"]["name_list"])
+        self.assertEqual(self.read()["items_run"]["name_list_sha256"], hashlib.sha256(data).hexdigest())
+
+    def test_gate_requires_the_name_list_before_calling_any_model(self):
+        digest = hashlib.sha256(b"Mika: fictional neighbour\n").hexdigest()
+        with self.assertRaisesRegex(arch.ArchiveError, "differs from the gate digest"):
+            items.run_items(self.archive, [self.rec_id], False, never, name_list_sha256=digest)
+        (self.archive.root / names.FILE).write_text("Mika: other note\n", encoding="utf-8")
+        with self.assertRaisesRegex(arch.ArchiveError, "differs from the gate digest"):
+            items.run_items(self.archive, [self.rec_id], False, never, name_list_sha256=digest)
+        self.assertIsNone(self.read().get("items_run"))
 
     def test_the_name_list_guards_a_summary_line(self):
         (self.archive.root / names.FILE).write_text("Mika: the neighbour\n", encoding="utf-8")
@@ -452,6 +664,44 @@ class CliTests(ItemsBase):
         code, out, _ = self.cli("--pending", "--limit", "1", client=FakeOllama(answer([])))
         self.assertEqual(code, 0)
         self.assertIn("1 Record(s), local model qwen3:14b", out)
+
+    def test_batch_keeps_pre_pilot_unread_records_unless_excluded(self):
+        record = self.read()
+        record["sources"].append(dict(record["sources"][0], imported_at="2026-12-07T10:00:00+02:00"))
+        self.write(record)
+        args = ("--pending", "--keep-unread-before", "2026-12-06")
+        code, out, _ = self.cli(*args)
+        self.assertEqual(code, 0)
+        self.assertIn("0 Record(s) to run", out)
+        self.assertEqual(self.read()["processing"]["items"], "pending")
+
+        folder = sampling.labels_folder(self.archive)
+        folder.mkdir()
+        (folder / sampling.EXCLUDED_NAME).write_text(self.rec_id + "\n", encoding="utf-8")
+        code, out, _ = self.cli(*args, client=FakeOllama(answer()))
+        self.assertEqual(code, 0)
+        self.assertIn("1 done", out)
+
+    def test_batch_includes_a_record_first_imported_on_the_cutoff(self):
+        record = self.read()
+        record["sources"][0]["imported_at"] = "2026-12-06T00:01:00+02:00"
+        self.write(record)
+        code, out, _ = self.cli("--pending", "--keep-unread-before", "2026-12-06", client=FakeOllama(answer()))
+        self.assertEqual(code, 0)
+        self.assertIn("1 done", out)
+
+    def test_batch_keeps_a_new_explicitly_sampled_test_record(self):
+        record = self.read()
+        record["sources"][0]["imported_at"] = "2026-12-07T10:00:00+02:00"
+        self.write(record)
+        folder = sampling.labels_folder(self.archive)
+        folder.mkdir()
+        (folder / sampling.FILE_NAME).write_text(
+            json.dumps({"id": self.rec_id, "group": "test"}) + "\n", encoding="utf-8")
+        code, out, _ = self.cli("--pending", "--keep-unread-before", "2026-12-06")
+        self.assertEqual(code, 0)
+        self.assertIn("0 Record(s) to run", out)
+        self.assertEqual(self.read()["processing"]["items"], "pending")
 
 
 class ShowTests(ItemsBase):
