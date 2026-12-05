@@ -95,7 +95,7 @@ class StoreTests(ItemsBase):
         self.assertEqual(record["derived_items"], [
             {"id": "it-1", "type": "todo", "other_name": "", "span": "soittaa Mikalle huomenna",
              "summary": "Call Mikalle tomorrow.", "unsure": False, "start": 0.0, "end": 4.0, "decision": "open",
-             "scene": False},
+             "scene": False, "due": "huomenna"},
             {"id": "it-2", "type": "memory", "other_name": "", "span": "kävimme Prahassa",
              "summary": "Visited Prahassa.", "unsure": True, "start": 9.5, "end": 15.0, "decision": "open",
              "scene": False}])
@@ -107,6 +107,63 @@ class StoreTests(ItemsBase):
         self.assertEqual(run["dropped"], {"items_span": 0, "summary_lines": 0, "gist": 0, "todo_questions": 0,
                                           "duplicates": 0, "scene_anchor": 0, "in_scene": 0})
         records.validate_record(record)
+
+    def test_event_time_uses_current_clock_check_and_keeps_source_words(self):
+        span = "Palauta kirjat ennen perjantaita."
+        self.set_text(span)
+        proposed = {**TODO, "span": span, "summary": "Return the books before Friday."}
+        self.run_items(FakeOllama(answer([proposed])))
+        stored = self.read()
+        self.assertEqual(stored["derived_items"][0].get("due"), "ennen perjantaita")
+        # Wednesday 18 November 2026. Friday was 20 November; this fixture was imported on Saturday.
+        stored["sources"][0]["imported_at"] = "2026-11-21T11:00:00+02:00"
+        stored["time"].update(recorded_at_candidate="2026-11-18T16:00:00+02:00",
+                              recorded_at_status="clock-checked", recorded_at_conflict=False)
+        self.write(stored)
+        shown = self.show()
+        self.assertIn('  Event time (as said): "ennen perjantaita" (2026-11-20, computed from Recorded time)'
+                      ' (window passed before import)', shown)
+        for status, conflict in (("clock-assumed", False), ("clock-checked", True)):
+            with self.subTest(status=status, conflict=conflict):
+                stored["time"].update(recorded_at_status=status, recorded_at_conflict=conflict)
+                self.write(stored)
+                shown = self.show()
+                self.assertIn('  Event time (as said): "ennen perjantaita" (Recorded time untrusted)', shown)
+                self.assertFalse(any("computed from Recorded time" in line for line in shown))
+                self.assertFalse(any("window passed before import" in line for line in shown))
+
+    def show(self):
+        code, out, err = self.run_cli("show", self.rec_id, "--archive", str(self.root))
+        self.assertEqual(code, 0, err)
+        return out.splitlines()
+
+    def test_changed_window_drops_summary_but_keeps_todo(self):
+        span = "Palauta kirjat ensi viikolla."
+        self.set_text(span)
+        proposed = {**TODO, "span": span, "summary": "Return the books this week."}
+        [outcome] = self.run_items(FakeOllama(answer([proposed])))
+        [stored] = self.read()["derived_items"]
+        self.assertEqual(stored["span"], span)
+        self.assertIsNone(stored["summary"])
+        self.assertEqual(outcome.dropped["summary_lines"], 1)
+
+    def test_event_time_accepts_uppercase_ordinals(self):
+        span = "File by 1ST June 2026."
+        self.set_text(span)
+        proposed = {**TODO, "span": span, "summary": "File by 1ST June 2026."}
+        [outcome] = self.run_items(FakeOllama(answer([proposed])))
+        self.assertEqual(outcome.status, "done")
+        self.assertEqual(self.read()["derived_items"][0]["due"], "by 1ST June 2026")
+
+    def test_vague_words_cannot_supply_a_deadline(self):
+        span = "Palauta kirjat joskus myöhemmin."
+        self.set_text(span)
+        proposed = {**TODO, "span": span, "summary": "Return the books next week.", "due": "next week"}
+        self.run_items(FakeOllama(answer([proposed])))
+        [stored] = self.read()["derived_items"]
+        self.assertNotIn("due", stored)
+        self.assertIsNone(stored["summary"])
+        self.assertFalse(any("Event time" in line for line in self.show()))
 
     def test_the_output_line_has_counts_and_no_text(self):
         self.run_items(FakeOllama(answer([TODO])))

@@ -132,13 +132,15 @@ Set `FROZEN_TEST_SHA256` to the approved digest from `docs/LOG.md`. This read-on
 
 The report uses whitespace-normalized character positions and the first case-insensitive occurrence of a repeated Item Span. An Item contributes to precision if it covers at least half the Span of any Label. Recall credits one Label per Item of the same type, with explicit Todos matched first. A 20-clip cloud holdout uses the 70% recall mark for explicit Todos when there are at least 10. It uses all Todos when there are fewer than 10 explicit Todos and at least 10 Todos in all. Precision needs 50% in either case. Other sets show the counts with a null extraction mark.
 
-The report counts unsupported recognized date or time expressions in Summary lines and optional string due fields. The check covers common English, Finnish and Czech forms, with limits for free-form expressions, ranges and context. A zero count means zero flags from this check. M4 supplies the due-date rules and their own tests. The lag report uses the first import occurrence, the stored clock-checked Recorded time without conflicts, and the Items run time.
+The report counts unsupported recognized date or time expressions in Summary lines and optional string due fields. The check covers common English, Finnish and Czech forms, with limits for free-form expressions, ranges and context. A zero count means zero flags from this check. The lag report uses the first import occurrence, clock-checked Recorded time without conflicts, and the Items run time.
 
 Use `--exports FILE` for Q9 if you have evidence of which Todos reached `tasks.md`. The input is a JSON object with a positive whole number `weeks` and an `items` list. Each entry has `record_id`, `item_id`, and `items_run_created_at` from the measured run. List each exported Todo once. The report gives the average per week and the false-positive share. Without export evidence this part is null.
 
 Exit 1 reports a failed extraction mark or a flagged date or time in cloud mode. Exit 2 reports unusable input. Exit 0 includes counts-only runs. The full M4 gate also needs the separate M4 tests and the owner's decision on the exported Todo volume.
 
 ### Items (ADR 0006)
+
+`va show` displays Event time for new Todos with one recognized fixed window at the end of the Span. Examples include `perjantaina` and `before Friday`. The display keeps the words as said beside any computed day. Relative days need a Clock check and a Recorded time without conflicts. Weekdays without a deadline phrase, ambiguous numeric dates, and compound windows have limited support. The late flag uses the first Import occurrence and the recorder's checked offset within its time-change window. The Items guard drops a Summary line with a recognized time expression that the Span cannot support.
 
 ```bash
 voice-archive items --pending [--limit N]      # Records with a Transcription and no Items yet

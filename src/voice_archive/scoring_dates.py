@@ -8,7 +8,7 @@ import re
 _WEEKDAYS = (
     r"monday|maanantai\w*|pondělí", r"tuesday|tiistai\w*|úterý",
     r"wednesday|keskiviikko\w*|středa|středu", r"thursday|torstai\w*|čtvrtek",
-    r"friday|perjantai\w*|pátek", r"saturday|lauantai\w*|sobota|sobotu",
+    r"friday|perjantai\w*|pátek|pátku", r"saturday|lauantai\w*|sobota|sobotu",
     r"sunday|sunnuntai\w*|neděle|neděli",
 )
 _MONTHS = (
@@ -68,7 +68,7 @@ _MONTH = _alternatives(_MONTHS)
 _WEEKDAY = _alternatives(_WEEKDAYS)
 _MODIFIER = _alternatives(_MODIFIERS)
 _UNIT = _alternatives(_UNITS)
-_NUMBER = _alternatives((r"\d+", *_NUMBERS))
+_NUMBER = _alternatives((r"\d{1,4}", *_NUMBERS))
 _DAY = r"[0-3]?\d(?:st|nd|rd|th)?"
 _YEAR = r"(?:19|20)\d{2}"
 _PATTERNS = (
@@ -101,7 +101,9 @@ _PATTERNS = {name: re.compile(pattern, re.I) for name, pattern in _PATTERNS}
 
 
 def _int(word: str) -> int:
-    return int(word) if word.isdecimal() else _NUMBERS[word.lower()]
+    if word.isdecimal():
+        return int(word)
+    return next(number for spelling, number in _NUMBERS.items() if re.fullmatch(spelling, word, re.I))
 
 
 def _clock(hour: int, minute: int, meridiem: str | None = None) -> tuple:
@@ -115,12 +117,15 @@ def _key(kind: str, parts: tuple) -> tuple:
         year, month, day = map(int, parts)
         return ("date", day, month, year)
     if kind == "dmy":
-        day, _, month, year = parts
-        return ("date", int(day), int(month), int(year) if year else None)
+        day, separator, month, year = parts
+        # A slash can mean day/month or month/day. Only the same spelling
+        # can support that reference.
+        kind = "slash_date" if separator == "/" else "date"
+        return (kind, int(day), int(month), int(year) if year else None)
     if kind in ("named_md", "named_dm"):
         day, month = (parts[1], parts[0]) if kind == "named_md" else parts[:2]
         year = parts[2]
-        return ("date", int(day.rstrip("stndrh")), _index(_MONTHS, month), int(year) if year else None)
+        return ("date", int(re.match(r"\d+", day)[0]), _index(_MONTHS, month), int(year) if year else None)
     if kind == "time":
         hour, minute, meridiem = parts
         return _clock(int(hour), int(minute), meridiem)
@@ -148,6 +153,31 @@ def _key(kind: str, parts: tuple) -> tuple:
     return (kind, int(parts[0]))
 
 
+_RELATIONS = {
+    word: relation
+    for relation, forms in (("before", "before ennen před"), ("by", "by viimeistään do nejpozději"),
+                            ("after", "after jälkeen po"), ("on", "on"))
+    for word in forms.split()
+}
+_BOUNDARY_WORDS = "|".join(_RELATIONS)
+_BEFORE_WINDOW = re.compile(rf"\b({_BOUNDARY_WORDS}) $", re.I)
+_AFTER_WINDOW = re.compile(r"^ (mennessä|jälkeen)\b", re.I)
+_ADJACENT = re.compile(rf"[ ,]*(?:(?:at|v|ve|kello|klo\.?|{_BOUNDARY_WORDS}) )?", re.I)
+
+
+def _relation(prefix: re.Match | None, suffix: re.Match | None) -> str:
+    if suffix:
+        return "by" if suffix[1].lower() == "mennessä" else "after"
+    if prefix:
+        return next(relation for word, relation in _RELATIONS.items() if re.fullmatch(word, prefix[1], re.I))
+    return "on"
+
+
+def _reference(hit: re.Match) -> tuple:
+    kind = hit.lastgroup
+    return _key(kind, _PATTERNS[kind].fullmatch(hit.group()).groups())
+
+
 def references(text: str) -> set[tuple]:
     """Recognized references, with translations and numeric formats mapped to comparable values."""
     text = " ".join(text.split())
@@ -155,16 +185,17 @@ def references(text: str) -> set[tuple]:
     previous = None
     end = 0
     for hit in _TEMPORAL.finditer(text):
-        kind = hit.lastgroup
-        parts = _PATTERNS[kind].fullmatch(hit.group()).groups()
-        key = _key(kind, parts)
+        key = _reference(hit)
+        relation = _relation(_BEFORE_WINDOW.search(text, 0, hit.start()), _AFTER_WINDOW.match(text, hit.end()))
+        current = ("relation", relation, key)
         found.add(key)
-        if previous is not None and re.fullmatch(r"[ ,]*(?:(?:at|v|ve|kello|klo\.?) )?", text[end:hit.start()], re.I):
-            if previous[0] in ("date", "weekday", "period") and key[0] in ("clock", "day_part"):
-                found.add(("date_time", previous, key))
-            elif key[0] in ("date", "weekday", "period") and previous[0] in ("clock", "day_part"):
-                found.add(("date_time", key, previous))
-        previous, end = key, hit.end()
+        found.add(current)
+        if previous is not None and _ADJACENT.fullmatch(text, end, hit.start()):
+            if previous[2][0] in ("date", "slash_date", "weekday", "period") and key[0] in ("clock", "day_part"):
+                found.add(("date_time", previous, current))
+            elif key[0] in ("date", "slash_date", "weekday", "period") and previous[2][0] in ("clock", "day_part"):
+                found.add(("date_time", current, previous))
+        previous, end = current, hit.end()
     return found
 
 
@@ -177,3 +208,59 @@ def unsupported_fields(item: dict, due_phrases: list[str]) -> int:
     due = item.get("due")
     due_refs = references(due) if due else set()
     return int(bool(summary - support)) + int(due is not None and (not due_refs or bool(due_refs - support)))
+
+
+_BARE_WINDOW = re.compile(
+    r"(?:today|tomorrow|(?:the )?day after tomorrow|tänään|huomenna|ylihuomenna|dnes|zítra|pozítří|"
+    r"(?:maanantai|tiistai|keskiviikko|torstai|perjantai|lauantai|sunnuntai)na)", re.I
+)
+_UNSURE_SCOPE = re.compile(
+    r"\b(?:not|never|maybe|perhaps|if|who|whom|whose|what|which|when|because|"
+    r"ei|en|et|emme|ette|eivät|ehkä|jos|joka|jotka|jonka|johon|mitä|mikä|että|kun|jolloin|"
+    r"možná|pokud|kdo|který|která|které|co|že|když)\b|n['’]t\b", re.I
+)
+_FUTURE_DAY = {r"today|tänään|dnes": 0, r"tomorrow|huomenna|zítra": 1,
+               r"(?:the )?day after tomorrow|ylihuomenna|pozítří": 2}
+
+
+def spoken_window(span: str) -> str | None:
+    """Keep one recognized window at the end of an explicit time phrase."""
+    span = " ".join(span.split())
+    matches = list(_TEMPORAL.finditer(span))
+    if len(matches) != 1 or _UNSURE_SCOPE.search(span):
+        return None
+    [hit] = matches
+    before, after = span[:hit.start()], span[hit.end():]
+    prefix = _BEFORE_WINDOW.search(before)
+    suffix = _AFTER_WINDOW.match(after)
+    if _relation(prefix, suffix) == "after":
+        return None
+    end = hit.end() + (suffix.end() if suffix else 0)
+    if span[end:].strip(" .!"):
+        return None
+    if prefix or suffix:
+        return span[prefix.start() if prefix else hit.start():end]
+    if _BARE_WINDOW.fullmatch(hit.group()):
+        return hit.group()
+    return None
+
+
+def calendar_window(phrase: str) -> tuple | None:
+    """Return a complete date, a relative day or a weekday deadline."""
+    key = _reference(_TEMPORAL.search(phrase))
+    kind, *parts = key
+    if kind == "date" and parts[2] is not None:
+        return key
+    if kind == "weekday" and parts[0] is None and window_relation(phrase) in ("before", "by"):
+        return key
+    if kind == "period":
+        pattern = _PERIODS[parts[0] - 1]
+        if pattern in _FUTURE_DAY:
+            return ("relative_day", _FUTURE_DAY[pattern])
+    return None
+
+
+def window_relation(phrase: str) -> str:
+    """Return the boundary wording of a recognized phrase."""
+    hit = _TEMPORAL.search(phrase)
+    return _relation(_BEFORE_WINDOW.search(phrase, 0, hit.start()), _AFTER_WINDOW.match(phrase, hit.end()))

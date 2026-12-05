@@ -1,6 +1,6 @@
 # HANDOFF (max 40 lines, 4 000 bytes; history in docs/LOG.md)
 
-Milestone: M3 labelling tools complete through slice 5. M4 gate has not run.
+Milestone: M4 offline Event time slice complete. M4 gate has not run.
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
@@ -9,7 +9,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
 4. Last `va backup`: 2026-12-04 22:30 EET, Snapshot d3e1b80d (covers `labels/excluded.txt` and `sample.jsonl`). `cloud` is back to false.
 5. PR #10-#12 merged (834f470): restore-test log, ADR 0005 (t), `--pending` skip, C3 closed as designed.
-6. M4 gate (ADR 0005 (u) and (v)): `va score` is ready on branch m3-slice-5-scoring. Test Labels frozen with 20 clips and 15 explicit Todos. Get the SHA-256 from LOG 2026-12-05. No `va items` run on the sample. The real gate needs the owner's approval.
+6. M4 gate (ADR 0005 (u) and (v)): test Labels frozen with 20 clips and 15 explicit Todos. Get the SHA-256 from LOG 2026-12-05. The real gate needs the owner's approval before `va items` runs on the sample.
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
@@ -20,5 +20,5 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 - Windows lock and paths untested. The entry records no ctranslate2 version.
 - OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes; the note has the 7 185-byte copy).
 - OWNER: confirm the agent choices in LOG 2026-11-21 (M3 slice 2) and the 2FA code, `--again` and empty-text choices (s2d, s2e).
-- Build the second holdout only after a fail (Q13/Q18). Q9 needs export evidence. The scorer checks recognized date phrases. M4 still needs the due-date rules and their planted fault tests.
+- Build the second holdout only after a fail (Q13/Q18). Q9 needs evidence of the Todos that reach `tasks.md`. The Event time rules cover single recognized windows and can miss ranges and phrases inside a Span.
 - Speakers merge: local diarization test (ADR 0004).

@@ -20,9 +20,10 @@ from datetime import datetime
 from typing import Callable
 
 from . import cloud as cloud_mod
-from . import migrate, name_list, store
+from . import due, migrate, name_list, store
 from . import records as rec
 from .archive import Archive, ArchiveError, append_change, atomic_write_bytes, dumps_json, lock_with_wait
+from .scoring_dates import references, spoken_window
 
 
 TYPES = ("memory", "todo", "memo", "other")
@@ -753,13 +754,20 @@ def build_result(data: dict, entry: dict, list_words: list[str] | None) -> tuple
         if item["question_todo"]:
             dropped["todo_questions"] += 1
             continue
-        if not item["show_summary"]:
+        summary = item["summary"] if item["show_summary"] else None
+        if summary is not None and references(summary) - references(item["span"]):
+            summary = None
+        if summary is None:
             dropped["summary_lines"] += 1
         start, end = item_times(entry, item["span"])
-        stored.append({"id": f"it-{len(stored) + 1}", "type": item["type"], "other_name": item["other_name"],
-                       "span": item["span"], "summary": item["summary"] if item["show_summary"] else None,
-                       "unsure": item["unsure"], "start": start, "end": end, "decision": "open",
-                       "scene": item["scene"]})
+        result = {"id": f"it-{len(stored) + 1}", "type": item["type"], "other_name": item["other_name"],
+                  "span": item["span"], "summary": summary, "unsure": item["unsure"], "start": start,
+                  "end": end, "decision": "open", "scene": item["scene"]}
+        if item["type"] == "todo" and not item["unsure"]:
+            phrase = spoken_window(item["span"])
+            if phrase is not None:
+                result["due"] = phrase
+        stored.append(result)
     gist = data["gist"].strip() or None
     if gist and guard_problems(gist, text, "text", list_words):
         gist = None
@@ -995,6 +1003,9 @@ def show_lines(archive: Archive, record: dict) -> list[str]:
             lines.append(f"  model suggested: [{_kind(model['type'], model['other_name'])}] "
                          + (model["summary"] or "(no Summary line)"))
         lines.append(f"  span: \"{item['span']}\"")
+        event_time = due.event_time_line(item, record)
+        if event_time is not None:
+            lines.append(event_time)
         if item["start"] is not None and item["end"] is not None:
             link = f"  audio {_clock(item['start'])}-{_clock(item['end'])}"
             if original is not None:

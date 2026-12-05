@@ -269,6 +269,13 @@ class DateFaults(unittest.TestCase):
         for span, summary, due, expected in (
             ("perjantaina", "Do it on June 12, 2026", "2026-06-12", 2),
             ("12.6.2026", "Due June 13, 2026", None, 1),
+            ("4/6/2026", "Due June 4, 2026", None, 1),
+            ("4/6/2026", "Due 4/6/2026", None, 0),
+            ("ennen perjantaita", "After Friday", None, 1),
+            ("ennen perjantaita", "Before Friday", None, 0),
+            ("Come Friday at 2; Saturday before 2 pm.", "Come Friday before 2 pm.", None, 1),
+            ("nejpozdějİ pátek", "by Friday", None, 0),
+            ("in " + "9" * 4500 + " days", "in two days", None, 1),
             ("joskus myöhemmin", None, "soon", 1),
             ("perjantaina kello 14.30", "Friday at 2:30 pm", None, 0),
             ("perjantaina kello 14.30", "Friday at 2:40 pm", None, 1),
