@@ -197,7 +197,7 @@ class StoreTests(ItemsBase):
         self.assertIsNone(dismissed["model_summary"])
         self.assertEqual(dismissed["flags"], ["unsure", "scene", "no line"])
 
-    def test_lines_mark_only_open_items_stale_after_a_newer_text_version(self):
+    def test_lines_mark_only_open_items_stale_after_a_newer_correction_or_transcription(self):
         self.run_items(FakeOllama(answer([TODO, MEMORY])))
         record = self.read()
         record["derived_items"][1]["decision"] = "accepted"
@@ -208,6 +208,16 @@ class StoreTests(ItemsBase):
         todo, memory = self.summary_rows()
         self.assertEqual(todo["flags"], ["stale"])
         self.assertEqual(memory["flags"], ["unsure"])
+
+        record = self.read()
+        newer = dict(record["transcriptions"][0], id="tr-2", created_at="2099-01-01T12:00:00+02:00")
+        record["transcriptions"].append(newer)
+        record["items_run"]["transcription_id"] = "tr-2"
+        self.write(record)
+        self.assertEqual([row["flags"] for row in self.summary_rows()], [[], ["unsure"]])
+        record["items_run"]["transcription_id"] = "tr-1"
+        self.write(record)
+        self.assertEqual([row["flags"] for row in self.summary_rows()], [["stale"], ["unsure"]])
 
     def test_lines_skip_records_without_an_items_run_and_keep_undated_records(self):
         self.run_items(FakeOllama(answer([TODO])))

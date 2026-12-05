@@ -27,7 +27,7 @@ Status: **APPROVED** 2026-12-06 (owner, grilling session Q1-Q15). One PR per sli
 ## L1
 
 - Output: a JSON list, one object per Item: `record_id`, `item_id`, `type`, `summary` (null when dropped), `span`, `start`, `end`, `recorded_at_candidate`, `decision`, `flags`, `topics`, `model_summary` (edited only). The app quotes the Span when `summary` is null.
-- Stale compares `items_run.transcription_id` with the newest text version (`correct.current_version`): a newer Correction or Transcription.
+- Stale: the run's Transcription is not the newest Transcription, or a Correction was made after it. Items never come from a Correction (ADR 0006 Q8), so a rerun after a Correction stays Stale.
 - Records without `items_run` give no rows. Unclear Records give no rows.
 - Tests: dismissed Items are present and marked; `no line`; Stale for an open Item only; edited Item has the current line and the model's line; undated Record; no `items_run` gives no rows; the Record file is unchanged and no Original is opened.
 - The agent never runs `va list --lines` on the real Archive: the output holds Summary lines and Spans.

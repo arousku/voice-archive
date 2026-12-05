@@ -369,7 +369,7 @@ def cmd_correct(args: argparse.Namespace) -> int:
 
 
 def cmd_show(args: argparse.Namespace) -> int:
-    """The only command that prints transcript text. Changes nothing."""
+    """Prints transcript text (`list --lines` prints only Spans and Summary lines). Changes nothing."""
     archive = arch.open_archive(_require_root(args))
     for line in correct.show_text(archive, args.id, args.all):
         print(line)

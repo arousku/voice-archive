@@ -514,7 +514,12 @@ function Show-LineRows([switch]$FilterChanged) {
         $lines.EndUpdate()
         $script:refreshing = $false
     }
-    if (-not (On-LinesTab)) { Update-Actions; return }
+    if (-not (On-LinesTab)) {
+        $query = $search.Text.Trim()
+        $status.Text = if ($query) { "$($records.Items.Count) matching recordings" } else { "$($records.Items.Count) recordings" }
+        Update-Actions
+        return
+    }
     $status.Text = "$($lines.Items.Count) Summary lines shown of $($script:lineRows.Count)"
     if ($script:lineRows.Count -eq 0) {
         $detail.Text = 'No Summary lines yet. Use Suggest Items first.'
@@ -714,7 +719,7 @@ $tabs.Add_SelectedIndexChanged({
         Show-LineRows
         if (-not (Selected-Line) -and $script:lineRows.Count -gt 0 -and $lines.Items.Count -gt 0) { Show-LineDetail }
     } else {
-        $status.Text = "$($records.Items.Count) recordings"
+        $status.Text = if ($search.Text.Trim()) { "$($records.Items.Count) matching recordings" } else { "$($records.Items.Count) recordings" }
         if (Selected-LibraryId) { Show-Selection } else { $detail.Text = 'Select a recording to see its Transcription and Items.' }
     }
     Update-Actions

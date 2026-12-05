@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
-from . import correct, migrate
+from . import migrate
 from . import records as rec
 from . import store
 from .archive import Archive
@@ -65,10 +66,34 @@ def library_inventory(archive: Archive) -> list[dict]:
     return sorted(inventory, key=lambda row: row["id"])
 
 
+def _stamp(value: object) -> datetime | None:
+    try:
+        stamp = datetime.fromisoformat(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return stamp if stamp.utcoffset() is not None else None
+
+
+def _items_text_current(record: dict, run: dict) -> bool:
+    """False when the run's Transcription is not the newest, or a Correction came after it (Stale).
+
+    Items always come from a Transcription, never a Correction (ADR 0006 Q8).
+    """
+    texts = record["transcriptions"]
+    if not texts or run.get("transcription_id") != texts[-1]["id"]:
+        return False
+    made = _stamp(texts[-1].get("created_at"))
+    for fix in record["corrections"]:
+        fixed = _stamp(fix.get("created_at"))
+        if made is None or fixed is None or fixed >= made:
+            return False
+    return True
+
+
 def lines_inventory(archive: Archive) -> list[dict]:
     """Return one row per saved Item for the Summary lines tab. Prints private text; changes nothing.
 
-    Stale (GLOSSARY): an open Item from a run on a text version that a newer Correction replaced.
+    Stale (GLOSSARY): an open Item from a Transcription that a newer Transcription or Correction replaced.
     """
     rows = []
     for path in rec.record_files(archive):
@@ -80,8 +105,7 @@ def lines_inventory(archive: Archive) -> list[dict]:
         if record["schema_version"] != rec.RECORD_SCHEMA or run is None:
             continue
         texts = record["transcriptions"]
-        newest = correct.current_version(record)
-        current = newest is not None and run.get("transcription_id") == newest["id"]
+        current = _items_text_current(record, run)
         gist = run.get("gist")
         topics = gist if texts and run.get("transcription_id") == texts[-1]["id"] and isinstance(gist, str) else None
         for item in record["derived_items"]:
