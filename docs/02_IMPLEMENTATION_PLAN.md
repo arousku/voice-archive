@@ -76,6 +76,8 @@ Deliver:
 
 ## M4 — Actions Inbox + calendar drafts (small product)
 
+**Status — parked, high-priority follow-up.** Continue using the existing Items workflow. The separate Todo pass improved explicit Todo recall from 3/15 to 10/15, one short of the tuning target. Of 32 additional Todos, 16 hit no Label. Before using the fresh holdout, find an approach that meets the agreed tuning targets and reduces the review work from added Todos. See the 2026-12-05 M4 entries in `docs/LOG.md`.
+
 **Goal:** Surface candidates without creating false obligations or missing deadlines silently.
 
 Deliver:

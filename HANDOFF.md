@@ -1,6 +1,8 @@
 # HANDOFF (max 40 lines, 4 000 bytes; history in docs/LOG.md)
 
-Milestone: M4 cloud extraction failed its recall mark. 20 of 20 cloud runs complete. Local comparison incomplete.
+Milestone: The automatic Actions Inbox is parked. Continue using the existing Items workflow.
+
+**High-priority follow-up — M4 Actions Inbox.** The separate Todo pass found 10/15 explicit Todos (target 11), with 16 false positives among 32 additions. Improve recall and reduce review work on the 30 tuning clips before opening the fresh holdout. See the M4 plan and LOG.
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
@@ -9,7 +11,6 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
 4. Last `va backup`: 2026-12-04 22:30 EET, Snapshot d3e1b80d (covers `labels/excluded.txt` and `sample.jsonl`). `cloud` remains true by owner request.
 5. PR #10-#12 merged (834f470): restore-test log, ADR 0005 (t), `--pending` skip, C3 closed as designed.
-6. M4 gate (ADR 0005 (u) and (v)): baseline 3/15 explicit Todos. Todo-first trial 4/15. Separate Todo pass 10/15 (target 11), precision 41/76, date flags 0. Of 32 added Todos, 16 hit no Label. Two failed chats covered zero explicit Todo Labels. Round 2 remains sealed. See LOG for scores and private paths.
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
