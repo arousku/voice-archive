@@ -430,7 +430,8 @@ def cmd_items(args: argparse.Namespace) -> int:
               f"fallback local model {config.local_model}; each send is logged in {route.log_path}", flush=True)
     try:
         outcomes = items.run_items(archive, ids, bool(args.again), client, model=config.local_model,
-                                   notice=lambda line: print(line, flush=True), cloud=route)
+                                   notice=lambda line: print(line, flush=True), cloud=route,
+                                   name_list_sha256=args.name_list_sha256)
     except KeyboardInterrupt:
         print("interrupted: the current Record is left as it was")
         print(backup_log.status_line(archive, backup.configured_repo()))
@@ -540,7 +541,9 @@ def cmd_score(args: argparse.Namespace) -> int:
     """Score the frozen test Labels against a stored Items run."""
     try:
         archive = arch.open_archive(_require_root(args))
-        report = scoring.score(archive, args.test_sha256, args.engine, args.exports)
+        report = scoring.score(archive, args.test_sha256, args.engine, args.exports,
+                               write_tasks=args.write_tasks, tasks_weeks=args.tasks_weeks,
+                               name_list_sha256=args.name_list_sha256)
     except scoring.ScoringError as exc:
         print(json.dumps(exc.report), file=sys.stderr)
         return 2
@@ -644,6 +647,7 @@ def build_parser() -> argparse.ArgumentParser:
     itm.add_argument("--again", action="store_true", help="replace the stored Items (not when an Item has a decision)")
     itm.add_argument("--all", action="store_true", help="with --again: every Record")
     itm.add_argument("--limit", type=_positive_int, help="with --pending: at most N Records")
+    itm.add_argument("--name-list-sha256", metavar="H", help="require the Name list with this SHA-256 before Items run")
     itm.set_defaults(func=cmd_items)
 
     dec = sub.add_parser("decide", help="accept, edit, dismiss or reopen one Item (ADR 0007); prints no text")
@@ -712,9 +716,15 @@ def build_parser() -> argparse.ArgumentParser:
     sc = sub.add_parser("score", help="score stored Items against the frozen test Labels (counts and IDs only)")
     _archive_arg(sc)
     sc.add_argument("--test-sha256", required=True, help="frozen SHA-256 from the LOG")
+    sc.add_argument("--name-list-sha256", metavar="H", help="require the stored Name list SHA-256 on every run")
     sc.add_argument("--engine", choices=("cloud", "local"), default="cloud",
                     help="stored Items run to expect (local reports counts only)")
-    sc.add_argument("--exports", type=Path, help="optional JSON file of exported Todo IDs and weeks observed")
+    evidence = sc.add_mutually_exclusive_group()
+    evidence.add_argument("--exports", type=Path, help="optional JSON file of exported Todo IDs and weeks observed")
+    evidence.add_argument("--write-tasks", action="store_true",
+                          help="write the cloud Todo list and its evidence without a weekly rate")
+    evidence.add_argument("--tasks-weeks", type=_positive_int, metavar="N",
+                          help="write the cloud Todo list and its evidence to the State root for N observed weeks")
     sc.set_defaults(func=cmd_score)
     return parser
 

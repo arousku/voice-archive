@@ -7,7 +7,7 @@ import json
 import unittest
 from unittest import mock
 
-from voice_archive import records
+from voice_archive import records, task_export
 from voice_archive.scoring_dates import unsupported_fields
 
 from .test_labels import MARKER, LabelsBase, line, memory, memo, todo
@@ -263,6 +263,112 @@ class Scoring(LabelsBase):
         self.assertEqual(out["unsupported_date_fields"], 1)
         self.assertEqual(out["unsupported_date_item_ids"], [{"record_id": a, "item_id": "it-1"}])
 
+    def test_gate_writes_the_same_todos_to_tasks_and_export_evidence(self):
+        a = self.add(("Use the library. Wash the toothbrush. A green bike.",))
+        dev = self.add(("Dev only.",))
+        self.store_items(dev, [item(1, "Dev only.")])
+        path = self.store_items(a, [
+            item(1, "Use the library.", summary="Call the library"),
+            item(2, "Wash the toothbrush.", unsure=True),
+            item(3, "A green bike.", "memory", "A green bike"),
+        ])
+        sha = records.load_record(path)["audio"]["sha256"]
+        original = self.root / "originals" / "sha256" / sha[:2] / f"{sha}.wav"
+        original.parent.mkdir(exist_ok=True)
+        original.write_bytes(b"synthetic audio")
+        self.freeze([line(a, [todo("Use the library.")])], development=[dev])
+        before = self.snapshot(self.root)
+        code, out = self.score("--tasks-weeks", "2")
+        self.assertEqual(code, 0)
+        self.assertEqual(out["exported_todos"], {
+            "weeks": 2, "todos": 2, "todos_per_week": 1.0, "false_positives": 1, "false_positive_share": 0.5,
+        })
+        folder = self.state / out["tasks_export"]
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+        tasks = folder / "tasks.md"
+        exports = folder / "exports.json"
+        self.assertEqual(tasks.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(exports.stat().st_mode & 0o777, 0o600)
+        audio = f"  - [Original audio](../../archive/originals/sha256/{sha[:2]}/{sha}.wav#t=0.0,1.0)"
+        self.assertEqual(tasks.read_text(encoding="utf-8").splitlines(), [
+            "# Suggested", "", f"- Call the library — machine-written Item, glm-5.3-flash, `{a} / it-1`",
+            "  - Span (machine caption): Use the library.", audio,
+            f"- Wash the toothbrush. (unsure) — machine-written Item, glm-5.3-flash, `{a} / it-2`",
+            audio,
+        ])
+        self.assertEqual(json.loads(exports.read_text(encoding="utf-8")), {"weeks": 2, "items": [
+            {"record_id": a, "item_id": "it-1", "items_run_created_at": RUN},
+            {"record_id": a, "item_id": "it-2", "items_run_created_at": RUN},
+        ]})
+        _, reread = self.score("--exports", str(exports))
+        self.assertEqual(reread["exported_todos"], out["exported_todos"])
+        self.assertEqual(self.snapshot(self.root), before)
+
+    def test_gate_refuses_to_export_reviewed_items(self):
+        a = self.add(("Call the library.",))
+        self.store_items(a, [item(1, "Call the library.", decision="dismissed")])
+        self.freeze([line(a, [todo("Call the library.")])])
+        code, out = self.score("--tasks-weeks", "1")
+        self.assertEqual((code, out["error"]), (2, "reviewed_items_in_export"))
+        self.assertEqual(list(self.state.glob("m4-tasks-*")), [])
+
+    def test_gate_exports_the_span_when_the_summary_fails_the_date_check(self):
+        a = self.add(("Call the library.",))
+        self.store_items(a, [item(1, "Call the library.", summary="Call the library on Friday.")])
+        self.freeze([line(a, [todo("Call the library.")])])
+        code, out = self.score("--write-tasks")
+        self.assertEqual(code, 1)
+        self.assertEqual(out["unsupported_date_fields"], 1)
+        self.assertEqual(out["exported_todos"]["todos"], 1)
+        self.assertIsNone(out["exported_todos"]["todos_per_week"])
+        self.assertEqual(out["exported_todos"]["false_positive_share"], 0.0)
+        tasks = self.state / out["tasks_export"] / "tasks.md"
+        self.assertEqual(tasks.read_text(encoding="utf-8").splitlines()[-1],
+                         f"- Call the library. — machine-written Item, glm-5.3-flash, `{a} / it-1`")
+        _, reread = self.score("--exports", str(tasks.with_name("exports.json")))
+        self.assertEqual(reread["exported_todos"], out["exported_todos"])
+
+    def test_gate_cleans_up_if_writing_the_evidence_fails(self):
+        a = self.add(("Call the library.",))
+        self.store_items(a, [item(1, "Call the library.")])
+        self.freeze([line(a, [todo("Call the library.")])])
+        write = task_export.atomic_write_bytes
+
+        def fail_second(path, data):
+            if path.name == "exports.json":
+                self.assertEqual(list(self.state.glob("m4-tasks-*")), [])
+                raise OSError("test failure")
+            return write(path, data)
+
+        with mock.patch.object(task_export, "atomic_write_bytes", side_effect=fail_second):
+            code, out = self.score("--tasks-weeks", "1")
+        self.assertEqual((code, out["error"]), (2, "tasks_export_failed"))
+        self.assertEqual(list(self.state.glob("m4-tasks-*")), [])
+        self.assertEqual(list(self.state.glob(".m4-tasks-*")), [])
+
+    def test_gate_refuses_to_write_tasks_inside_the_archive(self):
+        a = self.add(("Call the library.",))
+        self.store_items(a, [item(1, "Call the library.")])
+        self.freeze([line(a, [todo("Call the library.")])])
+        before = self.snapshot(self.root)
+        with mock.patch.dict("os.environ", {"VOICE_ARCHIVE_STATE": str(self.root / "state")}):
+            code, out = self.score("--write-tasks")
+        self.assertEqual((code, out["error"]), (2, "tasks_export_failed"))
+        self.assertEqual(self.snapshot(self.root), before)
+
+    def test_gate_requires_the_name_list_digest_when_requested(self):
+        a = self.add(("Call the library.",))
+        digest = "a" * 64
+        self.freeze([line(a, [todo("Call the library.")])])
+        self.store_items(a, [item(1, "Call the library.")], name_list=False, name_list_sha256=digest)
+        code, out = self.score("--name-list-sha256", digest)
+        self.assertEqual(code, 0)
+        self.assertTrue(out["name_list_verified"])
+        self.store_items(a, [item(1, "Call the library.")])
+        code, out = self.score("--name-list-sha256", digest, "--write-tasks")
+        self.assertEqual((code, out["error"]), (2, "wrong_name_list"))
+        self.assertEqual(list(self.state.glob("m4-tasks-*")), [])
+
 
 class DateFaults(unittest.TestCase):
     def test_planted_faults_are_flagged(self):
@@ -273,6 +379,10 @@ class DateFaults(unittest.TestCase):
             ("4/6/2026", "Due 4/6/2026", None, 0),
             ("ennen perjantaita", "After Friday", None, 1),
             ("ennen perjantaita", "Before Friday", None, 0),
+            ("aikaisintaan huomenna", "by tomorrow", None, 1),
+            ("aikaisintaan huomenna", "no earlier than tomorrow", None, 0),
+            ("starting on 2026-11-20", "on 2026-11-20", None, 1),
+            ("Friday onwards", "on Friday", None, 1),
             ("Come Friday at 2; Saturday before 2 pm.", "Come Friday before 2 pm.", None, 1),
             ("nejpozdějİ pátek", "by Friday", None, 0),
             ("in " + "9" * 4500 + " days", "in two days", None, 1),

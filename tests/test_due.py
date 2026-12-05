@@ -20,7 +20,10 @@ class EventTimeTests(unittest.TestCase):
         for span in ("Palauta kirjat pian.", "Palauta kirjat joskus myöhemmin.",
                      "Maybe return the books by Friday.", "Do not return the books on Friday.",
                      "Return the books by Friday or on Monday.", "Ask about the Friday session.",
-                     "Tell them what happened before Friday.", "Kerro mitä tapahtui ennen perjantaita."):
+                     "Tell them what happened before Friday.", "Kerro mitä tapahtui ennen perjantaita.",
+                     "Palauta kirjat aikaisintaan huomenna.", "Return the books no earlier than tomorrow.",
+                     "Return the books around Friday.", "Return the books starting on 2026-11-20.",
+                     "Return the books no sooner than tomorrow.", "Return the books on Friday onwards."):
             with self.subTest(span=span):
                 self.assertIsNone(spoken_window(span))
 

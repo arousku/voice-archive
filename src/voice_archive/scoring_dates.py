@@ -155,21 +155,33 @@ def _key(kind: str, parts: tuple) -> tuple:
 
 _RELATIONS = {
     word: relation
-    for relation, forms in (("before", "before ennen před"), ("by", "by viimeistään do nejpozději"),
-                            ("after", "after jälkeen po"), ("on", "on"))
-    for word in forms.split()
+    for relation, forms in (
+        ("opening", ("not before", "no earlier than", "no sooner than", "starting", "from", "as of",
+                     "aikaisintaan", "varhaisimmin", "nejdříve", "od")),
+        ("approximate", ("about", "around", "roughly", "noin", "suunnilleen", "asi", "přibližně", "zhruba")),
+        ("before", ("before", "ennen", "před")),
+        ("by", ("by", "viimeistään", "do", "nejpozději")),
+        ("after", ("after", "jälkeen", "po")),
+        ("on", ("on",)),
+    )
+    for word in forms
 }
+_SUFFIX_RELATIONS = {"mennessä": "by", "jälkeen": "after", "alkaen": "opening", "lähtien": "opening",
+                     "at the earliest": "opening", "onward": "opening", "onwards": "opening"}
 _BOUNDARY_WORDS = "|".join(_RELATIONS)
-_BEFORE_WINDOW = re.compile(rf"\b({_BOUNDARY_WORDS}) $", re.I)
-_AFTER_WINDOW = re.compile(r"^ (mennessä|jälkeen)\b", re.I)
-_ADJACENT = re.compile(rf"[ ,]*(?:(?:at|v|ve|kello|klo\.?|{_BOUNDARY_WORDS}) )?", re.I)
+_SCOPE_WORDS = "|".join(word for word, relation in _RELATIONS.items() if relation in ("opening", "approximate"))
+_BOUNDARY_PREFIX = rf"(?:(?P<scope>{_SCOPE_WORDS}) (?:on |at |from |by )?|(?P<boundary>{_BOUNDARY_WORDS}) )"
+_BEFORE_WINDOW = re.compile(rf"\b{_BOUNDARY_PREFIX}$", re.I)
+_AFTER_WINDOW = re.compile(rf" ({'|'.join(_SUFFIX_RELATIONS)})\b", re.I)
+_ADJACENT = re.compile(rf"[ ,]*(?:(?:at|v|ve|kello|klo\.?) |{_BOUNDARY_PREFIX})?", re.I)
 
 
 def _relation(prefix: re.Match | None, suffix: re.Match | None) -> str:
     if suffix:
-        return "by" if suffix[1].lower() == "mennessä" else "after"
+        return next(relation for word, relation in _SUFFIX_RELATIONS.items() if re.fullmatch(word, suffix[1], re.I))
     if prefix:
-        return next(relation for word, relation in _RELATIONS.items() if re.fullmatch(word, prefix[1], re.I))
+        value = prefix["scope"] or prefix["boundary"]
+        return next(relation for word, relation in _RELATIONS.items() if re.fullmatch(word, value, re.I))
     return "on"
 
 
@@ -233,7 +245,7 @@ def spoken_window(span: str) -> str | None:
     before, after = span[:hit.start()], span[hit.end():]
     prefix = _BEFORE_WINDOW.search(before)
     suffix = _AFTER_WINDOW.match(after)
-    if _relation(prefix, suffix) == "after":
+    if _relation(prefix, suffix) in ("after", "opening", "approximate"):
         return None
     end = hit.end() + (suffix.end() if suffix else 0)
     if span[end:].strip(" .!"):

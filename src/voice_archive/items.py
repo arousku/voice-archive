@@ -833,7 +833,8 @@ class _Run:
 def run_items(archive: Archive, ids: list[str], again: bool, client, notice: Callable[[str], None] = print,
               model: str = DEFAULT_MODEL, lock_wait: float = LOCK_WAIT_SECONDS,
               sleep: Callable[[float], None] = time.sleep,
-              cloud: cloud_mod.CloudRoute | None = None) -> list[Outcome]:
+              cloud: cloud_mod.CloudRoute | None = None, *,
+              name_list_sha256: str | None = None) -> list[Outcome]:
     """Items for the Records in `ids`. With again=False only `pending` (with the cloud also `retry_cloud`) Records.
 
     `cloud` None means the switch is off: every Record goes to the local model `model`. With a route, a Record
@@ -844,6 +845,8 @@ def run_items(archive: Archive, ids: list[str], again: bool, client, notice: Cal
     """
     migrate.require_current_schema(archive, "items")
     names = name_list.load(archive.root, notice=notice)  # a broken list stops the run before the first call
+    if name_list_sha256 is not None and (names is None or names.sha256 != name_list_sha256):
+        raise ArchiveError("Name list is missing or differs from the gate digest")
     run = _Run(again, client, notice, model, names, names.words() if names else None, lock_wait, sleep, cloud)
     outcomes = []
     for rec_id in ids:
@@ -932,6 +935,8 @@ def _one(archive: Archive, rec_id: str, run: _Run) -> Outcome:
     items_run = {"created_at": _now(), "transcription_id": entry["id"], "where": where, "model": model,
                  "reasoning": reasoning, "temperature": temperature, "prompt": DEFAULT_PROMPT,
                  "name_list": bool(entries), "text_quality": quality, "gist": gist, "dropped": dropped}
+    if run.names is not None:
+        items_run["name_list_sha256"] = run.names.sha256
     try:
         lock = lock_with_wait(archive, run.lock_wait, run.sleep, run.notice)
     except ArchiveError as exc:

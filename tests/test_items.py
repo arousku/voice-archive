@@ -291,11 +291,22 @@ class RequestTests(ItemsBase):
         self.assertTrue(self.read()["items_run"]["name_list"])
 
     def test_without_a_matching_entry_the_prompt_has_no_name_block(self):
-        (self.archive.root / names.FILE).write_text("Zorblax: a made-up place\n", encoding="utf-8")
+        data = b"Zorblax: a made-up place\n"
+        (self.archive.root / names.FILE).write_bytes(data)
         client = FakeOllama(answer([]))
         self.run_items(client)
         self.assertNotIn("Name list.", client.payloads[0]["messages"][0]["content"])
         self.assertFalse(self.read()["items_run"]["name_list"])
+        self.assertEqual(self.read()["items_run"]["name_list_sha256"], hashlib.sha256(data).hexdigest())
+
+    def test_gate_requires_the_name_list_before_calling_any_model(self):
+        digest = hashlib.sha256(b"Mika: fictional neighbour\n").hexdigest()
+        with self.assertRaisesRegex(arch.ArchiveError, "differs from the gate digest"):
+            items.run_items(self.archive, [self.rec_id], False, never, name_list_sha256=digest)
+        (self.archive.root / names.FILE).write_text("Mika: other note\n", encoding="utf-8")
+        with self.assertRaisesRegex(arch.ArchiveError, "differs from the gate digest"):
+            items.run_items(self.archive, [self.rec_id], False, never, name_list_sha256=digest)
+        self.assertIsNone(self.read().get("items_run"))
 
     def test_the_name_list_guards_a_summary_line(self):
         (self.archive.root / names.FILE).write_text("Mika: the neighbour\n", encoding="utf-8")

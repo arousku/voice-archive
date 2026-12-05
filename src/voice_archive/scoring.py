@@ -9,7 +9,8 @@ from datetime import datetime
 from pathlib import Path
 from statistics import median
 
-from . import labels
+from . import items as extraction
+from . import labels, task_export
 from .archive import Archive, ArchiveError
 from .scoring_dates import unsupported_fields
 
@@ -93,7 +94,8 @@ def _model_items(record: dict) -> list[dict]:
             raise ValueError
         if summary is not None and not isinstance(summary, str) or due is not None and not isinstance(due, str):
             raise ValueError
-        items.append({"id": item_id, "type": kind, "span": span, "summary": summary, "due": due})
+        items.append({"id": item_id, "type": kind, "span": span, "summary": summary, "due": due,
+                      "unsure": stored.get("unsure", False)})
     return items
 
 
@@ -127,7 +129,7 @@ def _export_counts(path: Path | None, todos: dict[tuple[str, str], tuple[bool, d
             raise ValueError
         manifest = json.loads(path.read_text(encoding="utf-8"))
         weeks, entries = manifest["weeks"], manifest["items"]
-        if type(weeks) is not int or weeks < 1 or not isinstance(entries, list):
+        if (weeks is not None and (type(weeks) is not int or weeks < 1)) or not isinstance(entries, list):
             raise ValueError
         exported = set()
         false_positives = 0
@@ -142,8 +144,11 @@ def _export_counts(path: Path | None, todos: dict[tuple[str, str], tuple[bool, d
             false_positives += is_false_positive
     except (OSError, KeyError, TypeError, ValueError, OverflowError, RecursionError):
         raise ScoringError("invalid_export_evidence") from None
-    count = len(exported)
-    return {"weeks": weeks, "todos": count, "todos_per_week": count / weeks,
+    return _export_totals(weeks, len(exported), false_positives)
+
+
+def _export_totals(weeks: int | None, count: int, false_positives: int) -> dict:
+    return {"weeks": weeks, "todos": count, "todos_per_week": count / weeks if weeks is not None else None,
             "false_positives": false_positives, "false_positive_share": false_positives / count if count else None}
 
 
@@ -157,7 +162,7 @@ def _extraction_mark(engine: str, clip_count: int, explicit: dict, todos: dict, 
 
 
 def _count_clip(clip: labels.ValidatedClip, engine: str, report: dict, todos: dict,
-                recorded_lags: list[float], imported_lags: list[float]) -> None:
+                recorded_lags: list[float], imported_lags: list[float], tasks: list[dict] | None) -> None:
     record = clip.record
     rec_id = record["id"]
     entry = record["transcriptions"][-1]
@@ -175,6 +180,8 @@ def _count_clip(clip: labels.ValidatedClip, engine: str, report: dict, todos: di
             or not (empty_run or answered)
             or not (empty_run or (run.get("where") == engine and run.get("model") == MODELS[engine]))):
         raise ScoringError("wrong_items_run", [rec_id])
+    if tasks is not None and any(item.get("decision", "open") != "open" for item in record["derived_items"]):
+        raise ScoringError("reviewed_items_in_export", [rec_id])
     run_time = _timestamp(run["created_at"])
     recorded_lag, imported_lag = _lags(record, run_time)
     if recorded_lag is not None:
@@ -196,13 +203,20 @@ def _count_clip(clip: labels.ValidatedClip, engine: str, report: dict, todos: di
         report["items"] += 1
         if not hit:
             report["false_positive_ids"].append(item_id)
-        if item["type"] == "todo":
-            todos[(rec_id, item["id"])] = (not hit, run_time)
         due_phrases = [label["due"] for label in hit if label["due"] is not None]
         dates = unsupported_fields(item, due_phrases)
         if dates:
             report["unsupported_date_fields"] += dates
             report["unsupported_date_item_ids"].append(item_id)
+        if item["type"] == "todo":
+            todos[(rec_id, item["id"])] = (not hit, run_time)
+            if tasks is not None:
+                summary = item["summary"] if not dates else None
+                start, end = extraction.item_times(entry, item["span"])
+                tasks.append({**item_id, "items_run_created_at": run["created_at"],
+                              "summary": summary, "span": item["span"], "unsure": item["unsure"],
+                              "model": run["model"], "sha256": record["audio"]["sha256"],
+                              "start": start, "end": end})
 
     order = sorted(range(len(clip.labels)), key=lambda index: clip.labels[index]["explicit"] != "explicit")
     matched = _recall_matches(typed, order)
@@ -216,9 +230,18 @@ def _count_clip(clip: labels.ValidatedClip, engine: str, report: dict, todos: di
             group["typed_hits"] += index in matched
 
 
-def score(archive: Archive, frozen_sha256: str, engine: str, exports: Path | None = None) -> dict:
+def score(archive: Archive, frozen_sha256: str, engine: str, exports: Path | None = None, *,
+          write_tasks: bool = False, tasks_weeks: int | None = None,
+          name_list_sha256: str | None = None) -> dict:
+    export_requested = write_tasks or tasks_weeks is not None
+    if export_requested and (exports is not None or engine != "cloud"):
+        raise ScoringError("invalid_tasks_export_request")
+    if tasks_weeks is not None and (type(tasks_weeks) is not int or tasks_weeks < 1):
+        raise ScoringError("invalid_tasks_export_request")
     if not re.fullmatch(r"[a-f0-9]{64}", frozen_sha256):
         raise ScoringError("invalid_freeze")
+    if name_list_sha256 is not None and not re.fullmatch(r"[a-f0-9]{64}", name_list_sha256):
+        raise ScoringError("invalid_name_list_digest")
     clips = {}
     try:
         if labels.labels_folder(archive).is_symlink():
@@ -238,9 +261,13 @@ def score(archive: Archive, frozen_sha256: str, engine: str, exports: Path | Non
         "items": 0, "false_positive_ids": [], "unsupported_date_fields": 0, "unsupported_date_item_ids": [],
     }
     recorded_lags, imported_lags, todos = [], [], {}
+    tasks = [] if export_requested else None
     for rec_id in expected:
         try:
-            _count_clip(clips[rec_id], engine, report, todos, recorded_lags, imported_lags)
+            clip = clips[rec_id]
+            _count_clip(clip, engine, report, todos, recorded_lags, imported_lags, tasks)
+            if name_list_sha256 is not None and clip.record["items_run"].get("name_list_sha256") != name_list_sha256:
+                raise ScoringError("wrong_name_list", [rec_id])
         except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
             raise ScoringError("invalid_scoring_record", [rec_id]) from None
     false_positives = len(report["false_positive_ids"])
@@ -252,4 +279,13 @@ def score(archive: Archive, frozen_sha256: str, engine: str, exports: Path | Non
                             "without_trusted_recorded_time": len(expected) - len(recorded_lags),
                             "imported_to_items": _lag_counts(imported_lags)}
     report["exported_todos"] = _export_counts(exports, todos)
+    if name_list_sha256 is not None:
+        report["name_list_verified"] = True
+    if tasks is not None:
+        try:
+            report["tasks_export"] = task_export.write_tasks(archive, tasks_weeks, tasks)
+        except (ArchiveError, OSError):
+            raise ScoringError("tasks_export_failed") from None
+        report["exported_todos"] = _export_totals(tasks_weeks, len(tasks),
+                                                 sum(is_false for is_false, _ in todos.values()))
     return report
