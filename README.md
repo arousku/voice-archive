@@ -1,6 +1,19 @@
-# Voice Archive — build-ready starter (2026-11-01)
+# Voice Archive
 
-**Status:** implementation handoff, not a completed or validated application. Suitable for starting a new repository in Codex or Claude Code. This package is the *plan*; it does not include production code or real audio.
+## Open the Windows app
+
+With the existing WSL installation, open this checkout's `scripts` folder in Windows File Explorer and double-click **Voice Archive.cmd**. The title shows the active Archive. The default is `~/voice-archive-data`. For an Archive or restic repository configured in your Bash startup file, use the WSL CLI with that configuration.
+
+- Use **Import folder** to copy Kodak recordings. Use **Transcribe pending** to make local Transcriptions.
+- Select a recording for its Transcription and Items. Use **Play audio** for the Original or **Open reading page** to jump to audio from a Transcription segment.
+- **Suggest Items** uses the configured model. With `cloud = true`, eligible machine Transcriptions go to Privatemode after you confirm the action.
+- **Back up** writes a Snapshot to the configured encrypted restic repository. **Test restore** verifies a temporary restore.
+
+To find the launcher from WSL once, open the repository's `scripts` folder. You can reuse the launcher directly in Explorer.
+
+```bash
+explorer.exe "$(wslpath -w "$PWD/scripts")"
+```
 
 ## The one-sentence product
 
@@ -8,7 +21,7 @@
 
 The user's Kodak VRC550 is the primary recorder. Short Finnish voice recordings (sometimes English, sometimes mixed) eventually become a durable, searchable, private **life log + memory archive + action inbox**. Later, optional visual connections and reflection/voice letters can reuse the same data. Galaxy S24 and UpCloud are **deferred, optional capture/transport components**, not prerequisites.
 
-## Start here
+## Development setup
 
 1. Read `AGENTS.md` and `docs/01_PRODUCT_SCOPE.md`.
 2. Read `docs/02_IMPLEMENTATION_PLAN.md`, `docs/03_ARCHITECTURE_AND_DATA.md`, and `docs/04_TESTS_AND_ACCEPTANCE.md`.

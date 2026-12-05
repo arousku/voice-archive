@@ -1,6 +1,7 @@
 # HANDOFF (max 40 lines, 4 000 bytes; history in docs/LOG.md)
 
 Milestone: M5 real-use pilot started 2026-12-06. First review 2027-01-05. See the M5 checklist in the implementation plan.
+On Windows, double-click `scripts/Voice Archive.cmd` to use the existing workflow in one window.
 
 **High-priority follow-up — M4 Actions Inbox.** The separate Todo pass found 10/15 explicit Todos (target 11), with 16 false positives among 32 additions. Improve recall and reduce review work on the 30 tuning clips before opening the fresh holdout. See the M4 plan and LOG.
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
