@@ -1,15 +1,15 @@
 # HANDOFF (max 40 lines, 4 000 bytes; history in docs/LOG.md)
 
-Milestone: M4 local comparison stopped at the owner's request. 12 of 20 Items runs saved, 8 pending. No score.
+Milestone: M4 cloud extraction failed its recall mark. 20 of 20 cloud runs complete. Local comparison incomplete.
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
 1. `va review` (ADR 0007 APPROVED): R1, A1, A2, R3 merged (LOG 2026-12-04). R2 page parked.
 2. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
-4. Last `va backup`: 2026-12-04 22:30 EET, Snapshot d3e1b80d (covers `labels/excluded.txt` and `sample.jsonl`). `cloud` is back to false.
+4. Last `va backup`: 2026-12-04 22:30 EET, Snapshot d3e1b80d (covers `labels/excluded.txt` and `sample.jsonl`). `cloud` remains true by owner request.
 5. PR #10-#12 merged (834f470): restore-test log, ADR 0005 (t), `--pending` skip, C3 closed as designed.
-6. M4 gate (ADR 0005 (u) and (v)): clip 13 generated through three Ollama context shifts before the 10-minute timeout. See LOG 2026-12-05. Resume only on the owner's request. Verify the frozen Labels and Name list against the 12 saved runs. Run only the 8 pending test clips with cloud off. Save the local score before any separately approved cloud run.
+6. M4 gate (ADR 0005 (u) and (v)): cloud recall 3/15 explicit Todos, precision 25/44, date flags 0. Q9 export 6 Todos, 2 false positives, weekly rate open. The 12 local runs and cloud score are private in the State root. See LOG for paths. Round 2 is pending under Q13/Q18.
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
@@ -20,5 +20,5 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 - Windows lock and paths untested. The entry records no ctranslate2 version.
 - OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes; the note has the 7 185-byte copy).
 - OWNER: confirm the agent choices in LOG 2026-11-21 (M3 slice 2) and the 2FA code, `--again` and empty-text choices (s2d, s2e).
-- Build the second holdout only after a fail (Q13/Q18). Q9 weekly rate needs a known observation period. The Event time rules cover single recognized windows and can miss ranges and phrases inside a Span.
+- Q9 weekly rate needs a known observation period. The Event time rules cover single recognized windows and can miss ranges and phrases inside a Span.
 - Speakers merge: local diarization test (ADR 0004).
