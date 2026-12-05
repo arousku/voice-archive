@@ -166,6 +166,61 @@ class StoreTests(ItemsBase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)[0]["items_source"], "empty")
 
+    def summary_rows(self):
+        code, out, _ = self.run_cli("list", "--lines", "--archive", str(self.root))
+        self.assertEqual(code, 0)
+        return json.loads(out)
+
+    def test_lines_list_every_item_with_current_text_decision_and_flags(self):
+        self.assertEqual(self.summary_rows(), [])
+        self.run_items(FakeOllama(answer([TODO, MEMORY])))
+        record = self.read()
+        record["derived_items"][0].update(type="memo", summary="Phone Mikalle.", decision="edited",
+                                          model={"type": "todo", "other_name": None, "summary": TODO["summary"]})
+        record["derived_items"][1].update(decision="dismissed", summary=None, scene=True)
+        self.write(record)
+        before = self.path.read_bytes()
+        with mock.patch("voice_archive.verify.store.hash_file", side_effect=AssertionError("opened Original")):
+            edited, dismissed = self.summary_rows()
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(edited["record_id"], self.rec_id)
+        self.assertEqual((edited["item_id"], edited["type"], edited["summary"], edited["decision"]),
+                         ("it-1", "memo", "Phone Mikalle.", "edited"))
+        self.assertEqual(edited["model_summary"], TODO["summary"])
+        self.assertEqual(edited["span"], TODO["span"])
+        self.assertEqual(edited["flags"], [])
+        self.assertEqual(edited["topics"], "phone call, shopping")
+        self.assertEqual(edited["recorded_at_candidate"], record["time"]["recorded_at_candidate"])
+        self.assertIsInstance(edited["start"], float)
+        self.assertEqual(dismissed["decision"], "dismissed")
+        self.assertIsNone(dismissed["summary"])
+        self.assertIsNone(dismissed["model_summary"])
+        self.assertEqual(dismissed["flags"], ["unsure", "scene", "no line"])
+
+    def test_lines_mark_only_open_items_stale_after_a_newer_text_version(self):
+        self.run_items(FakeOllama(answer([TODO, MEMORY])))
+        record = self.read()
+        record["derived_items"][1]["decision"] = "accepted"
+        self.write(record)
+        self.assertEqual([row["flags"] for row in self.summary_rows()], [[], ["unsure"]])
+        based_on, shown = correct.prepare(self.archive, self.rec_id)
+        correct.add_correction(self.archive, self.rec_id, based_on, shown, "Korjattu teksti.")
+        todo, memory = self.summary_rows()
+        self.assertEqual(todo["flags"], ["stale"])
+        self.assertEqual(memory["flags"], ["unsure"])
+
+    def test_lines_skip_records_without_an_items_run_and_keep_undated_records(self):
+        self.run_items(FakeOllama(answer([TODO])))
+        record = self.read()
+        record["time"]["recorded_at_candidate"] = None
+        self.write(record)
+        [row] = self.summary_rows()
+        self.assertIsNone(row["recorded_at_candidate"])
+        del record["items_run"]
+        record["processing"]["items"] = "pending"
+        self.write(record)
+        self.assertEqual(self.summary_rows(), [])
+
     def test_a_good_answer_stores_items_the_run_and_the_state(self):
         [outcome] = self.run_items(FakeOllama(answer([TODO, MEMORY])))
         self.assertEqual((outcome.status, outcome.items), ("done", 2))

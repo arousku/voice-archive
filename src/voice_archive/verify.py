@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import migrate
+from . import correct, migrate
 from . import records as rec
 from . import store
 from .archive import Archive
@@ -63,6 +63,48 @@ def library_inventory(archive: Archive) -> list[dict]:
             "items_reviewed": reviewed,
         })
     return sorted(inventory, key=lambda row: row["id"])
+
+
+def lines_inventory(archive: Archive) -> list[dict]:
+    """Return one row per saved Item for the Summary lines tab. Prints private text; changes nothing.
+
+    Stale (GLOSSARY): an open Item from a run on a text version that a newer Correction replaced.
+    """
+    rows = []
+    for path in rec.record_files(archive):
+        try:
+            record = rec.load_record(path)
+        except rec.RecordError:
+            continue
+        run = record.get("items_run")
+        if record["schema_version"] != rec.RECORD_SCHEMA or run is None:
+            continue
+        texts = record["transcriptions"]
+        newest = correct.current_version(record)
+        current = newest is not None and run.get("transcription_id") == newest["id"]
+        gist = run.get("gist")
+        topics = gist if texts and run.get("transcription_id") == texts[-1]["id"] and isinstance(gist, str) else None
+        for item in record["derived_items"]:
+            decision = item.get("decision", "open")
+            flags = [name for name, on in (("unsure", item.get("unsure")), ("scene", item.get("scene")),
+                                           ("no line", item.get("summary") is None),
+                                           ("stale", decision == "open" and not current)) if on]
+            model = item.get("model") if decision == "edited" else None
+            rows.append({
+                "record_id": record["id"],
+                "item_id": item["id"],
+                "type": item["type"],
+                "summary": item.get("summary"),
+                "span": item["span"],
+                "start": item.get("start"),
+                "end": item.get("end"),
+                "recorded_at_candidate": record["time"].get("recorded_at_candidate"),
+                "decision": decision,
+                "flags": flags,
+                "topics": topics,
+                "model_summary": model.get("summary") if isinstance(model, dict) else None,
+            })
+    return rows
 
 
 def verify(archive: Archive) -> VerifyReport:

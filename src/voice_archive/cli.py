@@ -125,6 +125,9 @@ def cmd_list(args: argparse.Namespace) -> int:
     if args.library:
         print(json.dumps(verifier.library_inventory(archive), indent=2, ensure_ascii=False))
         return 0
+    if args.lines:
+        print(json.dumps(verifier.lines_inventory(archive), indent=2, ensure_ascii=False))
+        return 0
     report = verifier.verify(archive)
     if args.json:
         print(json.dumps(report.inventory, indent=2, ensure_ascii=False))
@@ -609,6 +612,8 @@ def build_parser() -> argparse.ArgumentParser:
     listing = lst.add_mutually_exclusive_group()
     listing.add_argument("--json", action="store_true", help="deterministic machine-readable inventory")
     listing.add_argument("--library", action="store_true", help="JSON library rows with private machine-written topics")
+    listing.add_argument("--lines", action="store_true",
+                         help="JSON rows of all Items with private Summary lines and Spans (prints text)")
     lst.set_defaults(func=cmd_list)
 
     ver = sub.add_parser("verify", help="check hashes and references, change nothing")
