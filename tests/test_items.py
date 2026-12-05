@@ -95,9 +95,11 @@ class StoreTests(ItemsBase):
         [row] = json.loads(out)
         self.assertEqual(row["id"], self.rec_id)
         self.assertEqual(row["gist"], "phone call, shopping")
+        self.assertEqual(row["item_counts"], {"todo": 1, "memo": 0, "memory": 0})
         self.assertNotIn(TODO["span"], out)
         _, plain, _ = self.run_cli("list", "--json", "--archive", str(self.root))
         self.assertNotIn("gist", json.loads(plain)[0])
+        self.assertNotIn("item_counts", json.loads(plain)[0])
 
         record = self.read()
         record["transcriptions"].append(dict(record["transcriptions"][0], id="tr-2"))
@@ -123,6 +125,17 @@ class StoreTests(ItemsBase):
         [row] = json.loads(old)
         self.assertEqual(row["id"], self.rec_id)
         self.assertIsNone(row["gist"])
+        self.assertEqual(row["item_counts"], {"todo": 0, "memo": 0, "memory": 0})
+
+    def test_library_counts_saved_edits_and_skips_dismissed_items(self):
+        self.run_items(FakeOllama(answer([TODO, MEMORY])))
+        record = self.read()
+        record["derived_items"][0].update(type="memo", decision="edited")
+        record["derived_items"][1]["decision"] = "dismissed"
+        self.write(record)
+        code, out, _ = self.run_cli("list", "--library", "--archive", str(self.root))
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)[0]["item_counts"], {"todo": 0, "memo": 1, "memory": 0})
 
     def test_a_good_answer_stores_items_the_run_and_the_state(self):
         [outcome] = self.run_items(FakeOllama(answer([TODO, MEMORY])))

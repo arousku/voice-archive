@@ -20,7 +20,7 @@ class VerifyReport:
 
 
 def library_inventory(archive: Archive) -> list[dict]:
-    """Return library rows with current machine-written topics, without opening Originals."""
+    """Return library rows with current topics and saved Item counts, without opening Originals."""
     inventory = []
     for path in rec.record_files(archive):
         try:
@@ -28,15 +28,22 @@ def library_inventory(archive: Archive) -> list[dict]:
         except rec.RecordError:
             continue
         gist = None
-        if record["schema_version"] == rec.RECORD_SCHEMA and record["transcriptions"]:
-            run = record.get("items_run") or {}
-            if run.get("transcription_id") == record["transcriptions"][-1]["id"] and isinstance(run.get("gist"), str):
-                gist = run["gist"]
+        counts = dict.fromkeys(("todo", "memo", "memory"), 0)
+        if record["schema_version"] == rec.RECORD_SCHEMA:
+            for item in record["derived_items"]:
+                kind = item.get("type")
+                if isinstance(kind, str) and kind in counts and item.get("decision") != "dismissed":
+                    counts[kind] += 1
+            if record["transcriptions"]:
+                run = record.get("items_run") or {}
+                if run.get("transcription_id") == record["transcriptions"][-1]["id"] and isinstance(run.get("gist"), str):
+                    gist = run["gist"]
         inventory.append({
             "id": record["id"],
             "first_imported_at": record["sources"][0]["imported_at"],
             "recorded_at_candidate": record["time"].get("recorded_at_candidate"),
             "gist": gist,
+            "item_counts": counts,
         })
     return sorted(inventory, key=lambda row: row["id"])
 

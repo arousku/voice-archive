@@ -35,8 +35,8 @@ catch {
 
 $form = New-Object Windows.Forms.Form
 $form.Text = 'Voice Archive'
-$form.ClientSize = [Drawing.Size]::new(970, 580)
-$form.MinimumSize = [Drawing.Size]::new(725, 460)
+$form.ClientSize = [Drawing.Size]::new(1050, 580)
+$form.MinimumSize = [Drawing.Size]::new(760, 460)
 $form.StartPosition = 'CenterScreen'
 $form.Font = [Drawing.Font]::new('Segoe UI', 10)
 $form.AutoScaleMode = 'Dpi'
@@ -66,7 +66,9 @@ $layout.Controls.Add($actions, 0, 1)
 $split = New-Object Windows.Forms.SplitContainer
 $split.Dock = 'Fill'
 $split.Size = [Drawing.Size]::new(920, 420)
-$split.SplitterDistance = 425
+$split.SplitterDistance = 545
+$split.Panel1MinSize = 470
+$split.Panel2MinSize = 230
 $split.SplitterWidth = 8
 $layout.Controls.Add($split, 0, 2)
 
@@ -78,9 +80,14 @@ $records.MultiSelect = $false
 $records.HideSelection = $false
 $records.ShowItemToolTips = $true
 $records.AccessibleName = 'Recordings'
-[void]$records.Columns.Add('Suggested topics', 225)
-[void]$records.Columns.Add('Recorded time (candidate)', 176)
-$records.Add_Resize({ $records.Columns[0].Width = [Math]::Max(155, $records.ClientSize.Width - 196) })
+[void]$records.Columns.Add('Suggested topics', 175)
+[void]$records.Columns.Add('Recorded time (candidate)', 168)
+$itemColumns = @('Todo', 'Memo', 'Memory')
+foreach ($name in $itemColumns) {
+    $width = if ($name -eq 'Memory') { 75 } else { 54 }
+    [void]$records.Columns.Add($name, $width, 'Right')
+}
+$records.Add_Resize({ $records.Columns[0].Width = [Math]::Max(94, $records.ClientSize.Width - 371) })
 
 $library = New-Object Windows.Forms.TableLayoutPanel
 $library.Dock = 'Fill'
@@ -120,6 +127,8 @@ $layout.Controls.Add($status, 0, 3)
 $script:pending = $null
 $script:archiveRoot = ''
 $script:libraryRows = @()
+$script:itemSort = ''
+$script:sortDescending = $true
 $script:buttons = @()
 $script:recordButtons = @()
 $script:refreshing = $false
@@ -202,6 +211,21 @@ function Show-Result([string]$Output, [int]$ExitCode) {
     if ($Output.Trim()) { $detail.Text = $Output.TrimEnd() -replace '\r?\n', [Environment]::NewLine }
 }
 
+function Sort-LibraryRows {
+    $order = @(
+        @{ Expression = 'recorded_at_candidate'; Descending = $true }
+        @{ Expression = 'first_imported_at'; Descending = $true }
+        'id'
+    )
+    if ($script:itemSort) {
+        $order = @(@{
+            Expression = { [int]$_.item_counts.($script:itemSort) }
+            Descending = $script:sortDescending
+        }) + $order
+    }
+    $script:libraryRows = @($script:libraryRows | Sort-Object -Property $order)
+}
+
 function Show-LibraryRows([switch]$SearchChanged) {
     $selected = Selected-Id
     $query = $search.Text.Trim()
@@ -221,6 +245,7 @@ function Show-LibraryRows([switch]$SearchChanged) {
             $item.Tag = $row.id
             $item.ToolTipText = "$topics`r`n$($row.id)"
             [void]$item.SubItems.Add($date)
+            foreach ($name in $itemColumns) { [void]$item.SubItems.Add([string]$row.item_counts.($name.ToLowerInvariant())) }
             [void]$records.Items.Add($item)
             if ($row.id -eq $selected) { $item.Selected = $true }
         }
@@ -243,8 +268,8 @@ function Refresh-Records {
     Start-Va 'Load recordings' @('list', '--library') {
         param($output, $code)
         if ($code -ne 0) { Show-Result $output $code; return }
-        $script:libraryRows = @((ConvertFrom-Json -InputObject $output) |
-            Sort-Object recorded_at_candidate, first_imported_at -Descending)
+        $script:libraryRows = ConvertFrom-Json -InputObject $output
+        Sort-LibraryRows
         Show-LibraryRows
     }
 }
@@ -334,6 +359,24 @@ $records.Add_SelectedIndexChanged({
     if ($null -eq $script:pending -and -not $script:refreshing) { Show-Selection }
 })
 $records.Add_DoubleClick({ Play-Selection })
+$records.Add_ColumnClick({
+    param($sender, $event)
+    if ($event.Column -lt 2 -or $null -ne $script:pending) { return }
+    $type = $itemColumns[$event.Column - 2].ToLowerInvariant()
+    $script:sortDescending = $script:itemSort -ne $type -or -not $script:sortDescending
+    $script:itemSort = $type
+    for ($i = 0; $i -lt $itemColumns.Count; $i++) {
+        $name = $itemColumns[$i]
+        $header = $name
+        if ($name -ieq $type) {
+            $arrow = if ($script:sortDescending) { [char]0x2193 } else { [char]0x2191 }
+            $header += " $arrow"
+        }
+        $records.Columns[$i + 2].Text = $header
+    }
+    Sort-LibraryRows
+    Show-LibraryRows
+})
 $search.Add_TextChanged({
     if ($null -eq $script:pending -and $script:archiveRoot) { Show-LibraryRows -SearchChanged }
 })
