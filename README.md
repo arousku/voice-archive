@@ -5,6 +5,7 @@
 With the existing WSL installation, open this checkout's `scripts` folder in Windows File Explorer and double-click **Voice Archive.cmd**. The title shows the active Archive. The default is `~/voice-archive-data`. For an Archive or restic repository configured in your Bash startup file, use the WSL CLI with that configuration.
 
 - Use **Import folder** to copy Kodak recordings. Use **Transcribe pending** to make local Transcriptions.
+- The library shows **Suggested topics** from each current machine-written gist. Search by topic, recorded date or Record ID. A recording stays in the list when it has no saved topics.
 - Select a recording for its Transcription and Items. Use **Play audio** for the Original or **Open reading page** to jump to audio from a Transcription segment.
 - **Suggest Items** uses the configured model. With `cloud = true`, eligible machine Transcriptions go to Privatemode after you confirm the action. The launcher can use an installed NVM default when system Node is older than 22.
 - **Back up** writes a Snapshot to the configured encrypted restic repository. **Test restore** verifies a temporary restore.

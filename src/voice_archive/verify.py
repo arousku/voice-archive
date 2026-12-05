@@ -19,6 +19,28 @@ class VerifyReport:
     inventory: list[dict] = field(default_factory=list)
 
 
+def library_inventory(archive: Archive) -> list[dict]:
+    """Return library rows with current machine-written topics, without opening Originals."""
+    inventory = []
+    for path in rec.record_files(archive):
+        try:
+            record = rec.load_record(path)
+        except rec.RecordError:
+            continue
+        gist = None
+        if record["schema_version"] == rec.RECORD_SCHEMA and record["transcriptions"]:
+            run = record.get("items_run") or {}
+            if run.get("transcription_id") == record["transcriptions"][-1]["id"] and isinstance(run.get("gist"), str):
+                gist = run["gist"]
+        inventory.append({
+            "id": record["id"],
+            "first_imported_at": record["sources"][0]["imported_at"],
+            "recorded_at_candidate": record["time"].get("recorded_at_candidate"),
+            "gist": gist,
+        })
+    return sorted(inventory, key=lambda row: row["id"])
+
+
 def verify(archive: Archive) -> VerifyReport:
     report = VerifyReport()
     referenced: set[Path] = set()

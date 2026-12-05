@@ -122,6 +122,9 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 def cmd_list(args: argparse.Namespace) -> int:
     archive = arch.open_archive(_require_root(args))
+    if args.library:
+        print(json.dumps(verifier.library_inventory(archive), indent=2, ensure_ascii=False))
+        return 0
     report = verifier.verify(archive)
     if args.json:
         print(json.dumps(report.inventory, indent=2, ensure_ascii=False))
@@ -573,7 +576,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     lst = sub.add_parser("list", help="list records")
     _archive_arg(lst)
-    lst.add_argument("--json", action="store_true", help="deterministic machine-readable inventory")
+    listing = lst.add_mutually_exclusive_group()
+    listing.add_argument("--json", action="store_true", help="deterministic machine-readable inventory")
+    listing.add_argument("--library", action="store_true", help="JSON library rows with private machine-written topics")
     lst.set_defaults(func=cmd_list)
 
     ver = sub.add_parser("verify", help="check hashes and references, change nothing")

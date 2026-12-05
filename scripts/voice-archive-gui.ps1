@@ -66,7 +66,7 @@ $layout.Controls.Add($actions, 0, 1)
 $split = New-Object Windows.Forms.SplitContainer
 $split.Dock = 'Fill'
 $split.Size = [Drawing.Size]::new(920, 420)
-$split.SplitterDistance = 350
+$split.SplitterDistance = 425
 $split.SplitterWidth = 8
 $layout.Controls.Add($split, 0, 2)
 
@@ -76,10 +76,31 @@ $records.View = 'Details'
 $records.FullRowSelect = $true
 $records.MultiSelect = $false
 $records.HideSelection = $false
+$records.ShowItemToolTips = $true
 $records.AccessibleName = 'Recordings'
-[void]$records.Columns.Add('Recorded time (candidate)', 180)
-[void]$records.Columns.Add('Record ID', 155)
-$split.Panel1.Controls.Add($records)
+[void]$records.Columns.Add('Suggested topics', 225)
+[void]$records.Columns.Add('Recorded time (candidate)', 176)
+$records.Add_Resize({ $records.Columns[0].Width = [Math]::Max(155, $records.ClientSize.Width - 196) })
+
+$library = New-Object Windows.Forms.TableLayoutPanel
+$library.Dock = 'Fill'
+$library.RowCount = 3
+$library.ColumnCount = 1
+[void]$library.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Percent', 100))
+[void]$library.RowStyles.Add([Windows.Forms.RowStyle]::new('Absolute', 23))
+[void]$library.RowStyles.Add([Windows.Forms.RowStyle]::new('Absolute', 34))
+[void]$library.RowStyles.Add([Windows.Forms.RowStyle]::new('Percent', 100))
+$split.Panel1.Controls.Add($library)
+
+$searchLabel = New-Object Windows.Forms.Label
+$searchLabel.Text = 'Search &topics, dates or Record IDs'
+$searchLabel.AutoSize = $true
+$library.Controls.Add($searchLabel, 0, 0)
+$search = New-Object Windows.Forms.TextBox
+$search.Dock = 'Fill'
+$search.AccessibleName = 'Search topics, dates or Record IDs'
+$library.Controls.Add($search, 0, 1)
+$library.Controls.Add($records, 0, 2)
 
 $detail = New-Object Windows.Forms.TextBox
 $detail.Multiline = $true
@@ -98,6 +119,7 @@ $layout.Controls.Add($status, 0, 3)
 
 $script:pending = $null
 $script:archiveRoot = ''
+$script:libraryRows = @()
 $script:buttons = @()
 $script:recordButtons = @()
 $script:refreshing = $false
@@ -120,6 +142,7 @@ function Selected-Id {
 function Update-Actions {
     $idle = $null -eq $script:pending -and $script:archiveRoot
     $records.Enabled = $idle
+    $search.Enabled = $idle
     foreach ($button in $script:buttons) { $button.Enabled = $idle }
     foreach ($button in $script:recordButtons) {
         $button.Enabled = $idle -and $records.SelectedItems.Count -eq 1
@@ -157,33 +180,56 @@ function Show-Result([string]$Output, [int]$ExitCode) {
     if ($Output.Trim()) { $detail.Text = $Output.TrimEnd() -replace '\r?\n', [Environment]::NewLine }
 }
 
+function Show-LibraryRows([switch]$SearchChanged) {
+    $selected = Selected-Id
+    $query = $search.Text.Trim()
+    $script:refreshing = $true
+    $records.BeginUpdate()
+    try {
+        $records.Items.Clear()
+        foreach ($row in $script:libraryRows) {
+            $date = if ($row.recorded_at_candidate) {
+                ([string]$row.recorded_at_candidate).Substring(0, 16).Replace('T', ' ')
+            } else { 'Unknown' }
+            $gist = ([string]$row.gist -replace '\s+', ' ').Trim()
+            $text = "$gist $date $($row.id)"
+            if ($text.IndexOf($query, [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
+            $topics = if ($gist) { $gist } else { 'No topics saved' }
+            $item = [Windows.Forms.ListViewItem]::new($topics)
+            $item.Tag = $row.id
+            $item.ToolTipText = "$topics`r`n$($row.id)"
+            [void]$item.SubItems.Add($date)
+            [void]$records.Items.Add($item)
+            if ($row.id -eq $selected) { $item.Selected = $true }
+        }
+    } finally {
+        $records.EndUpdate()
+        $script:refreshing = $false
+    }
+    $status.Text = if ($query) { "$($records.Items.Count) matching recordings" } else { "$($records.Items.Count) recordings" }
+    if ($script:libraryRows.Count -eq 0) {
+        $detail.Text = 'Import a folder to add your first recordings.'
+    } elseif ($query -and $records.Items.Count -eq 0) {
+        $detail.Text = 'No recordings match. Try another search or clear the search box.'
+    } elseif (($SearchChanged -or $selected) -and -not (Selected-Id)) {
+        $detail.Text = 'Select a recording to see its Transcription and Items.'
+    }
+    Update-Actions
+}
+
 function Refresh-Records {
-    Start-Va 'Load recordings' @('list', '--json') {
+    Start-Va 'Load recordings' @('list', '--library') {
         param($output, $code)
         if ($code -ne 0) { Show-Result $output $code; return }
-        $selected = Selected-Id
-        $rows = ConvertFrom-Json -InputObject $output
-        $script:refreshing = $true
-        $records.BeginUpdate()
-        try {
-            $records.Items.Clear()
-            foreach ($row in ($rows | Sort-Object recorded_at_candidate, first_imported_at -Descending)) {
-                $date = if ($row.recorded_at_candidate) {
-                    ([string]$row.recorded_at_candidate).Substring(0, 16).Replace('T', ' ')
-                } else { 'Unknown' }
-                $item = [Windows.Forms.ListViewItem]::new($date)
-                $item.Tag = $row.id
-                [void]$item.SubItems.Add($row.id)
-                [void]$records.Items.Add($item)
-                if ($row.id -eq $selected) { $item.Selected = $true }
-            }
-        } finally {
-            $records.EndUpdate()
-            $script:refreshing = $false
-        }
-        $status.Text = "$($records.Items.Count) recordings"
-        if ($records.Items.Count -eq 0) { $detail.Text = 'Import a folder to add your first recordings.' }
+        $script:libraryRows = @((ConvertFrom-Json -InputObject $output) |
+            Sort-Object recorded_at_candidate, first_imported_at -Descending)
+        Show-LibraryRows
     }
+}
+
+function Show-ResultAndRefresh([string]$Output, [int]$ExitCode) {
+    Show-Result $Output $ExitCode
+    if ($ExitCode -eq 0) { Refresh-Records }
 }
 
 function Show-Selection {
@@ -223,18 +269,16 @@ Add-Action $toolbar 'Import folder...' {
     Start-Wsl 'Open import folder' @('wslpath', '-a', '-u', $folder) {
         param($output, $code)
         if ($code -ne 0) { Show-Result $output $code; return }
-        Start-Va 'Import recordings' @('import', $output.Trim(), '--device', 'kodak-vrc550') {
-            param($summary, $result)
-            Show-Result $summary $result
-            if ($result -eq 0) { Refresh-Records }
-        }
+        Start-Va 'Import recordings' @('import', $output.Trim(), '--device', 'kodak-vrc550') ${function:Show-ResultAndRefresh}
     }
 }
-Add-Action $toolbar 'Transcribe pending' { Start-Va 'Transcribe pending' @('transcribe', '--pending') ${function:Show-Result} }
+Add-Action $toolbar 'Transcribe pending' {
+    Start-Va 'Transcribe pending' @('transcribe', '--pending') ${function:Show-ResultAndRefresh}
+}
 Add-Action $toolbar 'Suggest Items...' {
     $prompt = 'If cloud is enabled in items.toml, this sends eligible machine Transcriptions to Privatemode. Continue with up to 3 pending Records?'
     if ([Windows.Forms.MessageBox]::Show($form, $prompt, 'Suggest Items', 'YesNo', 'Question', 'Button2') -eq 'Yes') {
-        Start-Va 'Suggest Items' @('items', '--pending', '--limit', '3') ${function:Show-Result}
+        Start-Va 'Suggest Items' @('items', '--pending', '--limit', '3') ${function:Show-ResultAndRefresh}
     }
 }
 Add-Action $toolbar 'Back up...' {
@@ -268,6 +312,9 @@ $records.Add_SelectedIndexChanged({
     if ($null -eq $script:pending -and -not $script:refreshing) { Show-Selection }
 })
 $records.Add_DoubleClick({ Play-Selection })
+$search.Add_TextChanged({
+    if ($null -eq $script:pending -and $script:archiveRoot) { Show-LibraryRows -SearchChanged }
+})
 
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 120

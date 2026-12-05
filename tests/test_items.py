@@ -87,6 +87,43 @@ class ItemsBase(ArchiveTestCase):
 
 
 class StoreTests(ItemsBase):
+    def test_library_includes_current_gist_without_hashing_or_exporting_the_transcription(self):
+        self.run_items(FakeOllama(answer([TODO])))
+        with mock.patch("voice_archive.verify.store.hash_file", side_effect=AssertionError("opened Original")):
+            code, out, _ = self.run_cli("list", "--library", "--archive", str(self.root))
+        self.assertEqual(code, 0)
+        [row] = json.loads(out)
+        self.assertEqual(row["id"], self.rec_id)
+        self.assertEqual(row["gist"], "phone call, shopping")
+        self.assertNotIn(TODO["span"], out)
+        _, plain, _ = self.run_cli("list", "--json", "--archive", str(self.root))
+        self.assertNotIn("gist", json.loads(plain)[0])
+
+        record = self.read()
+        record["transcriptions"].append(dict(record["transcriptions"][0], id="tr-2"))
+        self.write(record)
+        _, stale, _ = self.run_cli("list", "--library", "--archive", str(self.root))
+        self.assertIsNone(json.loads(stale)[0]["gist"])
+
+    def test_library_keeps_older_records_and_ignores_a_non_string_gist(self):
+        self.run_items(FakeOllama(answer()))
+        record = self.read()
+        record["items_run"]["gist"] = {"unrecognized": "private value"}
+        self.write(record)
+        code, malformed, _ = self.run_cli("list", "--library", "--archive", str(self.root))
+        self.assertEqual(code, 0)
+        self.assertIsNone(json.loads(malformed)[0]["gist"])
+
+        record["schema_version"] = 2
+        del record["transcriptions"]
+        del record["items_run"]
+        self.write(record)
+        code, old, _ = self.run_cli("list", "--library", "--archive", str(self.root))
+        self.assertEqual(code, 0)
+        [row] = json.loads(old)
+        self.assertEqual(row["id"], self.rec_id)
+        self.assertIsNone(row["gist"])
+
     def test_a_good_answer_stores_items_the_run_and_the_state(self):
         [outcome] = self.run_items(FakeOllama(answer([TODO, MEMORY])))
         self.assertEqual((outcome.status, outcome.items), ("done", 2))
