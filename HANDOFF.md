@@ -9,7 +9,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
 4. Last `va backup`: 2026-12-04 22:30 EET, Snapshot d3e1b80d (covers `labels/excluded.txt` and `sample.jsonl`). `cloud` is back to false.
 5. PR #10-#12 merged (834f470): restore-test log, ADR 0005 (t), `--pending` skip, C3 closed as designed.
-6. M4 gate (ADR 0005 (u) and (v)): resume only on the owner's request. Verify the frozen Labels and Name list against the 12 saved runs. Run only the 8 pending test clips with cloud off. Save the full local score before any separately approved cloud run. See LOG 2026-12-05 and README.
+6. M4 gate (ADR 0005 (u) and (v)): clip 13 generated through three Ollama context shifts before the 10-minute timeout. See LOG 2026-12-05. Resume only on the owner's request. Verify the frozen Labels and Name list against the 12 saved runs. Run only the 8 pending test clips with cloud off. Save the local score before any separately approved cloud run.
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed, Whisper large-v3 stays (LOG 2026-12-02).
