@@ -6,7 +6,7 @@ With the existing WSL installation, open this checkout's `scripts` folder in Win
 
 - Use **Import folder** to copy Kodak recordings. Use **Transcribe pending** to make local Transcriptions.
 - Select a recording for its Transcription and Items. Use **Play audio** for the Original or **Open reading page** to jump to audio from a Transcription segment.
-- **Suggest Items** uses the configured model. With `cloud = true`, eligible machine Transcriptions go to Privatemode after you confirm the action.
+- **Suggest Items** uses the configured model. With `cloud = true`, eligible machine Transcriptions go to Privatemode after you confirm the action. The launcher can use an installed NVM default when system Node is older than 22.
 - **Back up** writes a Snapshot to the configured encrypted restic repository. **Test restore** verifies a temporary restore.
 
 To find the launcher from WSL once, open the repository's `scripts` folder. You can reuse the launcher directly in Explorer.

@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -42,6 +43,38 @@ class VaLauncherTests(unittest.TestCase):
             r = run_va(["list"], {"VOICE_ARCHIVE_ROOT": tmp})
             # A folder that is no Archive gives a clear error, not "no archive root".
             self.assertNotIn("no archive root", r.stderr)
+
+    def test_items_uses_nvm_default_when_wsl_path_has_old_node(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            launcher = root / "scripts" / "va"
+            launcher.parent.mkdir()
+            shutil.copy2(VA, launcher)
+            home = root / "home"
+            nvm = home / ".nvm"
+            system = root / "system"
+            for folder in (system, nvm / "bin", root / ".venv" / "bin"):
+                folder.mkdir(parents=True)
+            for name in ("bash", "dirname", "readlink"):
+                (system / name).symlink_to(shutil.which(name))
+            for file, version in ((system / "node", "v18.19.1"), (nvm / "bin" / "node", "v26.12.1")):
+                file.write_text(f"#!/bin/bash\nprintf '%s\\n' {version}\n", encoding="utf-8")
+                file.chmod(0o700)
+            (nvm / "nvm.sh").write_text(
+                'nvm() { [ "$*" = "which default" ] && printf "%s\\n" "$NVM_DIR/bin/node"; }\n',
+                encoding="utf-8",
+            )
+            cli = root / ".venv" / "bin" / "voice-archive"
+            cli.write_text("#!/bin/bash\nexec node --version\n", encoding="utf-8")
+            cli.chmod(0o700)
+            decoy = nvm / "bin" / "voice-archive"
+            decoy.write_text("#!/bin/bash\nexit 99\n", encoding="utf-8")
+            decoy.chmod(0o700)
+            env = {"HOME": str(home), "PATH": str(system), "NVM_DIR": str(nvm)}
+            result = run_va(["items", "--pending"], env, exe=launcher)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), "v26.12.1")
+            self.assertEqual(run_va(["list"], env, exe=launcher).stdout.strip(), "v18.19.1")
 
 
 if __name__ == "__main__":
