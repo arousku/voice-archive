@@ -16,7 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Callable
 
 from . import cloud as cloud_mod
@@ -666,11 +666,14 @@ def newest_transcription(record: dict) -> dict | None:
     return record["transcriptions"][-1] if record["transcriptions"] else None
 
 
-def select_pending(archive: Archive, limit: int | None = None, cloud_on: bool = False) -> list[str]:
+def select_pending(archive: Archive, limit: int | None = None, cloud_on: bool = False, *,
+                   keep_unread_before: date | None = None, label_excluded: frozenset[str] = frozenset(),
+                   held_test: frozenset[str] = frozenset()) -> list[str]:
     """Ids of Records with a `done` Transcription and `processing.items` pending, in file order.
 
     With the switch on, `retry_cloud` Records count too (plan Q2), but not one with a decided Item:
     `run_items` would skip it on every run (ADR 0007 Q5), so `--pending` must not select it.
+    A cutoff preserves older unread Records that may still serve as a holdout.
     """
     wanted = ("pending", "retry_cloud") if cloud_on else ("pending",)
     ids = []
@@ -678,13 +681,26 @@ def select_pending(archive: Archive, limit: int | None = None, cloud_on: bool = 
         try:
             record = rec.load_record(path)
         except rec.RecordError:
+            if keep_unread_before is not None:
+                raise ArchiveError(f"{path.stem}: cannot check holdout eligibility") from None
             ids.append(path.stem)  # reported as an error per Record, so the run cannot look clean
             continue
         processing = record["processing"]
         state = processing.get("items")
         if processing.get("transcription") == "done" and state in wanted:
+            if record["id"] in held_test:
+                continue
             if state == "retry_cloud" and _decided(record):
                 continue
+            if keep_unread_before is not None and record["id"] not in label_excluded and not record.get("items_run"):
+                try:
+                    first_import = datetime.fromisoformat(record["sources"][0]["imported_at"])
+                    if first_import.utcoffset() is None:
+                        raise ValueError
+                except (TypeError, ValueError):
+                    raise ArchiveError(f"{record['id']}: cannot check first Import occurrence") from None
+                if first_import.date() < keep_unread_before:
+                    continue
             ids.append(record["id"])
     return ids[:limit] if limit is not None else ids
 

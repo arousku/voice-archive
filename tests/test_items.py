@@ -14,7 +14,7 @@ from io import BytesIO
 from unittest import mock
 
 from voice_archive import archive as arch
-from voice_archive import correct, importer, items, records
+from voice_archive import correct, importer, items, records, sampling
 from voice_archive import name_list as names
 
 from .base import EET, ArchiveTestCase
@@ -557,6 +557,44 @@ class CliTests(ItemsBase):
         code, out, _ = self.cli("--pending", "--limit", "1", client=FakeOllama(answer([])))
         self.assertEqual(code, 0)
         self.assertIn("1 Record(s), local model qwen3:14b", out)
+
+    def test_batch_keeps_pre_pilot_unread_records_unless_excluded(self):
+        record = self.read()
+        record["sources"].append(dict(record["sources"][0], imported_at="2026-12-07T10:00:00+02:00"))
+        self.write(record)
+        args = ("--pending", "--keep-unread-before", "2026-12-06")
+        code, out, _ = self.cli(*args)
+        self.assertEqual(code, 0)
+        self.assertIn("0 Record(s) to run", out)
+        self.assertEqual(self.read()["processing"]["items"], "pending")
+
+        folder = sampling.labels_folder(self.archive)
+        folder.mkdir()
+        (folder / sampling.EXCLUDED_NAME).write_text(self.rec_id + "\n", encoding="utf-8")
+        code, out, _ = self.cli(*args, client=FakeOllama(answer()))
+        self.assertEqual(code, 0)
+        self.assertIn("1 done", out)
+
+    def test_batch_includes_a_record_first_imported_on_the_cutoff(self):
+        record = self.read()
+        record["sources"][0]["imported_at"] = "2026-12-06T00:01:00+02:00"
+        self.write(record)
+        code, out, _ = self.cli("--pending", "--keep-unread-before", "2026-12-06", client=FakeOllama(answer()))
+        self.assertEqual(code, 0)
+        self.assertIn("1 done", out)
+
+    def test_batch_keeps_a_new_explicitly_sampled_test_record(self):
+        record = self.read()
+        record["sources"][0]["imported_at"] = "2026-12-07T10:00:00+02:00"
+        self.write(record)
+        folder = sampling.labels_folder(self.archive)
+        folder.mkdir()
+        (folder / sampling.FILE_NAME).write_text(
+            json.dumps({"id": self.rec_id, "group": "test"}) + "\n", encoding="utf-8")
+        code, out, _ = self.cli("--pending", "--keep-unread-before", "2026-12-06")
+        self.assertEqual(code, 0)
+        self.assertIn("0 Record(s) to run", out)
+        self.assertEqual(self.read()["processing"]["items"], "pending")
 
 
 class ShowTests(ItemsBase):

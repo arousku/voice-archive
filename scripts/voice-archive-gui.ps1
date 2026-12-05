@@ -123,6 +123,7 @@ $script:libraryRows = @()
 $script:buttons = @()
 $script:recordButtons = @()
 $script:refreshing = $false
+$pilotStart = '2026-12-06'
 
 function Add-Action($Panel, [string]$Label, [scriptblock]$Handler, [switch]$NeedsRecord) {
     $button = New-Object Windows.Forms.Button
@@ -149,7 +150,7 @@ function Update-Actions {
     }
 }
 
-function Start-Wsl([string]$Label, [string[]]$Command, [scriptblock]$Complete) {
+function Start-Wsl([string]$Label, [string[]]$Command, [scriptblock]$Complete, [switch]$TrackItems) {
     if ($null -ne $script:pending) { return }
     $info = New-Object Diagnostics.ProcessStartInfo
     $info.FileName = [IO.Path]::Combine($env:SystemRoot, 'System32', 'wsl.exe')
@@ -164,16 +165,37 @@ function Start-Wsl([string]$Label, [string[]]$Command, [scriptblock]$Complete) {
     try {
         $process = [Diagnostics.Process]::Start($info)
         $script:pending = @{
-            Process = $process; Output = $process.StandardOutput.ReadToEndAsync()
+            Process = $process
+            Output = if ($TrackItems) { $process.StandardOutput.ReadLineAsync() } else { $process.StandardOutput.ReadToEndAsync() }
             Errors = $process.StandardError.ReadToEndAsync(); Complete = $Complete; Label = $Label
+            TrackItems = $TrackItems.IsPresent; Lines = [Text.StringBuilder]::new()
+            Total = 0; Finished = 0
         }
         $status.Text = "$Label in progress..."
         Update-Actions
     } catch { $status.Text = $_.Exception.Message }
 }
 
-function Start-Va([string]$Label, [string[]]$Arguments, [scriptblock]$Complete) {
-    Start-Wsl $Label (@('./scripts/va') + $Arguments) $Complete
+function Start-Va([string]$Label, [string[]]$Arguments, [scriptblock]$Complete, [switch]$TrackItems) {
+    Start-Wsl $Label (@('./scripts/va') + $Arguments) $Complete -TrackItems:$TrackItems
+}
+
+function Read-ItemsProgress($Job) {
+    while ($Job.Output -and $Job.Output.IsCompleted) {
+        $line = $Job.Output.GetAwaiter().GetResult()
+        if ($null -eq $line) {
+            $Job.Output = $null
+            return
+        }
+        [void]$Job.Lines.AppendLine($line)
+        if ($line -match '^(\d+) Record\(s\), ') {
+            $Job.Total = [int]$Matches[1]
+        } elseif ($line -match '^rec-[a-f0-9]{16}  ') {
+            $Job.Finished += 1
+        }
+        if ($Job.Total) { $status.Text = "Suggest Items: $($Job.Finished) of $($Job.Total) processed" }
+        $Job.Output = $Job.Process.StandardOutput.ReadLineAsync()
+    }
 }
 
 function Show-Result([string]$Output, [int]$ExitCode) {
@@ -276,9 +298,9 @@ Add-Action $toolbar 'Transcribe pending' {
     Start-Va 'Transcribe pending' @('transcribe', '--pending') ${function:Show-ResultAndRefresh}
 }
 Add-Action $toolbar 'Suggest Items...' {
-    $prompt = 'If cloud is enabled in items.toml, this sends eligible machine Transcriptions to Privatemode. Continue with up to 3 pending Records?'
+    $prompt = 'Process all pending recordings outside the reserved holdout? If cloud is enabled, eligible machine Transcriptions go to Privatemode.'
     if ([Windows.Forms.MessageBox]::Show($form, $prompt, 'Suggest Items', 'YesNo', 'Question', 'Button2') -eq 'Yes') {
-        Start-Va 'Suggest Items' @('items', '--pending', '--limit', '3') ${function:Show-ResultAndRefresh}
+        Start-Va 'Suggest Items' @('items', '--pending', '--keep-unread-before', $pilotStart) ${function:Show-ResultAndRefresh} -TrackItems
     }
 }
 Add-Action $toolbar 'Back up...' {
@@ -320,12 +342,20 @@ $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 120
 $timer.Add_Tick({
     $job = $script:pending
-    if ($null -eq $job -or -not $job.Process.HasExited -or
-        -not $job.Output.IsCompleted -or -not $job.Errors.IsCompleted) { return }
+    if ($null -eq $job) { return }
+    if ($job.TrackItems) {
+        try { Read-ItemsProgress $job }
+        catch {
+            $job.Output = $null
+            [void]$job.Lines.AppendLine('Could not read live progress.')
+        }
+        if ($job.Output) { return }
+    } elseif (-not $job.Output.IsCompleted) { return }
+    if (-not $job.Process.HasExited -or -not $job.Errors.IsCompleted) { return }
     $script:pending = $null
     try {
         $code = $job.Process.ExitCode
-        $output = $job.Output.GetAwaiter().GetResult()
+        $output = if ($job.TrackItems) { $job.Lines.ToString() } else { $job.Output.GetAwaiter().GetResult() }
         $errors = $job.Errors.GetAwaiter().GetResult()
         if ($code -ne 0 -and $errors.Trim()) { $output += [Environment]::NewLine + $errors }
         $status.Text = if ($code -eq 0) { "$($job.Label) complete" } else { "$($job.Label) failed (exit $code)" }

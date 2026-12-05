@@ -411,6 +411,8 @@ def cmd_items(args: argparse.Namespace) -> int:
         raise arch.ArchiveError("--pending takes no Record ids; use --again <id>")
     if args.again and args.limit is not None:
         raise arch.ArchiveError("--limit works only with --pending")
+    if args.again and args.keep_unread_before is not None:
+        raise arch.ArchiveError("--keep-unread-before works only with --pending")
     archive = arch.open_archive(_require_root(args))
     migrate.require_current_schema(archive, "items")
     config = cloud.load_config()
@@ -419,7 +421,19 @@ def cmd_items(args: argparse.Namespace) -> int:
     if backup_log.last_good_backup(archive.root, backup.configured_repo()) is None:
         print(backup.NOT_PROTECTED)
     if args.pending:
-        ids = items.select_pending(archive, args.limit, cloud_on=route is not None)
+        excluded = frozenset()
+        held_test = frozenset()
+        if args.keep_unread_before is not None:
+            folder = sampling.labels_folder(archive)
+            path = folder / sampling.EXCLUDED_NAME
+            if folder.is_symlink() or path.is_symlink() or path.exists():
+                excluded = frozenset(sampling.read_excluded(archive))
+            sample = folder / labels.SAMPLE_NAME
+            if sample.is_symlink() or sample.exists():
+                held_test = frozenset(labels.read_sample(archive)["test"])
+        ids = items.select_pending(archive, args.limit, cloud_on=route is not None,
+                                   keep_unread_before=args.keep_unread_before, label_excluded=excluded,
+                                   held_test=held_test)
     else:
         ids = items.select_all(archive) if args.all else args.ids
     if not ids:
@@ -652,6 +666,8 @@ def build_parser() -> argparse.ArgumentParser:
     itm.add_argument("--again", action="store_true", help="replace the stored Items (not when an Item has a decision)")
     itm.add_argument("--all", action="store_true", help="with --again: every Record")
     itm.add_argument("--limit", type=_positive_int, help="with --pending: at most N Records")
+    itm.add_argument("--keep-unread-before", type=_date, metavar="DATE",
+                     help="with --pending: keep older unread Records available for a holdout")
     itm.add_argument("--name-list-sha256", metavar="H", help="require the Name list with this SHA-256 before Items run")
     itm.set_defaults(func=cmd_items)
 
