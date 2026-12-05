@@ -1,6 +1,6 @@
 # HANDOFF (max 40 lines, 4 000 bytes; history in docs/LOG.md)
 
-Milestone: The automatic Actions Inbox is parked. Continue using the existing Items workflow.
+Milestone: M5 real-use pilot started 2026-12-06. First review 2027-01-05. See the M5 checklist in the implementation plan.
 
 **High-priority follow-up — M4 Actions Inbox.** The separate Todo pass found 10/15 explicit Todos (target 11), with 16 false positives among 32 additions. Improve recall and reduce review work on the 30 tuning clips before opening the fresh holdout. See the M4 plan and LOG.
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
@@ -9,7 +9,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 1. `va review` (ADR 0007 APPROVED): R1, A1, A2, R3 merged (LOG 2026-12-04). R2 page parked.
 2. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
 3. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
-4. Last `va backup`: 2026-12-04 22:30 EET, Snapshot d3e1b80d (covers `labels/excluded.txt` and `sample.jsonl`). `cloud` remains true by owner request.
+4. Pilot backup baseline: 2026-12-04 22:30 EET, Snapshot d3e1b80d. Archive changes followed. The active Archive and repository have no matching restore-test entry in the local log. `cloud` remains true by owner request.
 5. PR #10-#12 merged (834f470): restore-test log, ADR 0005 (t), `--pending` skip, C3 closed as designed.
 
 ## Decisions
