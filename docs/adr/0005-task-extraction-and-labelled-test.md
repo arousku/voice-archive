@@ -486,7 +486,7 @@ Status: **APPROVED** by the owner on 2026-12-05 ("y"). Docs only: no code, no ru
 
 ### Amendment 2026-12-07 (w): label rules and redo of the test labels after the review (owner grilling Q1-Q16)
 
-Status: **DRAFT**, waits for the owner's approval. Docs only: no code, no run. Written by a fresh session that read no Transcription and no label file, from the LOG entry "Owner grilling Q1-Q16 after the review" (2026-12-07, bcba970) only. Source: the review of 7 test clips on 2026-12-07 (4 of 7 FAIL); the owner accepted all 16 recommendations ("y"). The guide's text-label section gets the rule changes, marked "(draft, (w))", with made-up examples only.
+Status: **APPROVED** by the owner on 2026-12-07 ("approved, A"). Docs only: no code, no run. Written by a fresh session that read no Transcription and no label file, from the LOG entry "Owner grilling Q1-Q16 after the review" (2026-12-07, bcba970) only. Source: the review of 7 test clips on 2026-12-07 (4 of 7 FAIL); the owner accepted all 16 recommendations ("y"). The guide's text-label section gets the rule changes, marked "(w)", with made-up examples only.
 
 Label rules (into docs/labelling-guide.md):
 
@@ -498,7 +498,7 @@ Label rules (into docs/labelling-guide.md):
 - **Plans (Q10).** A plan for the family or the child that the speaker will carry out is a Todo.
 - **Appointments (Q11).** An appointment of the speaker is a Todo. Its time words are the due phrase.
 - **Due phrase outside the Span (Q12).** The due phrase may stand outside the Span: the nearest time words that fix this Todo's window.
-- **Open question for the owner (not in the entry).** The (v) Q21 table lists a request ("voitko ...") as explicit, but Q13 lists a question form as a softener. Reading A: a request in question form stays explicit; the softener covers other questions ("pitäiskö ...?"). Reading B: each question form is vague, "voitko ..." too. The guide keeps the (v) row until the owner decides. The answer is needed before the redo starts.
+- **Request in question form (owner choice A, 2026-12-07).** Not in the grilling entry: the (v) Q21 table lists a request ("voitko ...") as explicit, and Q13 lists a question form as a softener. A request in question form stays explicit. The question-form softener covers the other questions ("pitäiskö ...?"), which are vague. Reading B (each question form vague) was not chosen.
 
 Process:
 
