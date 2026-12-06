@@ -10,6 +10,8 @@ For the labelled test in ADR 0005 (amendment 2026-11-21). You label 30 clips. Us
 
 **Status: APPROVED by the owner on 2026-12-04 ("Yes"), with the four agent choices in LOG 2026-12-04.** Each reading run still needs its own approval. Written from GLOSSARY.md and this guide only, never from real text. All examples are made up.
 
+**ADR 0005 (w) is a DRAFT (2026-12-07).** Each rule marked "(draft, (w))" is not approved yet. Do not label with these rules before the owner approves (w).
+
 ### Before a reading run
 
 - The owner approves each reading run in chat (AGENTS.md). Text stays in the session. It never goes into the repo, LOG, HANDOFF, memory, chat narration or another LLM. Chat names ids and counts only.
@@ -28,7 +30,7 @@ For the labelled test in ADR 0005 (amendment 2026-11-21). You label 30 clips. Us
 |---|---|
 | **type** | `memory`, `todo` or `memo` (GLOSSARY) |
 | **span** | The exact Transcription text: copy it, do not fix it. The shortest piece that holds the whole item, usually one or two sentences. |
-| **due** | Todo only: the words for when, exactly as in the text ("huomenna"). Never a computed date. Empty when no time is said; "joskus" (sometime) is not a time. |
+| **due** | Todo only: the words for when, exactly as in the text ("huomenna"). Never a computed date. Empty when no time is said; "joskus" (sometime) is not a time. The due phrase can stand outside the span (draft, (w) Q12). |
 | **explicit** | Todo only: `explicit` or `vague` (below). |
 
 ### Rules
@@ -40,24 +42,36 @@ For the labelled test in ADR 0005 (amendment 2026-11-21). You label 30 clips. Us
 - One clip can hold several labels, of different types. One thing said twice is one label: use the clearest statement. Two different things are two labels.
 - A list is several things: "buy milk, bread and socks" is three Todos, one label each (ADR 0005 (v) Q16).
 - Talk the speaker marks as not to keep ("never mind, I don't want to remember this") gets no label: a Memo is a note the speaker wants to keep (ADR 0005 (v) Q19).
+- (draft, (w) Q10) A plan for the family or the child that the speaker will carry out is a Todo ("I take the child to swimming tomorrow").
+- (draft, (w) Q11) An appointment of the speaker is a Todo. Its time words are the due phrase.
 - Label what the text says. Do not repair a misheard word in your head to make an item. When you are not sure the words mean an item, give no label.
+- (draft, (w) Q2) A place with a garbled word is readable when the item still holds with that word treated as unknown. Then label it; the span keeps the garbled word. When the item does not hold without the word, the place is skipped and gets no label.
+- (draft, (w) Q14) A misspelt word that is clearly the same word is not a repair: label it, and copy the span as it is. To read a different word in its place is a repair: no label.
 
-### Explicit or vague, by the verb (ADR 0005 (v) Q21)
+### Explicit or vague, by the verb (ADR 0005 (v) Q21, (w) Q1, Q9, Q13)
+
+(draft, (w) Q1) A Todo is `explicit` only when it has a signal from the explicit row and no softener. Every other Todo is `vague`. A verb that is in neither row is vague (draft, (w) Q9).
 
 | Words (made up) | Value |
 |---|---|
-| "pitää / täytyy / on pakko" + verb (must), "muista ..." (remember to), "aion / ostan / soitan" (will), "haluan" + verb (I want to), a request ("voitko ...") | explicit |
+| "pitää / täytyy / on pakko / joutua" + verb (must; "joutua" is draft, (w) Q9), "muista ..." (remember to), "aion / ostan / soitan" (will), "haluan" + verb (I want to), a request ("voitko ...") | explicit |
 | "pitäisi / pitäis / kannattaisi" (should), "haluaisin" (would like), "voisi" (could), "ehkä" (maybe), a list of nouns with no verb | vague |
 
-"ehkä" next to a must-verb makes the Todo vague.
+(draft, (w) Q1) In a Todo, a first-person present verb ("soitan", "vien") is "will", so explicit. This rule sets the value only. It does not make a present action a Todo: "nyt laitan kupin tähän" is still no label. A plain imperative ("osta", "soita") is a request, so explicit.
+
+(draft, (w) Q13) Softeners, a closed list: "vaikka", "ehkä", "varmaan / varmaankin", "jos haluat / jos ehdit", "ajattelin että / mietin että", and a question form. A softener makes the Todo vague, also next to a must-verb. Degree words and time words ("vähän", "ainakin", "nopeasti") are not softeners.
+
+**Open question for the owner ((w), not decided).** A request in question form ("voitko ostaa maitoa?") is in the explicit row above, but a question form is also a softener (Q13). Reading A: a request in question form stays explicit; the question-form softener covers other questions ("pitäiskö ostaa maitoa?"). Reading B: each question form is vague, also "voitko ...". Until the owner decides, the explicit row stays as approved in (v).
 
 ### Due phrase (ADR 0005 (v) Q22)
 
 A due phrase is any words that fix a time window: a day, a date or a clock time ("huomenna", "perjantaina", "kolmelta"), or a week, a month, a season or a year ("ensi viikolla", "joulukuussa", "ennen joulua", "tänä vuonna"). Words with no fixed window are no due phrase: "joskus", "jossain vaiheessa", "pian", "myöhemmin".
 
+(draft, (w) Q12) The due phrase can stand outside the span. Use the nearest time words that fix the window of this Todo.
+
 ### When unsure
 
-Choose `vague` over `explicit`. Choose `memo` over `todo` when no later action is said. Choose no label over a guess, and count it under skipped when the cause is garbled text.
+Choose `vague` over `explicit`. Choose `memo` over `todo` when no later action is said. Choose no label over a guess, and count it under skipped when the cause is garbled text. (draft, (w) Q2) A garbled word alone does not make a place skipped: first test if the item holds with the word as unknown.
 
 ### Examples (made up)
 
@@ -70,6 +84,15 @@ Choose `vague` over `explicit`. Choose `memo` over `todo` when no later action i
 | "nyt laitan kupin tähän" | (no label: present action) | | | |
 | "osta maitoa, leipää" | todo + todo | osta maitoa / leipää | | explicit |
 | "huom huom kalppa sotki" | (no label: garbled; skipped 1) | | | |
+| (draft, (w)) "joudun viemään auton huoltoon" | todo | joudun viemään auton huoltoon | | explicit |
+| (draft, (w)) "ajattelin että soitan mummolle huomenna" | todo | ajattelin että soitan mummolle huomenna | huomenna | vague (softener) |
+| (draft, (w)) "pitää nopeasti käydä kaupassa" | todo | pitää nopeasti käydä kaupassa | | explicit ("nopeasti" is no softener) |
+| (draft, (w)) "vien lapsen huomenna uimaan" | todo | vien lapsen huomenna uimaan | huomenna | explicit |
+| (draft, (w)) "pitää mennä hammaslääkäriin torstaina" | todo | pitää mennä hammaslääkäriin torstaina | torstaina | explicit |
+| (draft, (w)) "perjantaina on synttärit. muista ostaa kakku" | todo | muista ostaa kakku | perjantaina | explicit |
+| (draft, (w)) "muista soittaa kalppa mummolle" | todo | muista soittaa kalppa mummolle | | explicit (item holds without "kalppa") |
+| (draft, (w)) "muista ostaa kalppa huomenna" | (no label: what to buy is unknown; skipped 1) | | | |
+| (draft, (w)) "muista ostaa maitpa" | todo | muista ostaa maitpa | | explicit (misspelt "maitoa") |
 
 ## Audio labels by the owner (parked)
 

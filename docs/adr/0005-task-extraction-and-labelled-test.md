@@ -483,3 +483,29 @@ Status: **APPROVED** by the owner on 2026-12-05 ("y"). Docs only: no code, no ru
 - **Explicit or vague (Q21).** Set by the verb, as in the guide table: must, remember to, will, I want to, and a request are explicit; should, would like, could, maybe, and a list of nouns with no verb are vague; "maybe" next to a must-verb is vague.
 - **Due phrase (Q22).** Any words that fix a time window (a day, a date, a clock time, a week, a month, a season, a year) are a due phrase; words with no fixed window ("joskus", "jossain vaiheessa", "pian", "myöhemmin") are not.
 - **One labeller (Q23).** One agent session writes all the test labels; there is no agreement check. The scores are read with this limit. The development labels were written before Q16, Q21 and Q22 and stay as written (LOG).
+
+### Amendment 2026-12-07 (w): label rules and redo of the test labels after the review (owner grilling Q1-Q16)
+
+Status: **DRAFT**, waits for the owner's approval. Docs only: no code, no run. Written by a fresh session that read no Transcription and no label file, from the LOG entry "Owner grilling Q1-Q16 after the review" (2026-12-07, bcba970) only. Source: the review of 7 test clips on 2026-12-07 (4 of 7 FAIL); the owner accepted all 16 recommendations ("y"). The guide's text-label section gets the rule changes, marked "(draft, (w))", with made-up examples only.
+
+Label rules (into docs/labelling-guide.md):
+
+- **Explicit or vague (Q1).** A Todo is explicit only with a listed explicit signal and no softener; else it is vague. In a Todo, a first-person present verb is "will" (explicit). A plain imperative is a request (explicit). This rule sets the value only: a present action is still not a Todo.
+- **Must row (Q9).** "joutua" joins the must row. Other unlisted verbs stay vague.
+- **Softeners (Q13).** A closed list: vaikka, ehkä, varmaan/varmaankin, jos haluat/jos ehdit, ajattelin että/mietin että, and a question form. A softener makes the Todo vague. Degree or time words (vähän, ainakin, nopeasti) are not softeners. This replaces the (v) Q21 line "maybe next to a must-verb is vague".
+- **Garbled places (Q2).** A place is readable when the item holds with a garbled word treated as unknown. Else it is skipped, with no label.
+- **Repair (Q14).** A misspelt but clearly same word is not a repair. A different word is a repair.
+- **Plans (Q10).** A plan for the family or the child that the speaker will carry out is a Todo.
+- **Appointments (Q11).** An appointment of the speaker is a Todo. Its time words are the due phrase.
+- **Due phrase outside the Span (Q12).** The due phrase may stand outside the Span: the nearest time words that fix this Todo's window.
+- **Open question for the owner (not in the entry).** The (v) Q21 table lists a request ("voitko ...") as explicit, but Q13 lists a question form as a softener. Reading A: a request in question form stays explicit; the softener covers other questions ("pitäiskö ...?"). Reading B: each question form is vague, "voitko ..." too. The guide keeps the (v) row until the owner decides. The answer is needed before the redo starts.
+
+Process:
+
+- **Stop rule (Q3).** Unchanged: the stop rule of the 2026-12-07 review entry in LOG stands.
+- **Order (Q4, Q16).** A fresh session that has read no real text writes (w) and the guide change from the LOG entry, with made-up examples only. The owner approves them. No label changes before that.
+- **Old test labels (Q5).** Then `labels/test.jsonl` moves to `labels/drafts/test-2026-12-07.jsonl` (mode 600, SHA-256 to LOG). The redo never opens it.
+- **Redo (Q6).** A fresh Opus 5.5 session at high effort labels all 20 test clips, after a new owner approval of that reading run.
+- **Second review (Q7, Q15).** A second fresh session reviews the same 7 ids by (a) a readable item with no label, (b) the (v) and (w) rules, (c) one account is one Memory and one thing said twice is one label. It relabels each failed clip, with a LOG line each. With 4 or more fails, the result goes to the owner; there is no second redo.
+- **Development labels (Q8).** They stay as written.
+- **Freeze.** After the second review: the freeze (SHA-256 of `test.jsonl` in LOG), then the owner runs `va backup`. No M4 gate scoring before that.
