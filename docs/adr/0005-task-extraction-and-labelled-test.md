@@ -509,3 +509,21 @@ Process:
 - **Second review (Q7, Q15).** A second fresh session reviews the same 7 ids by (a) a readable item with no label, (b) the (v) and (w) rules, (c) one account is one Memory and one thing said twice is one label. It relabels each failed clip, with a LOG line each. With 4 or more fails, the result goes to the owner; there is no second redo.
 - **Development labels (Q8).** They stay as written.
 - **Freeze.** After the second review: the freeze (SHA-256 of `test.jsonl` in LOG), then the owner runs `va backup`. No M4 gate scoring before that.
+
+### Amendment 2026-12-07 (x): one account is one episode (owner grilling Q1-Q9)
+
+Status: **DRAFT**, waits for the owner's approval. Docs only: no code, no run, no label change. Written by the session that did the (w) Q6 redo, from this grilling only, with made-up examples; it quotes no real text. Source: a side-agent note that the redo split some long recaps into several Memories, which point (c) of the second review could fail; the owner accepted all 9 recommendations ("y") before the second review started. The guide's text-label section gets the rules, marked "(x)".
+
+Label rules (into docs/labelling-guide.md):
+
+- **Reading (Q1).** "One account is one Memory" means one episode is one Memory. A recap of several episodes gives one Memory per episode. Reading B (a whole recap is one Memory) was not chosen. Reason: the gate counts an Item as a hit only when its Span covers at least 50% of the label Span ((u) Q4), so a label over a whole recap is close to unreachable.
+- **Episode (Q5).** A new episode starts when the text moves to another time or place and that part could stand alone as a short account. One continuous time and place is one episode, however many sentences; a comment or reaction inside it stays in it.
+- **Broken episode (Q6).** An episode that other talk breaks and the speaker picks up again is one Memory (one thing said twice is one label). The Span is its clearest unbroken piece.
+- **When unsure (Q7).** When it is not clear if two parts are one episode or two, write one Memory.
+
+Process:
+
+- **Record (Q2, Q3).** This amendment, the guide lines and a LOG entry, written by the redo session and approved by the owner, are committed before the second review. The second review reads (x) as part of its point (c).
+- **No label change now (Q4).** The redo session changes no test label for (x). Only the second review relabels, with a LOG line for each failed clip ((w) Q7).
+- **Scope (Q8).** The second review still checks the same 7 ids only. The other 13 test clips keep their labels, written to reading A.
+- **Development labels (Q9).** They stay as written ((w) Q8).

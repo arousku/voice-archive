@@ -12,6 +12,8 @@ For the labelled test in ADR 0005 (amendment 2026-11-21). You label 30 clips. Us
 
 **ADR 0005 (w) APPROVED by the owner on 2026-12-07 ("approved, A").** The rules marked "(w)" apply from the test-label redo on.
 
+**ADR 0005 (x) DRAFT, waits for the owner's approval.** The rules marked "(x)" apply from the second review (w) Q7 on.
+
 ### Before a reading run
 
 - The owner approves each reading run in chat (AGENTS.md). Text stays in the session. It never goes into the repo, LOG, HANDOFF, memory, chat narration or another LLM. Chat names ids and counts only.
@@ -41,6 +43,8 @@ For the labelled test in ADR 0005 (amendment 2026-11-21). You label 30 clips. Us
 - **explicit**: a clear commitment or request ("I will call", "please buy"). **vague**: an intention without a commitment ("I should sometime ...").
 - One clip can hold several labels, of different types. One thing said twice is one label: use the clearest statement. Two different things are two labels.
 - A list is several things: "buy milk, bread and socks" is three Todos, one label each (ADR 0005 (v) Q16).
+- ((x) Q1, Q5) One account is one episode. A new episode starts when the text moves to another time or place, and that part could stand alone as a short account. A recap of several episodes gives one Memory per episode. One continuous time and place stays one Memory, however many sentences it has; a comment or reaction inside it stays in it.
+- ((x) Q6) An episode that other talk breaks and the speaker picks up again is one Memory. The span is its clearest unbroken piece.
 - Talk the speaker marks as not to keep ("never mind, I don't want to remember this") gets no label: a Memo is a note the speaker wants to keep (ADR 0005 (v) Q19).
 - ((w) Q10) A plan for the family or the child that the speaker will carry out is a Todo ("I take the child to swimming tomorrow").
 - ((w) Q11) An appointment of the speaker is a Todo. Its time words are the due phrase.
@@ -71,7 +75,7 @@ A due phrase is any words that fix a time window: a day, a date or a clock time 
 
 ### When unsure
 
-Choose `vague` over `explicit`. Choose `memo` over `todo` when no later action is said. Choose no label over a guess, and count it under skipped when the cause is garbled text. ((w) Q2) A garbled word alone does not make a place skipped: first test if the item holds with the word as unknown.
+Choose `vague` over `explicit`. Choose `memo` over `todo` when no later action is said. Choose no label over a guess, and count it under skipped when the cause is garbled text. ((w) Q2) A garbled word alone does not make a place skipped: first test if the item holds with the word as unknown. ((x) Q7) When you cannot tell if two parts are one episode or two, write one Memory.
 
 ### Examples (made up)
 
@@ -95,6 +99,8 @@ Choose `vague` over `explicit`. Choose `memo` over `todo` when no later action i
 | ((w)) "muista ostaa maitpa" | todo | muista ostaa maitpa | | explicit (misspelt "maitoa") |
 | ((w)) "voitko hakea paketin?" | todo | voitko hakea paketin? | | explicit (request) |
 | ((w)) "pitäiskö hakea paketti?" | todo | pitäiskö hakea paketti? | | vague (question form) |
+| ((x)) "aamulla se söi puuron hyvin. päiväkodissa se kiipesi liukumäkeen" | memory + memory | aamulla se söi puuron hyvin. / päiväkodissa se kiipesi liukumäkeen | | (two episodes: time and place change) |
+| ((x)) "aamulla se söi puuron, sitten kaatoi maidon ja nauroi" | memory | the whole sentence | | (one episode) |
 
 ## Audio labels by the owner (parked)
 
