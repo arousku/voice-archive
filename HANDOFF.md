@@ -17,6 +17,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 - Backup, language, Correction and WER decisions: docs/LOG.md, ADR 0003-0005.
 
 ## Open gaps
+- Slice 5 (scoring): also print explicit-Todo and vague-Todo recall as counts beside the Q17 mark (all 31 Todos; 9 explicit). Pass mark unchanged; decided before any scoring.
 - Removal slice: align AGENTS.md "Keep original audio authoritative" with ADR 0002.
 - Windows lock and paths untested. The entry records no ctranslate2 version.
 - OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes; the note has the 7 185-byte copy).
