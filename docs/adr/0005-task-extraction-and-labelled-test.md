@@ -512,7 +512,7 @@ Process:
 
 ### Amendment 2026-12-07 (x): one account is one episode (owner grilling Q1-Q9)
 
-Status: **DRAFT**, waits for the owner's approval. Docs only: no code, no run, no label change. Written by the session that did the (w) Q6 redo, from this grilling only, with made-up examples; it quotes no real text. Source: a side-agent note that the redo split some long recaps into several Memories, which point (c) of the second review could fail; the owner accepted all 9 recommendations ("y") before the second review started. The guide's text-label section gets the rules, marked "(x)".
+Status: **APPROVED** by the owner on 2026-12-07 ("approved"). Docs only: no code, no run, no label change. Written by the session that did the (w) Q6 redo, from this grilling only, with made-up examples; it quotes no real text. Source: a side-agent note that the redo split some long recaps into several Memories, which point (c) of the second review could fail; the owner accepted all 9 recommendations ("y") before the second review started. The guide's text-label section gets the rules, marked "(x)".
 
 Label rules (into docs/labelling-guide.md):
 

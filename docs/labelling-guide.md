@@ -12,7 +12,7 @@ For the labelled test in ADR 0005 (amendment 2026-11-21). You label 30 clips. Us
 
 **ADR 0005 (w) APPROVED by the owner on 2026-12-07 ("approved, A").** The rules marked "(w)" apply from the test-label redo on.
 
-**ADR 0005 (x) DRAFT, waits for the owner's approval.** The rules marked "(x)" apply from the second review (w) Q7 on.
+**ADR 0005 (x) APPROVED by the owner on 2026-12-07 ("approved").** The rules marked "(x)" apply from the second review (w) Q7 on.
 
 ### Before a reading run
 
