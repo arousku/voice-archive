@@ -1824,6 +1824,15 @@ class CapitaliseNamesTests(TextFileTests):
                        "--text-file", self.write_texts({self.rec_id: "eilen soitin mikolle"}))
         self.assertIn("eilen soitin Mikolle", json.dumps(client.payloads[0], ensure_ascii=False))
 
+    def test_with_the_name_list_arm_the_model_gets_the_capitalised_text(self):
+        self.write_list()
+        client = FakeClient(answer([]))
+        code, _, err = self.run_trial(client, "--machine-text", "--prompt", "notes", "--name-list", "on",
+                                      "--capitalise-names",
+                                      "--text-file", self.write_texts({self.rec_id: "eilen soitin mikolle"}))
+        self.assertEqual(code, 0, err)
+        self.assertIn("eilen soitin Mikolle", json.dumps(client.payloads[0], ensure_ascii=False))
+
     def test_no_name_list_file_is_an_error(self):
         code, _, err = self.run_trial(never, "--machine-text", "--prompt", "notes", "--capitalise-names",
                                       "--text-file", self.write_texts({self.rec_id: "x"}))

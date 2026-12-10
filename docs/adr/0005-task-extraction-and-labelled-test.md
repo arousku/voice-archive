@@ -483,3 +483,106 @@ Status: **APPROVED** by the owner on 2026-12-05 ("y"). Docs only: no code, no ru
 - **Explicit or vague (Q21).** Set by the verb, as in the guide table: must, remember to, will, I want to, and a request are explicit; should, would like, could, maybe, and a list of nouns with no verb are vague; "maybe" next to a must-verb is vague.
 - **Due phrase (Q22).** Any words that fix a time window (a day, a date, a clock time, a week, a month, a season, a year) are a due phrase; words with no fixed window ("joskus", "jossain vaiheessa", "pian", "myöhemmin") are not.
 - **One labeller (Q23).** One agent session writes all the test labels; there is no agreement check. The scores are read with this limit. The development labels were written before Q16, Q21 and Q22 and stay as written (LOG).
+
+### Amendment 2026-12-10 (y): extra ASR trial round
+
+Status: **APPROVED** by the owner on 2026-12-10 ("yes"), with the 3-line margin and the holdout step added after a side-agent note. **RUN 2026-12-10: all arms FAIL** (agent marks, owner confirmed; LOG). Stage 1: G1 passed its name gate, E failed its WER gate. Stage 2: A +2 true lines over W, G1 +1 with a name change. Nothing adopted. Letter (y): (w) and (x) are on the unmerged branch `m4-gate-design`. Source: two read-only research runs (docs/research/asr-search-2026-12-10-agy.md, -codex.md) and the owner's choice of all three trials, with stage 2 on Privatemode. Plan: owner-approved plan of 2026-12-10 (LOG).
+
+Goal: test three ASR ideas not tried before. A pass adopts nothing; it only opens a new ADR. Whisper large-v3 stays the ASR of `va transcribe`; ADR 0006 does not change.
+
+- **Clips.** The 9 corrected clips of the 2026-12-01 ASR trials (the keys of that day's Aalto text file). These are tuning clips. The M4 holdout and the frozen test clips stay untouched. The Whisper arm is the stored Transcription.
+- **Stage 1, local only; the terminal shows ids and numbers, never text.**
+  - A: the stored Aalto 48L text + `Horizon-Labs/punctuation-restoration-small` (Apache-2.0; punctuation only, no change to words or case; plain transformers, no remote code).
+  - E: `GetmanY1/wav2vec2-large-ebranch-36l-fi-471k-finetuned` (Apache-2.0), same setup as the Aalto trial.
+  - G1: `GAIK-project/whisper-large-v3-fi-dialects`, revision `glossary` (Apache-2.0), converted to CTranslate2 float16, baseline setup, with `Sanasto: <capitalised Name list words>.` as `hotwords` and `condition_on_previous_text` false, so each window gets the prompt in the form the card names. G0: the same model without the list, reported only.
+  - Normalised WER and name hits (Sade, Markéta, Kasper, Maya) with `scripts/text_score.py`.
+- **Gates to stage 2, fixed now.** A goes. E goes, with the same punctuation, only if its WER is below the Aalto 48L result (61/363); then it replaces A. G1 goes only if it finds more names than Whisper (Sade 0/4, Markéta 0/1, Kasper 2/2, Maya 0/1) with at most one extra false name hit in total.
+- **Stage 2.** Arms W (Whisper), A or E (with Name list capitals), and G1 if it passed. At most 27 requests, text only (no audio, Record id or date; payloads checked before the send). Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list on, prompt `notes2`. The Privatemode gaps accepted under ADR 0006 apply. Outputs stay in mode-600 files in the State root.
+- **Judging.** The agent reads the texts, the Corrections and the answers for this task only. It marks every shown summary line true or not true (unsure = not true); the owner confirms only the non-true marks.
+- **Pass rule per arm, fixed now.** At least 75% of the shown summary lines true, at least 8 shown, no name or date change (owner grilling Q1/Q2 of 2026-12-01), and at least 3 more true lines than arm W (a margin, because 1-2 lines on 9 tuning clips is normal noise; ROVER passed on tuning clips and failed on the holdout). One run per arm, no prompt edit.
+- **After a pass.** A pass on these tuning clips is a hint, not proof. Before any adoption ADR, the arm gets a holdout test on fresh clips with no Correction and no LOG mention, set up as (q), with its rule fixed before the clips are picked.
+- **Downloads.** The agent may download the three models (about 6 GB in all, plus a CT2 conversion of about 3 GB) into the State root or the HF cache.
+
+### Amendment 2026-12-10 (z): GAIK glossary test on the (q) holdout clips
+
+Status: **APPROVED** by the owner on 2026-12-10 ("yes, approved"). **RUN 2026-12-10: FAIL** (agent marks, owner confirmed; LOG): G 7 of 12 true (58%) against W 9 of 14 (64%), with a name change. GAIK is closed. Source: owner, 2026-12-10, after (y): GAIK `glossary` found more names than Whisper but wrote the owner's name for "feature"; the owner asked to leave that name out, and has no new clips or time for new Corrections (LOG).
+
+Goal: check on clips not used for GAIK whether the glossary set-up of (y), without the owner's name, gives better summary lines than Whisper. A pass opens an adoption ADR only; it switches nothing.
+
+- **Clips.** The 12 holdout clips of (q) (LOG 2026-12-03, no spare): rec-f14bba14bf0123d9 rec-1c56ab2af739a7c8 rec-fa468ad6349e3454 rec-991751a2fd91d9e1 rec-fb443b88a066fda2 rec-29417befaefc0494 rec-6dcc2b7789b15b5e rec-44b37792fc614a48 rec-799aa2590bf47704 rec-fd4e01903a8413ae rec-15dc5a9f6237244f rec-3f6e211ca28dfed5. Each has one owner Correction. They were used once, for ROVER (q), and never for GAIK or a glossary. Short clips (5-60 s): long family clips are not covered.
+- **Arms.** W: the stored Whisper Transcription. G: `models/fi-gaik-glossary` with `whisper_ft_trial.py --glossary --glossary-skip Arttu` (27 Name list words; set-up as (y) G1). One ASR run.
+- **Stage 1, reported only.** Normalised WER, and hits of every capitalised Name list word against the Corrections; each extra hit counts as a false name. No gate: G goes to stage 2 whatever the numbers.
+- **Stage 2.** The chain of (y): Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list on, prompt `notes2`, with `--text-file` for G. 24 requests, text only (no audio, Record id or date; payloads checked before the send). The quality gate of `summary_trial.py` applies as in (y); a clip it stops gives no lines in both arms. The Privatemode gaps accepted under ADR 0006 apply. Outputs in mode-600 files in the State root.
+- **Judging.** As (y): the agent reads the texts, Corrections and answers for this task only and marks every shown summary line true or not true (unsure = not true; a name with one wrong letter or a missing accent is fine, a different name is a change); the owner confirms only the non-true marks. Not blind.
+- **Pass rule, fixed now.** G passes when all hold: at least 75% of its shown lines true; at least 8 shown; no name or date change; at least 3 more true lines than W. One run per arm, no prompt edit, no change of the skip list after stage 1.
+- **After.** Fail: GAIK is closed; the model folders may be deleted. Pass: an adoption ADR for the owner (what `va transcribe` would run, the Name list as glossary, long clips untested), before any code in `va`.
+
+### Amendment 2026-12-10 (aa): Chirp 3 text replay and three hosted ASR arms on the 17 clips
+
+Status: **APPROVED** by the owner on 2026-12-10 (grilling Q1-Q17, all accepted; Q5 changed to add OpenAI and Soniox; Q14 OpenRouter). **RUN 2026-12-11 (agent marks, owner confirmed; LOG): C PASS (21 of 25 true, +5 over W 16 of 20, 4 non-true); S FAIL (16 of 18, +0); O FAIL (15 of 20, a name insertion); M FAIL (14 of 20, name changes).** Changes during the run (owner): S ran in the EU region after approval; O ran without ZDR (OpenRouter offers no ZDR endpoint for `gpt-transcribe`). Source: docs/research/cloud-asr-2026-12-10.md. Privacy bar: (ab). Amendment (h) is replaced by arm O (gpt-4o-transcribe shuts down on 2027-02-26).
+
+Goal: compare four ASR texts against Whisper on the same chain and rule. A pass opens a holdout step only; it switches nothing.
+
+- **Clips.** The 17 clips of runs (e), (f), (g), (k) (`<State root>/summary-trials/pm-g/ids.txt`), all of them, as the original MP3 files (no conversion; largest 2.4 MiB). Tuning clips. rec-a6ed50e5dbc87e21 is left out of the counts.
+- **Arms.**
+  - W: the stored Whisper Transcription.
+  - C: the stored Chirp 3 text of run (g) (`chirp3-20261202-000312.json`). No upload.
+  - M: Gemini 3.5 Flash through OpenRouter (Responses API, `input_audio`), provider pinned to `google-vertex`; fixed prompt: transcribe word for word into standard written Finnish, Czech speech in Czech, no summary, no added words. Temperature 0.
+  - O: OpenAI `gpt-transcribe` through OpenRouter's `/api/v1/audio/transcriptions`, `provider.zdr = true`, language unset (automatic).
+  - S: Soniox `stt-async-v6`, direct, **EU region** (owner 2026-12-11: wait for the EU project request to be approved; no run in the default region), language hints fi and cs; each file and transcription deleted by API right after its clip. The owner pays the $10 minimum. S runs later than M and O; it is judged against the same W marks, because the chain does not change.
+  - No Name list, prompt words or terms in any ASR arm (run (z)). The LLM step keeps the Name list.
+- **Privacy, under (ab).** OpenRouter (OpenRouter, Inc., New York): input/output logging off (default); audio not kept beyond routing; no training; zero retention required for the OpenAI group; Safety Retention allowed for Google (Vertex keeps classifier-flagged prompts up to 90 days, no training; owner accepted in Q1). Soniox: no training on Customer Content; data deleted by API after each clip. Keys in mode-600 files in the State root.
+- **Order.** (1) W and C through the chain now. (2) Build: OpenRouter support for M and O, a Soniox script, tests with fake clients (no network). (3) One probe of M with a synthetic espeak clip of fictional text; no real audio is sent before it shows that Gemini 3.5 Flash accepts audio on OpenRouter. If it does not, M is dropped or moves to a direct Vertex project under a new amendment. (4) M, O, S on the 17 clips, then the same chain.
+- **Stage 1, reported only.** Normalised and strict WER against the Corrections; name hits for every capitalised Name list word (extra hits count as false names).
+- **Stage 2.** The chain of (y): Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list on, prompt `notes2`, `--text-file` for C, M, O, S. Text only, payloads checked before the send. W from step (1) is the baseline for all arms; the chain does not change between steps.
+- **Judging.** The agent marks every shown summary line against the Corrections; the owner confirms only the non-true marks.
+- **Pass rule per arm, fixed now.** At least 75% of the shown lines true; at least 8 shown; no name or date change; at least 3 more true lines than W; no more non-true lines than W. One run per arm, no prompt edit. Four new arms give four chances to win by luck: a pass means "go to holdout" only.
+- **After.** No pass: Chirp 3, Gemini, OpenAI and Soniox are closed. A pass: a holdout test on the 12 (q) clips under its own amendment, before any adoption ADR. ElevenLabs is closed under (ab).
+
+### Amendment 2026-12-10 (ab): privacy bar for one-off cloud ASR tests
+
+Status: **APPROVED** by the owner on 2026-12-10 ("eu-only is not necessary as long as no data is held by the company or used for model training"; "logging prompts for a week or two is not an issue as long as it's not held forever and used to train data").
+
+- For one-off cloud ASR tests, processing outside the EU/EEA is allowed. It replaces the EU-only default of the earlier ASR amendments for new tests.
+- The bar: (1) the provider's own terms say the audio and transcript are not used for training, by default or by an opt-out the owner sets before the test; (2) the provider keeps them for no time, or only for a stated, limited time (for example abuse monitoring of a week or two); terms that allow keeping them with no stated limit fail; (3) the terms accept a private individual.
+- Each test still needs its own lettered amendment with the owner's approval, naming the clause that meets the bar. Privatemode for the LLM step (ADR 0006) and AGENTS.md privacy defaults for the product do not change.
+- Seen against the bar (docs/research/cloud-asr-2026-12-10.md): OpenAI `/v1/audio/transcriptions` (retention "None", no training): meets it. Google Speech-to-Text / Chirp 3 (no logging by default): meets it. Vertex AI Gemini: abuse-logging period to be checked. ElevenLabs self-serve: fails (may keep content with no obligation to delete; trains by default unless opted out).
+
+### Amendment 2026-12-11 (ac): Chirp 3 holdout test on the (q) clips
+
+Status: **APPROVED** by the owner on 2026-12-11 ("yes"). **RUN 2026-12-11: FAIL** (agent marks; owner confirmed; LOG): C 9 of 15 true (60%), +0 over W, 6 non-true against W 5; one clip came back as a phrase-set loop. Chirp 3 is closed. Source: (aa) result (LOG 2026-12-11): the stored Chirp 3 text passed on the 17 tuning clips (21 of 25 true, +5 over W); (aa) and (y) require a holdout before any adoption ADR.
+
+Goal: check on clips never sent to Chirp 3 whether its text gives better summary lines than Whisper. A pass opens an adoption ADR only; it switches nothing.
+
+- **Clips.** The 12 (q) holdout clips (list in (z)). Each has one owner Correction. Used for ROVER (q) and GAIK (z); never sent to any cloud ASR. Short clips (5-60 s): long family clips stay untested.
+- **Arms.** W: the stored Whisper Transcription; its (z) stage 2 answers and owner-confirmed marks are reused (9 of 14 true, 5 non-true; same chain), so W sends nothing new. C: Chirp 3 with the set-up of run (g), unchanged: `scripts/chirp_asr_trial.py --vocab --send-audio`, Speech-to-Text V2, endpoint `eu-speech.googleapis.com`, location `eu`, `chirp_3`, `fi-FI`, ffmpeg FLAC pieces of 55 s at most, the capitalised Name list words (28, sha256 e5d7332e) as an inline phrase set. The phrase set is kept because the (aa) arm C text was made with it (the (aa) line "no Name list in any ASR arm" did not hold for C). Risk seen: in (z), a word list made GAIK write listed names for similar words; in (aa) stage 1 C had 2 extra "Mami" hits.
+- **Privacy, under (ab).** Google Speech-to-Text does not log audio or transcripts by default; the project does not opt in to data logging; no training without that opt-in. The owner makes a new Google Cloud project (Speech-to-Text API on, billing, no data logging) and a token in `<State root>/google.key` (mode 600: access token line 1, project id line 2). After the run the owner deletes the project; the agent deletes the key file. What leaves the machine: the audio of 12 clips (the owner's voice, a young child and others), the account details, the PC's IP address.
+- **Stage 1, reported only.** Normalised WER, and hits of every capitalised Name list word against the Corrections; extra hits count as false names.
+- **Stage 2.** The (y)/(z)/(aa) chain: Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list on, prompt `notes2`, `--text-file` for C. At most 12 requests, text only; payloads checked before the send (no Record id, no ISO date). A clip the quality gate stops gives no lines (in (z) W, rec-fb443b88a066fda2 was stopped).
+- **Judging.** As (aa): the agent reads texts, Corrections and answers for this task only and marks every shown summary line true or not true (unsure = not true; a name with one wrong letter or a missing accent is fine; a different or inserted name is a change); the owner confirms only the non-true marks. Not blind.
+- **Pass rule, fixed now.** C passes when all hold: at least 75% of its shown lines true; at least 8 shown; no name or date change; at least 3 more true lines than W (12 or more); no more non-true lines than W (5 or fewer). One run, no prompt edit, no change of the phrase set after stage 1.
+- **After.** Fail: Chirp 3 is closed; Whisper large-v3 stays. Pass: an adoption ADR for the owner (cloud ASR in `va transcribe` against the local-first default and ADR 0006, cost, a token that lasts an hour, long clips untested, Soniox as the privacy-clean second choice), before any code in `va`.
+
+### Amendment 2026-12-11 (ad): plain Chirp 3 (no phrase set) on the (q) clips
+
+Status: **APPROVED** by the owner on 2026-12-11 ("yes"). **RUN 2026-12-11: FAIL** (agent marks; owner confirmed; LOG): 10 of 13 true (77%), +1 over W, 3 non-true. Chirp 3 is closed. Source: owner, 2026-12-11, after the (ac) FAIL: "try without phrase set once more before giving soniox one more chance". In (ac), the phrase set caused a loop clip and a "Maija" line.
+
+- **Set-up.** As (ac), with one change: `scripts/chirp_asr_trial.py --send-audio` without `--vocab` (no phrase set). Same project `va-chirp-20261211` (new access token from the owner), endpoint `eu-speech.googleapis.com`, location `eu`, `chirp_3`, `fi-FI`, the same 12 (q) clips, the same chain, W reused from (z), the same judging.
+- **Pass rule, fixed now.** As (ac): at least 75% shown lines true; at least 8 shown; no name or date change; 12 or more true lines (W 9 + 3); 5 or fewer non-true lines. One run.
+- **Caveat.** The clips are no longer unseen for Chirp 3 ((ac) used them; the agent has read the (ac) Chirp lines). There are no other fresh clips with Corrections. A pass leads only to an adoption ADR draft that states this; a fail closes Chirp 3 for good.
+- **Privacy.** As (ac), under (ab). After the run the owner deletes the project; the agent deletes `google.key`.
+
+### Amendment 2026-12-11 (ae): Soniox holdout test on the (q) clips
+
+Status: **APPROVED** by the owner on 2026-12-11 ("yes"). **RUN 2026-12-11: FAIL** (agent marks, owner confirmed; LOG): 9 of 13 true (69%), +0 over W. Soniox is closed; the ASR search ends; Whisper large-v3 stays. Source: owner, 2026-12-11 ("draft soniox holdout"), after Chirp 3 closed. In (aa), Soniox S had the best normalised WER of the new arms (25.5% against Whisper 30.1%) and the fewest non-true lines (2 against W 4), but failed the +3 margin (16 true, like W).
+
+Goal: one more chance for Soniox on clips never sent to it. A pass opens an adoption ADR draft only; it switches nothing.
+
+- **Clips.** The 12 (q) clips (list in (z)). Never sent to Soniox; sent to Google in (ac) and (ad). The agent has read the Whisper, GAIK and Chirp lines of these clips, not any Soniox text.
+- **Arms.** W: reused from (z) (9 of 14 true, 5 non-true; owner-confirmed marks). S: `scripts/soniox_asr_trial.py --send-audio`, the (aa) set-up unchanged: `stt-async-v6`, host `api.eu.soniox.com` (EU project key, mode 600), language hints fi and cs, no context or terms, original MP3, file and transcription deleted after each clip.
+- **Stage 1, reported only.** Normalised WER and Name list hits (extra hits = false names).
+- **Stage 2.** The (y)/(z)/(aa) chain: Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list on, prompt `notes2`, `--text-file`. At most 12 requests, text only, payloads checked (no Record id, no ISO date).
+- **Judging.** As (ac): agent marks every shown line (unsure = not true; one wrong letter or a missing accent is fine; a different or inserted name is a change); the owner confirms only the non-true marks.
+- **Pass rule, fixed now.** At least 75% shown lines true; at least 8 shown; no name or date change; 12 or more true lines (W 9 + 3); 5 or fewer non-true lines. One run, no prompt edit.
+- **Privacy, under (ab).** Soniox: no training on Customer Content (terms section 4); EU processing and storage; deleted by API after each clip (30-day automatic deletion otherwise). After the run the owner may delete the EU project and key; the agent then deletes `soniox.key`.
+- **After.** Fail: Soniox is closed; Whisper large-v3 stays and the ASR search ends. Pass: an adoption ADR draft for the owner (cloud ASR in `va transcribe` against the local-first default and ADR 0006, cost about $0.10/h, long clips untested, numbers written as digits), before any code in `va`.
