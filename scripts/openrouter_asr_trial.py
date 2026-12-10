@@ -169,10 +169,17 @@ def run(argv: list[str], client=None, out=print) -> int:
             text, answer = transcribe(client, args.arm, args.probe_file.read_bytes())
             out(f"probe answer keys: {sorted(answer)}; model {answer.get('model')}; provider "
                 f"{answer.get('provider')}; status {answer.get('status')}")
-            if answer.get("id"):
-                info = client.generation(answer["id"])
-                out(f"probe served by: {info.get('provider_name')}; model {info.get('model')}")
             out(f"probe text: {text}")
+            if answer.get("id"):
+                for wait in (3, 10, 30, None):
+                    try:
+                        info = client.generation(answer["id"])
+                        break
+                    except TrialError as exc:
+                        if wait is None:
+                            raise
+                        time.sleep(wait)
+                out(f"probe served by: {info.get('provider_name')}; model {info.get('model')}")
             return 0
         archive = arch.open_archive(Path(args.archive))
         out("rec-id                run s  words  WER arm       WER whisper")

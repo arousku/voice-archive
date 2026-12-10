@@ -131,7 +131,7 @@ class OpenRouterTrialTests(ArchiveTestCase):
         code, out, _ = self.run_trial("--arm", "M", "--probe-file", str(probe), "--send-audio", client=client)
         self.assertEqual(code, 0)
         self.assertEqual([c[0] for c in client.calls], ["/api/v1/responses", "generation"])
-        self.assertEqual(out[-1], "probe text: Kalle osti kolme omenaa.")
+        self.assertEqual(out[-2], "probe text: Kalle osti kolme omenaa.")
 
     def test_probe_and_ids_together_is_refused(self):
         probe = self.tmp / "probe.mp3"
