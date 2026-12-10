@@ -1,13 +1,16 @@
 """Finnish Whisper fine-tune trial (LOG 2026-12-01): run one local CTranslate2 Whisper model on Records, write the
 text privately.
 
-    .venv/bin/python scripts/whisper_ft_trial.py --model FOLDER rec-... [rec-...] [--archive P]
+    .venv/bin/python scripts/whisper_ft_trial.py --model FOLDER rec-... [rec-...] [--glossary] [--archive P]
 
 FOLDER is a model folder name under <State root>/models (model.bin, tokenizer.json, preprocessor_config.json).
 Setup as the slice B baseline: language auto limited to fi,cs, VAD on, beam 5, CUDA float16, no Name list.
 Reads the Records and their audio only; writes nothing into the Archive. The text goes to a new mode-600 JSON file
 {rec-id: text} in <State root>/summary-trials/, for `summary_trial.py --machine-text --text-file F` and
 `text_score.py`. The terminal shows ids, numbers and normalised WER only. Ollama must hold no model on the GPU.
+--glossary (ADR 0005 amendment (y), for GAIK revision `glossary`): "Sanasto: <capitalised Name list words>." goes to
+the engine as hotwords, and condition_on_previous_text is off, so each window gets exactly that prompt, the form the
+model card names. The file name gets "-glossary".
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from voice_archive import archive as arch, asr_faster_whisper as fw, backup_log, benchmark, records as rec, wer
+from voice_archive import archive as arch, asr_faster_whisper as fw, backup_log, benchmark, name_list, records as rec, wer
 
 
 def write_private(texts: dict, prefix: str) -> Path:
@@ -32,19 +35,37 @@ def write_private(texts: dict, prefix: str) -> Path:
     return path
 
 
-def main(argv: list[str]) -> int:
+def glossary_prompt(words: list[str]) -> str:
+    """The GAIK card's form: "Sanasto: " and the words, comma-separated, with a full stop."""
+    capitalised = [w for w in words if w[:1].isupper()]
+    if not capitalised:
+        raise ValueError("the Name list has no capitalised words")
+    return "Sanasto: " + ", ".join(capitalised) + "."
+
+
+def main(argv: list[str], backend_class=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("ids", nargs="+")
     parser.add_argument("--model", required=True)
+    parser.add_argument("--glossary", action="store_true",
+                        help="send 'Sanasto: <capitalised Name list words>.' as hotwords, condition_on_previous_text off")
     parser.add_argument("--archive", default=os.environ.get("VOICE_ARCHIVE_ROOT"))
     args = parser.parse_args(argv)
     if not args.archive:
         parser.error("no archive root: use --archive or VOICE_ARCHIVE_ROOT")
     archive = arch.open_archive(Path(args.archive))
+    hotwords = sha256 = None
+    if args.glossary:
+        names = name_list.load(archive.root)
+        if names is None:
+            print("error: --glossary needs a Name list file in the Archive root", file=sys.stderr)
+            return 2
+        hotwords, sha256 = glossary_prompt(names.words()), names.sha256
+        print(f"glossary: {hotwords.count(',') + 1} words, Name list sha256 {sha256[:8]}")
     config = fw.AsrConfig(model=args.model, device="cuda", language="auto", languages=("fi", "cs"),
-                          beam_size=5, vad_filter=True)
+                          beam_size=5, vad_filter=True, condition_on_previous_text=not args.glossary)
     start = time.monotonic()
-    backend = fw.FasterWhisperBackend(config)
+    backend = (backend_class or fw.FasterWhisperBackend)(config, hotwords=hotwords, name_list_sha256=sha256)
     print(f"model {args.model} loaded in {time.monotonic() - start:.0f} s on {backend.device}/{backend.compute_type}")
     texts, ft_scores, whisper_scores = {}, [], []
     print("rec-id                run s  lang  words  WER model   WER whisper")
@@ -72,7 +93,7 @@ def main(argv: list[str]) -> int:
         ta, tw = wer.total(ft_scores), wer.total(whisper_scores)
         print(f"total normalised WER: {args.model} {ta.edits}/{ta.words} {ta.rate:.1%}; "
               f"Whisper {tw.edits}/{tw.words} {tw.rate:.1%}")
-    print(f"text file (mode 600): {write_private(texts, args.model)}")
+    print(f"text file (mode 600): {write_private(texts, args.model + ('-glossary' if args.glossary else ''))}")
     return 0
 
 

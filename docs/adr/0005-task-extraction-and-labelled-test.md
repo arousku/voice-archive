@@ -484,9 +484,9 @@ Status: **APPROVED** by the owner on 2026-12-05 ("y"). Docs only: no code, no ru
 - **Due phrase (Q22).** Any words that fix a time window (a day, a date, a clock time, a week, a month, a season, a year) are a due phrase; words with no fixed window ("joskus", "jossain vaiheessa", "pian", "myöhemmin") are not.
 - **One labeller (Q23).** One agent session writes all the test labels; there is no agreement check. The scores are read with this limit. The development labels were written before Q16, Q21 and Q22 and stay as written (LOG).
 
-### Amendment 2026-12-10 (y): extra ASR trial round (PROPOSED)
+### Amendment 2026-12-10 (y): extra ASR trial round
 
-Status: **PROPOSED**. Letter (y): (w) and (x) are on the unmerged branch `m4-gate-design`. Source: two read-only research runs (docs/research/asr-search-2026-12-10-agy.md, -codex.md) and the owner's choice of all three trials, with stage 2 on Privatemode. Plan: owner-approved plan of 2026-12-10 (LOG).
+Status: **APPROVED** by the owner on 2026-12-10 ("yes"), with the 3-line margin and the holdout step added after a side-agent note. Letter (y): (w) and (x) are on the unmerged branch `m4-gate-design`. Source: two read-only research runs (docs/research/asr-search-2026-12-10-agy.md, -codex.md) and the owner's choice of all three trials, with stage 2 on Privatemode. Plan: owner-approved plan of 2026-12-10 (LOG).
 
 Goal: test three ASR ideas not tried before. A pass adopts nothing; it only opens a new ADR. Whisper large-v3 stays the ASR of `va transcribe`; ADR 0006 does not change.
 
@@ -499,5 +499,6 @@ Goal: test three ASR ideas not tried before. A pass adopts nothing; it only open
 - **Gates to stage 2, fixed now.** A goes. E goes, with the same punctuation, only if its WER is below the Aalto 48L result (61/363); then it replaces A. G1 goes only if it finds more names than Whisper (Sade 0/4, Markéta 0/1, Kasper 2/2, Maya 0/1) with at most one extra false name hit in total.
 - **Stage 2.** Arms W (Whisper), A or E (with Name list capitals), and G1 if it passed. At most 27 requests, text only (no audio, Record id or date; payloads checked before the send). Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list on, prompt `notes2`. The Privatemode gaps accepted under ADR 0006 apply. Outputs stay in mode-600 files in the State root.
 - **Judging.** The agent reads the texts, the Corrections and the answers for this task only. It marks every shown summary line true or not true (unsure = not true); the owner confirms only the non-true marks.
-- **Pass rule per arm, fixed now.** At least 75% of the shown summary lines true, at least 8 shown, no name or date change (owner grilling Q1/Q2 of 2026-12-01), and more true lines than arm W. One run per arm, no prompt edit.
+- **Pass rule per arm, fixed now.** At least 75% of the shown summary lines true, at least 8 shown, no name or date change (owner grilling Q1/Q2 of 2026-12-01), and at least 3 more true lines than arm W (a margin, because 1-2 lines on 9 tuning clips is normal noise; ROVER passed on tuning clips and failed on the holdout). One run per arm, no prompt edit.
+- **After a pass.** A pass on these tuning clips is a hint, not proof. Before any adoption ADR, the arm gets a holdout test on fresh clips with no Correction and no LOG mention, set up as (q), with its rule fixed before the clips are picked.
 - **Downloads.** The agent may download the three models (about 6 GB in all, plus a CT2 conversion of about 3 GB) into the State root or the HF cache.

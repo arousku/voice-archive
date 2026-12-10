@@ -1,6 +1,9 @@
 """Aalto Finnish ASR trial (LOG 2026-12-01): transcribe Records with a wav2vec2 CTC model, write the text privately.
 
-    .venv/bin/python scripts/aalto_asr_trial.py rec-0123456789abcdef [rec-... ...] [--archive P]
+    .venv/bin/python scripts/aalto_asr_trial.py rec-0123456789abcdef [rec-... ...] [--model REPO] [--archive P]
+
+--model (ADR 0005 amendment (y)): another Aalto CTC model with no remote code, for example
+GetmanY1/wav2vec2-large-ebranch-36l-fi-471k-finetuned; the default stays the 48-layer Transformer of 2026-12-01.
 
 Reads the Records and their audio only; writes nothing into the Archive. The text goes to a new mode-600 JSON file
 {rec-id: text} in <State root>/summary-trials/, for `summary_trial.py --machine-text --text-file F`.
@@ -26,9 +29,14 @@ MODEL = "GetmanY1/wav2vec2-xlarge-48l-fi-471k-finetuned"
 CHUNK_S, STRIDE_S = 30, 5  # transformers CTC chunking; the stride overlap is dropped on each side
 
 
-def write_private(texts: dict) -> Path:
+def file_prefix(model: str) -> str:
+    """"aalto" for the default model (as on 2026-12-01), else "aalto-" and the repo name."""
+    return "aalto" if model == MODEL else "aalto-" + model.rsplit("/", 1)[-1]
+
+
+def write_private(texts: dict, prefix: str = "aalto") -> Path:
     folder = benchmark.report_folder(backup_log.state_root() / "summary-trials")
-    path = folder / ("aalto-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".json")
+    path = folder / (prefix + "-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".json")
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         json.dump(texts, handle, ensure_ascii=False, indent=1)
@@ -38,6 +46,7 @@ def write_private(texts: dict) -> Path:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("ids", nargs="+")
+    parser.add_argument("--model", default=MODEL, help=f"HF repo of a CTC model (default {MODEL})")
     parser.add_argument("--archive", default=os.environ.get("VOICE_ARCHIVE_ROOT"))
     args = parser.parse_args(argv)
     if not args.archive:
@@ -49,8 +58,8 @@ def main(argv: list[str]) -> int:
     from transformers import AutoModelForCTC, AutoProcessor, pipeline
 
     start = time.monotonic()
-    processor = AutoProcessor.from_pretrained(MODEL)
-    model = AutoModelForCTC.from_pretrained(MODEL, dtype=torch.float16, use_safetensors=True).to("cuda").eval()
+    processor = AutoProcessor.from_pretrained(args.model)
+    model = AutoModelForCTC.from_pretrained(args.model, dtype=torch.float16, use_safetensors=True).to("cuda").eval()
     asr = pipeline("automatic-speech-recognition", model=model, tokenizer=processor.tokenizer,
                    feature_extractor=processor.feature_extractor, device="cuda", dtype=torch.float16)
     print(f"model loaded in {time.monotonic() - start:.0f} s; VRAM {torch.cuda.memory_allocated() / 2**30:.2f} GiB")
@@ -83,7 +92,7 @@ def main(argv: list[str]) -> int:
     print(f"total normalised WER: Aalto {ta.edits}/{ta.words} {ta.rate:.1%}; Whisper {tw.edits}/{tw.words} {tw.rate:.1%}")
     print(f"peak VRAM {torch.cuda.max_memory_allocated() / 2**30:.2f} GiB; "
           f"peak RSS {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.2f} GiB")
-    print(f"text file (mode 600, not read by the agent unless approved): {write_private(texts)}")
+    print(f"text file (mode 600, not read by the agent unless approved): {write_private(texts, file_prefix(args.model))}")
     return 0
 
 
