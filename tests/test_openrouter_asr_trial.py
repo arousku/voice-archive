@@ -22,16 +22,22 @@ LATE = datetime(2026, 11, 20, 12, 0, 0, tzinfo=EET)
 
 
 class FakeClient:
-    def __init__(self, text="Soitin Mikolle eilen.\n"):
-        self.text, self.calls = text, []
+    def __init__(self, text="Soitin Mikolle eilen.\n", status="completed", fail_on=None):
+        self.text, self.status, self.fail_on, self.calls = text, status, fail_on, []
 
     def post(self, path, body):
         self.calls.append((path, body))
+        if self.fail_on == len(self.calls):
+            raise trial.TrialError("OpenRouter answered HTTP 504")
         if path.endswith("/audio/transcriptions"):
             return {"text": self.text, "usage": {"seconds": 2}}
-        return {"status": "completed", "output": [
+        return {"id": "gen-1", "status": self.status, "output": [
             {"type": "reasoning", "content": []},
             {"type": "message", "content": [{"type": "output_text", "text": self.text}]}]}
+
+    def generation(self, generation_id):
+        self.calls.append(("generation", generation_id))
+        return {"provider_name": "Google Vertex", "model": "google/gemini-3.5-flash"}
 
 
 class OpenRouterTrialTests(ArchiveTestCase):
@@ -113,8 +119,9 @@ class OpenRouterTrialTests(ArchiveTestCase):
             self.assertNotIn("language", body)
 
     def test_empty_answer_is_an_error(self):
-        code, _, err = self.run_trial("--arm", "M", self.rec_id, "--send-audio", client=FakeClient(text="  "))
-        self.assertEqual(code, 2)
+        code, out, _ = self.run_trial("--arm", "M", self.rec_id, "--send-audio", client=FakeClient(text="  "))
+        self.assertEqual(code, 3)
+        err = "\n".join(out)
         self.assertIn("no text", err)
 
     def test_probe_sends_one_file_and_prints_the_text(self):
@@ -123,7 +130,7 @@ class OpenRouterTrialTests(ArchiveTestCase):
         client = FakeClient(text="Kalle osti kolme omenaa.")
         code, out, _ = self.run_trial("--arm", "M", "--probe-file", str(probe), "--send-audio", client=client)
         self.assertEqual(code, 0)
-        self.assertEqual(len(client.calls), 1)
+        self.assertEqual([c[0] for c in client.calls], ["/api/v1/responses", "generation"])
         self.assertEqual(out[-1], "probe text: Kalle osti kolme omenaa.")
 
     def test_probe_and_ids_together_is_refused(self):
@@ -149,3 +156,37 @@ class OpenRouterTrialTests(ArchiveTestCase):
         client = trial.OpenRouterClient("k")
         self.assertEqual(client.host, trial.HOST)
         self.assertTrue(any(isinstance(h, trial._NoRedirect) for h in client.opener.handlers))
+
+    def test_arm_m_incomplete_answer_is_an_error(self):
+        code, out, _ = self.run_trial("--arm", "M", self.rec_id, "--send-audio", client=FakeClient(status="incomplete"))
+        self.assertEqual(code, 3)
+        self.assertTrue(any("incomplete" in line for line in out))
+        self.assertFalse(any(line.startswith("text file") for line in out))
+
+    def test_a_failed_clip_keeps_the_texts_so_far_and_is_not_retried(self):
+        second = self.import_second()
+        client = FakeClient(fail_on=2)
+        out, err = [], io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = trial.run(["--archive", str(self.root), "--arm", "O", self.rec_id, second, "--send-audio"],
+                             client=client, out=out.append)
+        self.assertEqual(code, 3)
+        self.assertEqual(len(client.calls), 2)
+        self.assertIn(f"failed clips (1): {second}", out)
+        with open(out[-1].split(": ", 1)[1], encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle), {self.rec_id: "Soitin Mikolle eilen."})
+
+    def test_probe_reports_the_serving_provider(self):
+        probe = self.tmp / "probe.mp3"
+        probe.write_bytes(b"synthetic")
+        client = FakeClient()
+        _, out, _ = self.run_trial("--arm", "M", "--probe-file", str(probe), "--send-audio", client=client)
+        self.assertIn(("generation", "gen-1"), client.calls)
+        self.assertIn("probe served by: Google Vertex; model google/gemini-3.5-flash", out)
+
+    def import_second(self):
+        self.make("u.mp3", b"other audio")
+        importer.import_folder(self.archive, self.src, now=LATE)
+        ids = {json.loads(p.read_text(encoding="utf-8"))["id"] for p in records.record_files(self.archive)}
+        [second] = ids - {self.rec_id}
+        return second

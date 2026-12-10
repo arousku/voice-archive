@@ -12,7 +12,8 @@ Reads the Records and their original MP3 files (no conversion); writes nothing i
   base64 `input_audio`, provider {"only": ["google-vertex"]}, temperature 0, store false.
 No Name list, prompt words or terms go to either arm. The text goes to a new mode-600 JSON file {rec-id: text} in
 <State root>/summary-trials/, for `replay_trial.py --text-file F`. The terminal shows ids, numbers and normalised WER
-only. --probe-file sends one synthetic file (no Record) and prints the answer text: use it only with fictional audio.
+only; a clip that fails is listed, not retried, and the texts so far are always saved (exit
+3 when a clip failed). --probe-file sends one synthetic file (no Record) and prints the answer text: use it only with fictional audio.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ import stat
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -76,6 +78,8 @@ def answer_text(arm: str, answer: dict) -> str:
     if arm == "O":
         text = answer.get("text")
     else:
+        if answer.get("status") != "completed":
+            raise TrialError(f"arm M: the answer status is {answer.get('status')!r}, not 'completed'")
         parts = [part.get("text", "") for item in answer.get("output") or [] if item.get("type") == "message"
                  for part in item.get("content") or [] if part.get("type") == "output_text"]
         text = "".join(parts) if parts else answer.get("output_text")
@@ -114,6 +118,17 @@ class OpenRouterClient:
             except urllib.error.URLError as exc:
                 raise TrialError(f"cannot reach OpenRouter: {exc.reason}") from None
         raise TrialError("OpenRouter answered HTTP 429 four times")
+
+    def generation(self, generation_id: str) -> dict:
+        """GET /api/v1/generation: the provider that served one request (metadata only)."""
+        request = urllib.request.Request(
+            self.host + "/api/v1/generation?" + urllib.parse.urlencode({"id": generation_id}),
+            headers={"Authorization": f"Bearer {self.key}"})
+        try:
+            with self.opener.open(request, timeout=60) as response:
+                return json.loads(response.read()).get("data") or {}
+        except (urllib.error.HTTPError, urllib.error.URLError) as exc:
+            raise TrialError(f"generation lookup failed: {exc}") from None
 
 
 def write_private(texts: dict, model: str) -> Path:
@@ -154,37 +169,50 @@ def run(argv: list[str], client=None, out=print) -> int:
             text, answer = transcribe(client, args.arm, args.probe_file.read_bytes())
             out(f"probe answer keys: {sorted(answer)}; model {answer.get('model')}; provider "
                 f"{answer.get('provider')}; status {answer.get('status')}")
+            if answer.get("id"):
+                info = client.generation(answer["id"])
+                out(f"probe served by: {info.get('provider_name')}; model {info.get('model')}")
             out(f"probe text: {text}")
             return 0
         archive = arch.open_archive(Path(args.archive))
         out("rec-id                run s  words  WER arm       WER whisper")
-        texts, arm_scores, whisper_scores = {}, [], []
-        for rec_id in args.ids:
-            path = rec.find_record_path(archive, rec_id)
-            if path is None:
-                raise TrialError(f"no such Record: {rec_id}")
-            record = rec.load_record(path)
-            audio_path = archive.root / record["audio"]["relative_path"]
-            if audio_path.suffix.lower() != ".mp3":
-                raise TrialError(f"{rec_id}: the audio is not MP3 (no conversion in this trial)")
-            started = time.monotonic()
-            text, _ = transcribe(client, args.arm, audio_path.read_bytes())
-            texts[rec_id] = text
-            a = w = None
-            if record["corrections"] and record["transcriptions"]:
-                truth = record["corrections"][-1]["text"]
-                a = wer.score(truth, text, normalised=True)
-                w = wer.score(truth, record["transcriptions"][-1]["text"], normalised=True)
-                arm_scores.append(a)
-                whisper_scores.append(w)
-            fmt = lambda x: f"{x.edits}/{x.words} {x.rate:.0%}" if x and x.rate is not None else "-"
-            out(f"{rec_id}  {time.monotonic() - started:5.1f}  {len(text.split()):5}  {fmt(a):12} {fmt(w)}")
-        if arm_scores:
-            ta, tw = wer.total(arm_scores), wer.total(whisper_scores)
-            out(f"total normalised WER: arm {args.arm} {ta.edits}/{ta.words} {ta.rate:.1%}; "
-                f"Whisper {tw.edits}/{tw.words} {tw.rate:.1%}")
-        out(f"text file (mode 600): {write_private(texts, model)}")
-        return 0
+        texts, arm_scores, whisper_scores, failed = {}, [], [], []
+        try:
+            for rec_id in args.ids:
+                path = rec.find_record_path(archive, rec_id)
+                if path is None:
+                    raise TrialError(f"no such Record: {rec_id}")
+                record = rec.load_record(path)
+                audio_path = archive.root / record["audio"]["relative_path"]
+                if audio_path.suffix.lower() != ".mp3":
+                    raise TrialError(f"{rec_id}: the audio is not MP3 (no conversion in this trial)")
+                started = time.monotonic()
+                try:
+                    text, _ = transcribe(client, args.arm, audio_path.read_bytes())
+                except TrialError as exc:
+                    failed.append(rec_id)
+                    out(f"{rec_id}  error (no retry): {str(exc)[:200]}")
+                    continue
+                texts[rec_id] = text
+                a = w = None
+                if record["corrections"] and record["transcriptions"]:
+                    truth = record["corrections"][-1]["text"]
+                    a = wer.score(truth, text, normalised=True)
+                    w = wer.score(truth, record["transcriptions"][-1]["text"], normalised=True)
+                    arm_scores.append(a)
+                    whisper_scores.append(w)
+                fmt = lambda x: f"{x.edits}/{x.words} {x.rate:.0%}" if x and x.rate is not None else "-"
+                out(f"{rec_id}  {time.monotonic() - started:5.1f}  {len(text.split()):5}  {fmt(a):12} {fmt(w)}")
+            if arm_scores:
+                ta, tw = wer.total(arm_scores), wer.total(whisper_scores)
+                out(f"total normalised WER: arm {args.arm} {ta.edits}/{ta.words} {ta.rate:.1%}; "
+                    f"Whisper {tw.edits}/{tw.words} {tw.rate:.1%}")
+            if failed:
+                out(f"failed clips ({len(failed)}): {' '.join(failed)}")
+        finally:
+            if texts:
+                out(f"text file (mode 600): {write_private(texts, model)}")
+        return 3 if failed else 0
     except (TrialError, arch.ArchiveError, rec.RecordError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
