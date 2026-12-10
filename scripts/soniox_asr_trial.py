@@ -42,6 +42,10 @@ class TrialError(Exception):
     pass
 
 
+class FatalError(TrialError):
+    """An answer that every later clip would get too (bad key, no route): the run stops."""
+
+
 def read_key(path: Path) -> str:
     try:
         info = path.stat()
@@ -98,7 +102,8 @@ class SonioxClient:
                 if exc.code == 429 and wait is not None:
                     time.sleep(wait)
                     continue
-                raise TrialError(f"Soniox answered HTTP {exc.code} to {method}: {exc.read()[:300]!r}") from None
+                kind = FatalError if exc.code in (401, 403, 404) else TrialError
+                raise kind(f"Soniox answered HTTP {exc.code} to {method}: {exc.read()[:300]!r}") from None
             except urllib.error.URLError as exc:
                 raise TrialError(f"cannot reach Soniox: {exc.reason}") from None
         raise TrialError("Soniox answered HTTP 429 four times")
@@ -209,6 +214,8 @@ def run(argv: list[str], client=None, out=print) -> int:
                 started = time.monotonic()
                 try:
                     text, seconds = transcribe(client, audio_path.read_bytes())
+                except FatalError:
+                    raise
                 except TrialError as exc:
                     failed.append(rec_id)
                     out(f"{rec_id}  error (no retry): {str(exc)[:200]}")

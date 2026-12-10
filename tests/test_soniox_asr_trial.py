@@ -150,3 +150,19 @@ class SonioxTrialTests(ArchiveTestCase):
         self.assertEqual(code, 0)
         self.assertEqual([c[0] for c in client.calls][-2:], ["delete_transcription", "delete_file"])
         self.assertEqual(out[-1], "probe audio s 2.5; probe text: Kalle osti kolme omenaa.")
+
+    def test_a_bad_key_stops_the_run_at_the_first_clip(self):
+        class BadKey(FakeClient):
+            def upload(self, audio):
+                self.calls.append(("upload", audio))
+                raise trial.FatalError("Soniox answered HTTP 401 to POST")
+        client = BadKey()
+        self.make("u.mp3", b"other audio")
+        importer.import_folder(self.archive, self.src, now=LATE)
+        ids = [json.loads(p.read_text(encoding="utf-8"))["id"] for p in records.record_files(self.archive)]
+        out, err = [], io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = trial.run([*ids, "--archive", str(self.root), "--send-audio"], client=client, out=out.append)
+        self.assertEqual(code, 2)
+        self.assertEqual(len(client.calls), 1)
+        self.assertIn("401", err.getvalue())

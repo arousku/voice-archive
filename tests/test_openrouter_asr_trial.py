@@ -190,3 +190,15 @@ class OpenRouterTrialTests(ArchiveTestCase):
         ids = {json.loads(p.read_text(encoding="utf-8"))["id"] for p in records.record_files(self.archive)}
         [second] = ids - {self.rec_id}
         return second
+
+    def test_a_routing_refusal_stops_the_run_at_the_first_clip(self):
+        second = self.import_second()
+        client = FakeClient()
+        client.post = lambda path, body: (client.calls.append((path, body)),
+                                          (_ for _ in ()).throw(trial.FatalError("OpenRouter answered HTTP 404")))[1]
+        out, err = [], io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = trial.run(["--archive", str(self.root), "--arm", "O", self.rec_id, second, "--send-audio"],
+                             client=client, out=out.append)
+        self.assertEqual(code, 2)
+        self.assertEqual(len(client.calls), 1)
