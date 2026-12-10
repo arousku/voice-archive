@@ -1,6 +1,6 @@
 # LLM trial round for the M4 Todo pass (plan, 2026-12-11)
 
-Status: **DRAFT**, for owner grilling. Step 0 done 2026-12-11 (text read locally, nothing sent); no run under this plan yet.
+Status: **DRAFT**, grilled 2026-12-11 (owner accepted Q1-Q10, "yes"). Step 0 done 2026-12-11 (text read locally, nothing sent); no run under this plan yet. Each step below needs the owner's go; a send needs an approved amendment (Records).
 
 ## Goal
 
@@ -19,7 +19,7 @@ Summary-line truth is a secondary report only. The fresh holdout (Round 2) stays
 
 ## Fixed for every arm
 
-The separate-pass pipeline of LOG 2026-12-05: prompt SHA-256 `a75c2813…`, schema, Name list, Items guards, literal-Span rule, dedup, span-match threshold, scorer. Only the model (and its reasoning setting) changes per arm. One run per arm, no prompt edit after the first send.
+The separate-pass pipeline of LOG 2026-12-05: prompt SHA-256 `a75c2813…`, schema, Name list, Items guards, literal-Span rule, dedup, span-match threshold, scorer. Only the model (and its reasoning setting) changes per model arm; the prompt is the one step 0d picks (Q8). One run per arm, no prompt edit after the first send.
 
 ## Step 0: can a model change reach 11 at all? (owner approved 2026-12-11: the agent reads text for this task only)
 
@@ -30,14 +30,41 @@ Classify the 5 misses (4 with no qualifying Span match, 1 wrong type) and the 16
 
 **Result (2026-12-11, LOG; table `<State root>/m4-todo-only-hmk5miv0/step0-classes.tsv`).** Counts reproduced (10/15, 41/76, 16 of 32). Misses: label question 3, type 1, model 1. False additions: model 10 (present actions or play said to the child, 4 in Czech), span boundary 3, label question 1, type 1, ASR 1. **Neither branch fires cleanly:** the recall gap is mostly label questions, and the review work is mostly model-made. The 11/15 target exists only on the Labels `648a…` that the pass used. The redo Labels `832a…` (unmerged branch `m4-gate-design`, aa1e96d) drop 4 of the 5 misses; on them the same Items give explicit 7/9, all Todos 18/31 (Q17 mark 22), precision 39/76 and 18 false additions (reported only). Owner decision: fix the targets first, on the redo Labels (Goal above).
 
+## Order (Q6)
+
+Steps 0b, 0c, 0d, then 1. Each starts only after the one before is done and logged.
+
+## Step 0b: rebuild the pipeline (Q1)
+
+The separate-pass code is not in git and its `/tmp` copy is gone; only the prompt SHA-256 (manifest) and the Codex transcript of 2026-12-05 are left. A slice rebuilds the separate pass as committed, tested code from that transcript. Checks, with no send: the prompt SHA-256 is `a75c2813…`; a replay of the stored Items gives 10/15 and 41/76 on Labels `648a…` and 18/31, 39/76 and 18 false additions on `832a…`.
+
+## Step 0c: classify the misses on the redo Labels (Q2, Q7)
+
+Owner approved a local read under the step 0 rules (text read locally, nothing sent, ids and counts only in chat). Classify the 13 Todos the pass misses on `832a…` into the five step 0 classes; table to the State root (mode 600), counts to LOG.
+
+- **Skip rule, fixed before the read (Q7).** If fewer than 4 of the 13 are class "model", recall cannot reach 22 by a model alone: no model arm runs, and the round goes back to the owner after step 0d.
+
+## Step 0d: one prompt arm for child talk (Q3, Q8)
+
+One new rule in the separate-pass prompt: an action done now, with or for the child, is not a Todo. Written from made-up examples only, fixed before any run. Run on GLM-5.3-Flash, reasoning `none` (no new model), the rest as "Fixed for every arm". Scored like an arm (pass = the four marks).
+
+- **Win rule (Q8).** The new prompt wins when it gives fewer than 18 false additions and all-Todo recall 18/31 or more. The model arms then use the new prompt; otherwise the old prompt `a75c2813…`. The two prompts are never mixed across model arms.
+- A pass here goes to the holdout amendment, as for any arm (Q9).
+
 ## Step 1: arms, ordered by privacy cost
 
-1. **Privatemode, no new provider (ADR 0006).** GLM-5.3 (full) and `gpt-oss-120b`, each with reasoning `none` and `low`; GLM-5.3-Flash `low` as the in-family control. Check first: ADR 0006 names these models or needs a one-line amendment; earlier use of either model in the LOG (none found for the Todo pass).
+1. **Privatemode, no new provider (ADR 0006).** GLM-5.3 (full) and `gpt-oss-120b`, each with reasoning `none` and `low`; GLM-5.3-Flash `low` as the in-family control. ADR 0006 names only `glm-5.3-flash` (checked 2026-12-11): both models need a one-line ADR 0006 amendment (Q10).
 2. **Local, no data leaves the PC.** `Llama-Poro-2-8B-Long-Instruct`, `EuroLLM-9B-Instruct-2512`, `Ministral-3-14B-Instruct-2512` (research reports 2026-12-10). Before any local arm: fix the logged stall (no output-token limit; a timeout reported as a connection error; LOG 2026-12-05 clip 13).
 3. **New EU hosts last.** Scaleway (`qwen3.5-397b-a17b`, `deepseek-v4.1-flash-1017`, `mistral-medium-3.5-128b`) and OVHcloud (`gemma-4-26b-a4b`). (ab) covers cloud ASR only; the LLM step stays under ADR 0006. A new host needs its own privacy amendment, after its open questions are closed (Scaleway Personal-account DPA and 2-week error capture; OVH Finnish consumer terms).
 
-## Rule, to fix before step 1 (owner grilling)
+## Rule (owner grilling 2026-12-11)
 
-- Pass on tuning (Labels `832ac8f5…`): all-Todo recall 22/31 or more, precision 50% or more, false additions 17 or fewer, date flags 0.
-- Open: a margin over the baseline 18/31 (the mark 22 is already +4); whether fewer false additions alone (same recall) counts as progress; the order and stop rule (stop at the first passing arm, or run a tier in full).
-- After a pass: a holdout run on the sealed Round 2 clips under its own amendment, then an adoption decision.
+- **Pass on tuning** (Labels `832ac8f5…`): all-Todo recall 22/31 or more, precision 50% or more, false additions 17 or fewer, date flags 0. All four marks.
+- **No margin (Q5).** The mark 22 is already +4 over the baseline 18/31; the sealed holdout catches a lucky pass.
+- **Fewer false additions alone is not a pass (Q4).** It is reported only.
+- **Stop rule (Q9).** Arms run in privacy-cost order (step 0d, then tier 1, 2, 3). Stop at the first arm that passes and go to the holdout amendment. Tier 3 (new EU hosts) needs its own owner approval before it starts.
+- **After a pass:** a holdout run on the sealed Round 2 clips under its own amendment, then an adoption decision.
+
+## Records (Q10)
+
+Before any cloud send: ADR 0005 amendment (af) records the prompt arm, its rule text and the pass rule; a one-line ADR 0006 amendment adds GLM-5.3 (full) and `gpt-oss-120b` before tier 1. Each needs the owner's "approved".
