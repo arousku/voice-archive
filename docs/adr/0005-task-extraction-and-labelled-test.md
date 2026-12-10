@@ -486,7 +486,7 @@ Status: **APPROVED** by the owner on 2026-12-05 ("y"). Docs only: no code, no ru
 
 ### Amendment 2026-12-10 (y): extra ASR trial round
 
-Status: **APPROVED** by the owner on 2026-12-10 ("yes"), with the 3-line margin and the holdout step added after a side-agent note. Letter (y): (w) and (x) are on the unmerged branch `m4-gate-design`. Source: two read-only research runs (docs/research/asr-search-2026-12-10-agy.md, -codex.md) and the owner's choice of all three trials, with stage 2 on Privatemode. Plan: owner-approved plan of 2026-12-10 (LOG).
+Status: **APPROVED** by the owner on 2026-12-10 ("yes"), with the 3-line margin and the holdout step added after a side-agent note. **RUN 2026-12-10: all arms FAIL** (agent marks; LOG). Stage 1: G1 passed its name gate, E failed its WER gate. Stage 2: A +2 true lines over W, G1 +1 with a name change. Nothing adopted. Letter (y): (w) and (x) are on the unmerged branch `m4-gate-design`. Source: two read-only research runs (docs/research/asr-search-2026-12-10-agy.md, -codex.md) and the owner's choice of all three trials, with stage 2 on Privatemode. Plan: owner-approved plan of 2026-12-10 (LOG).
 
 Goal: test three ASR ideas not tried before. A pass adopts nothing; it only opens a new ADR. Whisper large-v3 stays the ASR of `va transcribe`; ADR 0006 does not change.
 
