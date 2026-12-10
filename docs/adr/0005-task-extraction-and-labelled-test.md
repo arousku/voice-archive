@@ -516,3 +516,22 @@ Goal: check on clips not used for GAIK whether the glossary set-up of (y), witho
 - **Judging.** As (y): the agent reads the texts, Corrections and answers for this task only and marks every shown summary line true or not true (unsure = not true; a name with one wrong letter or a missing accent is fine, a different name is a change); the owner confirms only the non-true marks. Not blind.
 - **Pass rule, fixed now.** G passes when all hold: at least 75% of its shown lines true; at least 8 shown; no name or date change; at least 3 more true lines than W. One run per arm, no prompt edit, no change of the skip list after stage 1.
 - **After.** Fail: GAIK is closed; the model folders may be deleted. Pass: an adoption ADR for the owner (what `va transcribe` would run, the Name list as glossary, long clips untested), before any code in `va`.
+
+### Amendment 2026-12-10 (aa): Chirp 3 text replay and Gemini 3.5 Flash ASR on the 17 clips (PROPOSED)
+
+Status: **PROPOSED**. Source: docs/research/cloud-asr-2026-12-10.md and the owner (2026-12-10: reopen Chirp 3, add Gemini). Amendment (h) (gpt-4o-transcribe) is not run: the model shuts down on 2027-02-26.
+
+Goal: compare three ASR texts on the same run, under today's chain and rule. A pass opens a holdout step only; it switches nothing.
+
+- **Clips.** The 17 clips of runs (e), (f), (g) and (k) (ids in `<State root>/summary-trials/pm-g/ids.txt`). They are tuning clips. rec-a6ed50e5dbc87e21 is left out of the counts, as before.
+- **Arms.**
+  - W: the stored Whisper Transcription.
+  - C: the stored Chirp 3 text of run (g) (`chirp3-20261202-000312.json`). No new upload.
+  - M: Gemini 3.5 Flash (`gemini-3.5-flash`) on Vertex AI, location `eu`, one request per clip with the audio and a fixed prompt: transcribe the speech word for word into standard written Finnish (Czech speech in Czech), no summary, no added words. No Name list (run (z): a word list inserts names). Temperature 0. One run.
+- **Privacy for M.** The audio of the 17 clips goes to Google Cloud EMEA Limited (Dublin), Vertex AI location `eu` (EU processing, no training, cache off). Gap: Google may log prompts for abuse monitoring, with no opt-out described (research note). The owner creates a Google Cloud project with billing and a key file (mode 600); the agent sends nothing before the owner says the gap is accepted. After the run the owner deletes the project or disables billing.
+- **Stage 1, reported only.** Normalised and strict WER against the Corrections, and name hits for every capitalised Name list word (extra hits count as false names). Strict WER does not decide: the Corrections keep Whisper's punctuation.
+- **Stage 2.** The chain of (y): Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list on, prompt `notes2`, `--text-file` for C and M. Up to 51 requests, text only, payloads checked before the send.
+- **Judging.** As (y): the agent marks every shown summary line against the Corrections; the owner confirms only the non-true marks.
+- **Pass rule per arm, fixed now.** At least 75% of the shown lines true; at least 8 shown; no name or date change; at least 3 more true lines than W; and no more non-true lines than W. One run per arm, no prompt edit.
+- **Build.** A script `scripts/gemini_asr_trial.py` with tests (fake client, no network), on the pattern of `chirp_asr_trial.py`: `--send-audio` required, key file mode 600, EU endpoint only, text to a mode-600 JSON. Built only after this amendment is approved.
+- **After.** No pass: Chirp 3 and Gemini are closed. A pass: a holdout test on the 12 (q) clips (audio to Google once, no phrase set), under its own amendment, before any adoption ADR.
