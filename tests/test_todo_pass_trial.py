@@ -1,0 +1,307 @@
+"""scripts/todo_pass_trial.py: the M4 separate Todo pass (LOG 2026-12-05). Fictional text and a fake helper only.
+
+Expected values are written by hand from the LOG entry. The prompt digest is the one in the 2026-12-05 manifest.
+No test reaches a network or the real Privatemode helper (tests/base.py blocks both).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import stat
+
+from voice_archive import cloud, items, name_list, records
+
+from .base import REPO, ArchiveTestCase
+from .test_labels import MARKER, LabelsBase, line, memory, todo
+
+spec = importlib.util.spec_from_file_location("todo_pass_trial", REPO / "scripts" / "todo_pass_trial.py")
+trial = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(trial)
+
+PROMPT_SHA256 = "a75c2813c676c6c2ebbd9c6cfede87f00e3671d3d6495333fa01fad2a13b753b"  # LOG 2026-12-05
+NAME_FILE = f"{MARKER}: a neighbour\n".encode()
+NAMES = name_list.NameList((name_list.Entry(MARKER, "a neighbour"),), hashlib.sha256(NAME_FILE).hexdigest())
+RUN = "2026-03-05T12:05:00+02:00"
+
+
+def said(span, kind="todo"):
+    """One Item as the model returns it."""
+    return {"type": kind, "other_name": "", "span": span, "summary": "Do it.", "unsure": False}
+
+
+def saved(number, span, kind="todo"):
+    """One stored Item, as build_result writes it."""
+    return {"id": f"it-{number}", "type": kind, "other_name": "", "span": span, "summary": None, "unsure": False,
+            "start": 0.0, "end": 1.0, "decision": "open", "scene": None}
+
+
+def answer(*found, quality="good"):
+    return {"text_quality": quality, "gist": "", "items": list(found)}
+
+
+class FakeHelper:
+    """Answers by the user message (the text). An exception in the table is raised once, then removed."""
+
+    def __init__(self, answers=None, errors=None):
+        self.answers, self.errors, self.payloads = answers or {}, errors or {}, []
+
+    def __call__(self, payload):
+        self.payloads.append(payload)
+        text = payload["messages"][1]["content"]
+        if text in self.errors:
+            raise self.errors.pop(text)
+        return cloud.SendResult(json.dumps(self.answers.get(text, answer())), "stop", 10, 5, "ok")
+
+
+def fake_record(text, baseline=None, rec_id="rec-0000000000000001"):
+    record = {"id": rec_id, "transcriptions": [{"id": "tr-1", "text": text, "segments": [
+        {"start": 0.0, "end": 1.0, "text": text, "avg_logprob": -0.3, "no_speech_prob": 0.01}]}],
+              "derived_items": baseline or []}
+    if baseline is not None:
+        record["items_run"] = {"text_quality": "good"}
+    return record
+
+
+class Pieces(ArchiveTestCase):
+    def route(self, helper, model="glm-5.3-flash", reasoning="none"):
+        return cloud.CloudRoute(model, reasoning, helper, self.tmp / "sends.jsonl", now=lambda: RUN)
+
+    def test_prompt_is_the_one_of_the_2026_12_05_run(self):
+        prompt = trial.PROMPTS["m4-todo-only"]
+        self.assertEqual(hashlib.sha256(prompt.encode("utf-8")).hexdigest(), PROMPT_SHA256)
+        self.assertTrue(prompt.endswith("Answer with JSON only. It must match this JSON schema:\n{schema}\n"))
+
+    def test_messages_are_built_as_items_builds_them(self):
+        text = f"{MARKER} will paint the fence."
+        for entries in ((), NAMES.entries):
+            with self.subTest(entries=len(entries)):
+                self.assertEqual(trial.messages(text, entries, items.PROMPTS["notes2"]),
+                                 items.build_messages(text, entries, "notes2"))
+
+    def test_messages_hold_the_schema_and_the_name_list_once(self):
+        text = f"{MARKER} will paint the fence."
+        system, user = trial.messages(text, NAMES.entries, trial.PROMPTS["m4-todo-only"])
+        self.assertEqual(user, {"role": "user", "content": text})
+        content = system["content"]
+        self.assertEqual(content.count(f"- {MARKER}: a neighbour"), 1)
+        self.assertEqual(content.count(json.dumps(items.SCHEMAS["notes2"])), 1)
+        self.assertLess(content.index(f"- {MARKER}: a neighbour"), content.index("Answer with JSON only."))
+        self.assertNotIn("{schema}", content)
+
+    def test_literal_span_rule_keeps_exact_todo_spans_only(self):
+        text = "Remember to buy milk.  Call  the plumber."
+        returned = [said("buy milk"), said("buy milk", "memo"), said(""), said("  "), said("Buy milk"),
+                    said("Call the plumber"), said("Call  the plumber"), said("buy bread")]
+        self.assertEqual([item["span"] for item in trial.keep_todos(returned, text)],
+                         ["buy milk", "Call  the plumber"])
+
+    def test_merge_appends_after_the_highest_id_and_dedups_equal_todo_spans(self):
+        # The fixture of the 2026-12-05 run.
+        merged = trial.merge_todos([saved(2, "Buy milk")], [saved(1, "buy milk"), saved(2, "bread")])
+        self.assertEqual([(item["id"], item["span"]) for item in merged], [("it-2", "Buy milk"), ("it-3", "bread")])
+        baseline = [saved(1, "Fix the gate", "memo"), saved(4, "Feed the cat")]
+        additions = [saved(1, "fix  THE gate"), saved(2, " feed the\ncat "), saved(3, "Wash the car"),
+                     saved(4, "wash  the CAR"), saved(5, "Wash the car today")]
+        merged = trial.merge_todos(baseline, additions)
+        self.assertEqual([(item["id"], item["span"]) for item in merged[2:]],
+                         [("it-5", "fix  THE gate"), ("it-6", "Wash the car"), ("it-7", "Wash the car today")])
+        self.assertEqual(merged[:2], baseline)
+
+    def test_clip_appends_checked_todos_to_the_baseline(self):
+        text = f"{MARKER} will call the plumber. Call the plumber! Buy milk. We played cards."
+        baseline = [saved(1, "We played cards.", "memory"), saved(2, "call the plumber")]
+        helper = FakeHelper({text: answer(said("Call the plumber"), said("Buy milk"), said("Buy milk", "memo"),
+                                          said("buy bread"))})
+        result = trial.run_clip(self.route(helper), fake_record(text, baseline), NAMES, "m4-todo-only",
+                                test_clip=True, now=lambda: RUN)
+        self.assertEqual(result["derived_items"][:2], baseline)
+        [added] = result["derived_items"][2:]
+        self.assertEqual((added["id"], added["type"], added["span"]), ("it-3", "todo", "Buy milk"))
+        run = result["items_run"]
+        self.assertEqual((run["model"], run["reasoning"], run["prompt"], run["text_quality"]),
+                         ("glm-5.3-flash", "none", "m4-todo-only", "good"))
+        self.assertEqual({key: run["dropped"][key] for key in trial.ADDED_KEYS},
+                         {"non_todo_or_inexact": 2, "chat_failed": 0, "already_present": 1})
+        [payload] = helper.payloads
+        self.assertEqual(payload["messages"], trial.messages(text, NAMES.entries, trial.PROMPTS["m4-todo-only"]))
+        self.assertEqual(payload["response_format"]["json_schema"]["schema"], items.SCHEMAS["notes2"])
+
+    def test_an_arm_sets_its_own_model_and_reasoning(self):
+        text = "Buy milk."
+        helper = FakeHelper({text: answer(said("Buy milk"))})
+        result = trial.run_clip(self.route(helper, "glm-5.3", "low"), fake_record(text, []), NAMES,
+                                "m4-todo-only", test_clip=True, now=lambda: RUN)
+        self.assertEqual((helper.payloads[0]["model"], helper.payloads[0]["reasoning_effort"]), ("glm-5.3", "low"))
+        self.assertEqual((result["items_run"]["model"], result["items_run"]["reasoning"]), ("glm-5.3", "low"))
+
+    def test_development_clip_starts_without_a_baseline(self):
+        text = "Buy milk. Feed the cat."
+        helper = FakeHelper({text: answer(said("Feed the cat"))})
+        record = fake_record(text, [saved(1, "Buy milk")])
+        result = trial.run_clip(self.route(helper), record, NAMES, "m4-todo-only", test_clip=False, now=lambda: RUN)
+        self.assertEqual([(item["id"], item["span"]) for item in result["derived_items"]], [("it-1", "Feed the cat")])
+
+    def test_chat_failure_after_attestation_keeps_the_test_baseline_only(self):
+        text = "Buy milk."
+        baseline = [saved(1, "Buy milk")]
+        for kind in ("offline", "timeout"):
+            with self.subTest(kind=kind):
+                helper = FakeHelper(errors={text: cloud.CloudError(kind, "ok")})
+                result = trial.run_clip(self.route(helper), fake_record(text, baseline), NAMES, "m4-todo-only",
+                                        test_clip=True, now=lambda: RUN)
+                self.assertEqual(result["derived_items"], baseline)
+                self.assertEqual(result["items_run"]["dropped"]["chat_failed"], 1)
+        cases = ((True, cloud.CloudError("offline", "unknown")), (True, cloud.CloudError("attestation", "failed")),
+                 (True, cloud.CloudError("api", "ok")), (False, cloud.CloudError("offline", "ok")))
+        for test_clip, error in cases:
+            with self.subTest(test_clip=test_clip, kind=error.kind, attestation=error.attestation):
+                helper = FakeHelper(errors={text: error})
+                with self.assertRaises(cloud.CloudError):
+                    trial.run_clip(self.route(helper), fake_record(text, baseline), NAMES, "m4-todo-only",
+                                   test_clip=test_clip, now=lambda: RUN)
+
+
+class RunAndReplay(LabelsBase):
+    """A 10 + 20 clip tuning cohort, a fake helper, then the offline replay on hand-written Labels."""
+
+    T0 = f"{MARKER} said: buy milk. Paint the fence. We played cards. Nice weather."
+    T1 = f"{MARKER} will call the plumber. Call the plumber!"
+    T2 = f"{MARKER} must sweep the floor."
+
+    def setUp(self):
+        super().setUp()
+        self.state.mkdir()
+        path = name_list.path_in(self.root)
+        path.write_bytes(NAME_FILE)
+        os.chmod(path, 0o600)
+        self.dev = [self.add((f"{MARKER} dev {n}.",)) for n in range(10)]
+        self.test = [self.add((text,)) for text in (self.T0, self.T1, self.T2)]
+        self.test += [self.add((f"{MARKER} hello {n}.",)) for n in range(17)]
+        self.store(self.test[0], [saved(1, "We played cards.", "memory"), saved(2, "Paint the fence", "memo")])
+        self.store(self.test[1], [saved(1, "call the plumber")])
+        self.store(self.test[2], [saved(1, "sweep the floor")])
+        for rec_id in self.test[3:]:
+            self.store(rec_id, [])
+        self.sample(self.dev, self.test)
+        rows = [line(self.test[0], [todo("buy milk"), todo("Paint the fence", explicit="vague"),
+                                    memory("We played cards.")]),
+                line(self.test[1], [todo("call the plumber")]), line(self.test[2], [todo("sweep the floor")])]
+        rows += [line(rec_id, []) for rec_id in self.test[3:]]
+        self.labels_file = self.labels_dir / "test.jsonl"
+        self.labels_sha = hashlib.sha256(self.write("test", rows)).hexdigest()
+        self.helper = FakeHelper(
+            {self.T0: answer(said("buy milk"), said("Paint the fence"), said("Nice weather")),
+             self.T1: answer(said("Call the plumber")),
+             f"{MARKER} dev 0.": answer(said("dev 0"))},
+            {self.T1: cloud.CloudError("attestation", "failed"), self.T2: cloud.CloudError("offline", "ok")})
+        self.verified = 0
+
+    def store(self, rec_id, baseline):
+        path = records.find_record_path(self.archive, rec_id)
+        record = records.load_record(path)
+        record["processing"]["items"] = "done"
+        record["derived_items"] = baseline
+        record["items_run"] = {"created_at": RUN, "transcription_id": "tr-1", "where": "cloud", "prompt": "notes2",
+                               "model": "glm-5.3-flash", "reasoning": "none", "text_quality": "good",
+                               "name_list_sha256": NAMES.sha256}
+        path.write_text(json.dumps(record), encoding="utf-8")
+
+    def verify(self):
+        self.verified += 1
+        return True
+
+    def run_trial(self, folder=None, model="glm-5.3-flash", verify=None):
+        out = io.StringIO()
+        route = cloud.CloudRoute("glm-5.3-flash", "none", self.helper, self.tmp / "sends.jsonl")
+        code = trial.run(self.archive, "m4-todo-only", model, "none", NAMES.sha256, folder, route=route,
+                         verify=verify or self.verify, notice=lambda message: out.write(message + "\n"))
+        self.assertNotIn(MARKER, out.getvalue())
+        return code, out.getvalue()
+
+    def replay(self, folder):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = trial.main(["--archive", str(self.root), "replay", folder.name, str(self.labels_file),
+                               self.labels_sha])
+        self.assertNotIn(MARKER, out.getvalue() + err.getvalue())
+        return code, json.loads(out.getvalue()) if code == 0 else err.getvalue()
+
+    def trial_folder(self):
+        [folder] = [path for path in self.state.iterdir() if path.name.startswith("m4-todo-only-")]
+        return folder
+
+    def test_run_resumes_after_attestation_then_replay_counts_by_hand(self):
+        before = self.snapshot(self.root)
+        code, out = self.run_trial()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.verified, 2)  # once before the first send, once after the attestation failure
+        self.assertEqual(self.snapshot(self.root), before)  # nothing written into the Archive root
+        folder = self.trial_folder()
+        self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700)
+        self.assertEqual(len(list(folder.glob("rec-*.json"))), 30)
+        self.assertTrue(all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in folder.iterdir()))
+        self.assertIn(f"Kept the baseline for {self.test[2]}", out)
+        dev = json.loads((folder / f"{self.dev[0]}.json").read_text())
+        self.assertEqual([item["id"] for item in dev["derived_items"]], ["it-1"])
+        code, report = self.replay(folder)
+        self.assertEqual(code, 0)
+        self.assertEqual(report["recall"], {"explicit_todo": {"labels": 3, "span_hits": 3, "typed_hits": 3},
+                                            "todo": {"labels": 4, "span_hits": 4, "typed_hits": 4}})
+        self.assertEqual(report["precision"], {"hits": 6, "items": 7})
+        self.assertEqual((report["added_todos"], report["added_todos_no_label"]), (3, 1))
+        self.assertEqual(report["added_no_label_ids"], [{"record_id": self.test[0], "item_id": "it-5"}])
+        self.assertEqual(report["chat_failed_clips"], [self.test[2]])
+        self.assertEqual(report["unsupported_date_fields"], 0)
+        # A second run on the same folder has nothing to send.
+        sends = len(self.helper.payloads)
+        self.assertEqual(self.run_trial(folder.name)[0], 0)
+        self.assertEqual(len(self.helper.payloads), sends)
+
+    def test_same_clip_failing_attestation_twice_stops_with_3(self):
+        class Sticky(dict):
+            def pop(self, key, *default):
+                return self[key]
+        self.helper.errors = Sticky(self.helper.errors)
+        self.assertEqual(self.run_trial()[0], 3)
+        self.assertEqual(len(list(self.trial_folder().glob("rec-*.json"))), 11)  # 10 development clips and T0
+        self.assertEqual(self.verified, 2)  # no third check: the same clip failed again
+        self.assertEqual(sum(p["messages"][1]["content"] == self.T1 for p in self.helper.payloads), 2)
+
+    def test_failed_verification_sends_nothing(self):
+        self.assertEqual(self.run_trial(verify=lambda: False)[0], 3)
+        self.assertEqual(self.helper.payloads, [])
+
+    def test_an_unapproved_model_is_refused_before_any_send(self):
+        with self.assertRaises(trial.TrialError):
+            self.run_trial(model="glm-5.3")
+        self.assertEqual(self.helper.payloads, [])
+
+    def test_replay_refuses_a_changed_prompt_or_a_broken_append(self):
+        self.assertEqual(self.run_trial()[0], 0)
+        folder = self.trial_folder()
+        manifest_path = folder / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest_path.write_text(json.dumps(dict(manifest, prompt_sha256="0" * 64)))
+        code, err = self.replay(folder)
+        self.assertEqual(code, 2)
+        self.assertIn("prompt differs", err)
+        manifest_path.write_text(json.dumps(manifest))
+        path = folder / f"{self.test[1]}.json"
+        saved_clip = json.loads(path.read_text())
+        saved_clip["derived_items"].append(saved(2, "Call the plumber"))  # equal Span after case folding
+        path.write_text(json.dumps(saved_clip))
+        code, err = self.replay(folder)
+        self.assertEqual(code, 2)
+        self.assertIn("append or dedup", err)
+
+    def test_replay_refuses_a_labels_file_with_another_digest(self):
+        self.assertEqual(self.run_trial()[0], 0)
+        self.labels_sha = "0" * 64
+        code, err = self.replay(self.trial_folder())
+        self.assertEqual(code, 2)
+        self.assertIn("SHA-256 differs", err)
