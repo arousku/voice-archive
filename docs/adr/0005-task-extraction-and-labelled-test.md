@@ -562,3 +562,12 @@ Goal: check on clips never sent to Chirp 3 whether its text gives better summary
 - **Judging.** As (aa): the agent reads texts, Corrections and answers for this task only and marks every shown summary line true or not true (unsure = not true; a name with one wrong letter or a missing accent is fine; a different or inserted name is a change); the owner confirms only the non-true marks. Not blind.
 - **Pass rule, fixed now.** C passes when all hold: at least 75% of its shown lines true; at least 8 shown; no name or date change; at least 3 more true lines than W (12 or more); no more non-true lines than W (5 or fewer). One run, no prompt edit, no change of the phrase set after stage 1.
 - **After.** Fail: Chirp 3 is closed; Whisper large-v3 stays. Pass: an adoption ADR for the owner (cloud ASR in `va transcribe` against the local-first default and ADR 0006, cost, a token that lasts an hour, long clips untested, Soniox as the privacy-clean second choice), before any code in `va`.
+
+### Amendment 2026-12-11 (ad): plain Chirp 3 (no phrase set) on the (q) clips
+
+Status: **PROPOSED**, waits for the owner's "approved". Source: owner, 2026-12-11, after the (ac) FAIL: "try without phrase set once more before giving soniox one more chance". In (ac), the phrase set caused a loop clip and a "Maija" line.
+
+- **Set-up.** As (ac), with one change: `scripts/chirp_asr_trial.py --send-audio` without `--vocab` (no phrase set). Same project `va-chirp-20261211` (new access token from the owner), endpoint `eu-speech.googleapis.com`, location `eu`, `chirp_3`, `fi-FI`, the same 12 (q) clips, the same chain, W reused from (z), the same judging.
+- **Pass rule, fixed now.** As (ac): at least 75% shown lines true; at least 8 shown; no name or date change; 12 or more true lines (W 9 + 3); 5 or fewer non-true lines. One run.
+- **Caveat.** The clips are no longer unseen for Chirp 3 ((ac) used them; the agent has read the (ac) Chirp lines). There are no other fresh clips with Corrections. A pass leads only to an adoption ADR draft that states this; a fail closes Chirp 3 for good.
+- **Privacy.** As (ac), under (ab). After the run the owner deletes the project; the agent deletes `google.key`.
