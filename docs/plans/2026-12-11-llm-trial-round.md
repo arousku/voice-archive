@@ -1,6 +1,6 @@
 # LLM trial round for the M4 Todo pass (plan, 2026-12-11)
 
-Status: **DRAFT**, grilled 2026-12-11 (owner accepted Q1-Q10, "yes"). Step 0 done 2026-12-11 (text read locally, nothing sent); no run under this plan yet. Each step below needs the owner's go; a send needs an approved amendment (Records).
+Status: **DRAFT**, grilled 2026-12-11 (owner accepted Q1-Q10, "yes"). Step 0 done 2026-12-11 (text read locally, nothing sent); step 0b done 2026-12-11 (ebd44c3); no run under this plan yet. Each step below needs the owner's go; a send needs an approved amendment (Records).
 
 ## Goal
 
@@ -37,6 +37,8 @@ Steps 0b, 0c, 0d, then 1. Each starts only after the one before is done and logg
 ## Step 0b: rebuild the pipeline (Q1)
 
 The separate-pass code is not in git and its `/tmp` copy is gone; only the prompt SHA-256 (manifest) and the Codex transcript of 2026-12-05 are left. A slice rebuilds the separate pass as committed, tested code from that transcript. Checks, with no send: the prompt SHA-256 is `a75c2813…`; a replay of the stored Items gives 10/15 and 41/76 on Labels `648a…` and 18/31, 39/76 and 18 false additions on `832a…`.
+
+**Result (2026-12-11, LOG; ebd44c3): done.** `scripts/todo_pass_trial.py` (`run`, `replay`). Prompt SHA-256 matches. Replay with no send: `648a…` 10/15, 41/76, 16 of 32; `832a…` 18/31, 39/76, 18 of 32; date flags 0. All checks pass.
 
 ## Step 0c: classify the misses on the redo Labels (Q2, Q7)
 
