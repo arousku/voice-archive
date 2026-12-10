@@ -17,7 +17,7 @@ Summary-line truth is a secondary report only. The fresh holdout (Round 2) stays
 
 The separate-pass pipeline of LOG 2026-12-05: prompt SHA-256 `a75c2813…`, schema, Name list, Items guards, literal-Span rule, dedup, span-match threshold, scorer. Only the model (and its reasoning setting) changes per arm. One run per arm, no prompt edit after the first send.
 
-## Step 0: can a model change reach 11 at all? (needs owner approval: reads text)
+## Step 0: can a model change reach 11 at all? (owner approved 2026-12-11: the agent reads text for this task only)
 
 Classify the 5 misses (4 with no qualifying Span match, 1 wrong type) and the 16 false additions of the separate pass as one of: span boundary, type, ASR mishearing, true model miss, label question. The agent reads the Whisper text, the Labels and the stored Items for this task only; nothing is sent.
 
