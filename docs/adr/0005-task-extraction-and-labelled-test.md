@@ -517,24 +517,27 @@ Goal: check on clips not used for GAIK whether the glossary set-up of (y), witho
 - **Pass rule, fixed now.** G passes when all hold: at least 75% of its shown lines true; at least 8 shown; no name or date change; at least 3 more true lines than W. One run per arm, no prompt edit, no change of the skip list after stage 1.
 - **After.** Fail: GAIK is closed; the model folders may be deleted. Pass: an adoption ADR for the owner (what `va transcribe` would run, the Name list as glossary, long clips untested), before any code in `va`.
 
-### Amendment 2026-12-10 (aa): Chirp 3 text replay and Gemini 3.5 Flash ASR on the 17 clips (PROPOSED)
+### Amendment 2026-12-10 (aa): Chirp 3 text replay and three hosted ASR arms on the 17 clips
 
-Status: **PROPOSED**. Source: docs/research/cloud-asr-2026-12-10.md and the owner (2026-12-10: reopen Chirp 3, add Gemini). Amendment (h) (gpt-4o-transcribe) is not run: the model shuts down on 2027-02-26.
+Status: **APPROVED** by the owner on 2026-12-10 (grilling Q1-Q17, all accepted; Q5 changed to add OpenAI and Soniox; Q14 OpenRouter). Source: docs/research/cloud-asr-2026-12-10.md. Privacy bar: (ab). Amendment (h) is replaced by arm O (gpt-4o-transcribe shuts down on 2027-02-26).
 
-Goal: compare three ASR texts on the same run, under today's chain and rule. A pass opens a holdout step only; it switches nothing.
+Goal: compare four ASR texts against Whisper on the same chain and rule. A pass opens a holdout step only; it switches nothing.
 
-- **Clips.** The 17 clips of runs (e), (f), (g) and (k) (ids in `<State root>/summary-trials/pm-g/ids.txt`). They are tuning clips. rec-a6ed50e5dbc87e21 is left out of the counts, as before.
+- **Clips.** The 17 clips of runs (e), (f), (g), (k) (`<State root>/summary-trials/pm-g/ids.txt`), all of them, as the original MP3 files (no conversion; largest 2.4 MiB). Tuning clips. rec-a6ed50e5dbc87e21 is left out of the counts.
 - **Arms.**
   - W: the stored Whisper Transcription.
-  - C: the stored Chirp 3 text of run (g) (`chirp3-20261202-000312.json`). No new upload.
-  - M: Gemini 3.5 Flash (`gemini-3.5-flash`) on Vertex AI, location `eu`, one request per clip with the audio and a fixed prompt: transcribe the speech word for word into standard written Finnish (Czech speech in Czech), no summary, no added words. No Name list (run (z): a word list inserts names). Temperature 0. One run.
-- **Privacy for M.** The audio of the 17 clips goes to Google Cloud EMEA Limited (Dublin), Vertex AI location `eu` (EU processing, no training, cache off). Google may log prompts for abuse monitoring (research note). Under (ab) that is acceptable only with a stated time limit: before any upload, the agent reads Google's current data-governance terms; if they state no limit for this logging, arm M does not run. The owner creates a Google Cloud project with billing and a key file (mode 600). After the run the owner deletes the project or disables billing.
-- **Stage 1, reported only.** Normalised and strict WER against the Corrections, and name hits for every capitalised Name list word (extra hits count as false names). Strict WER does not decide: the Corrections keep Whisper's punctuation.
-- **Stage 2.** The chain of (y): Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list on, prompt `notes2`, `--text-file` for C and M. Up to 51 requests, text only, payloads checked before the send.
-- **Judging.** As (y): the agent marks every shown summary line against the Corrections; the owner confirms only the non-true marks.
-- **Pass rule per arm, fixed now.** At least 75% of the shown lines true; at least 8 shown; no name or date change; at least 3 more true lines than W; and no more non-true lines than W. One run per arm, no prompt edit.
-- **Build.** A script `scripts/gemini_asr_trial.py` with tests (fake client, no network), on the pattern of `chirp_asr_trial.py`: `--send-audio` required, key file mode 600, EU endpoint only, text to a mode-600 JSON. Built only after this amendment is approved.
-- **After.** No pass: Chirp 3 and Gemini are closed. A pass: a holdout test on the 12 (q) clips (audio to Google once, no phrase set), under its own amendment, before any adoption ADR.
+  - C: the stored Chirp 3 text of run (g) (`chirp3-20261202-000312.json`). No upload.
+  - M: Gemini 3.5 Flash through OpenRouter (Responses API, `input_audio`), provider pinned to `google-vertex`; fixed prompt: transcribe word for word into standard written Finnish, Czech speech in Czech, no summary, no added words. Temperature 0.
+  - O: OpenAI `gpt-transcribe` through OpenRouter's `/api/v1/audio/transcriptions`, `provider.zdr = true`, language unset (automatic).
+  - S: Soniox `stt-async-v6`, direct, default region, language hints fi and cs; each file and transcription deleted by API right after its clip. The owner pays the $10 minimum.
+  - No Name list, prompt words or terms in any ASR arm (run (z)). The LLM step keeps the Name list.
+- **Privacy, under (ab).** OpenRouter (OpenRouter, Inc., New York): input/output logging off (default); audio not kept beyond routing; no training; zero retention required for the OpenAI group; Safety Retention allowed for Google (Vertex keeps classifier-flagged prompts up to 90 days, no training; owner accepted in Q1). Soniox: no training on Customer Content; data deleted by API after each clip. Keys in mode-600 files in the State root.
+- **Order.** (1) W and C through the chain now. (2) Build: OpenRouter support for M and O, a Soniox script, tests with fake clients (no network). (3) One probe of M with a synthetic espeak clip of fictional text; no real audio is sent before it shows that Gemini 3.5 Flash accepts audio on OpenRouter. If it does not, M is dropped or moves to a direct Vertex project under a new amendment. (4) M, O, S on the 17 clips, then the same chain.
+- **Stage 1, reported only.** Normalised and strict WER against the Corrections; name hits for every capitalised Name list word (extra hits count as false names).
+- **Stage 2.** The chain of (y): Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list on, prompt `notes2`, `--text-file` for C, M, O, S. Text only, payloads checked before the send. W from step (1) is the baseline for all arms; the chain does not change between steps.
+- **Judging.** The agent marks every shown summary line against the Corrections; the owner confirms only the non-true marks.
+- **Pass rule per arm, fixed now.** At least 75% of the shown lines true; at least 8 shown; no name or date change; at least 3 more true lines than W; no more non-true lines than W. One run per arm, no prompt edit. Four new arms give four chances to win by luck: a pass means "go to holdout" only.
+- **After.** No pass: Chirp 3, Gemini, OpenAI and Soniox are closed. A pass: a holdout test on the 12 (q) clips under its own amendment, before any adoption ADR. ElevenLabs is closed under (ab).
 
 ### Amendment 2026-12-10 (ab): privacy bar for one-off cloud ASR tests
 
