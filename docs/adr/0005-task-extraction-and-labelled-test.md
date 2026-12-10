@@ -550,7 +550,7 @@ Status: **APPROVED** by the owner on 2026-12-10 ("eu-only is not necessary as lo
 
 ### Amendment 2026-12-11 (ac): Chirp 3 holdout test on the (q) clips
 
-Status: **APPROVED** by the owner on 2026-12-11 ("yes"). **RUN 2026-12-11: FAIL** (agent marks; owner to confirm the non-true marks; LOG): C 9 of 15 true (60%), +0 over W, 6 non-true against W 5; one clip came back as a phrase-set loop. Chirp 3 is closed. Source: (aa) result (LOG 2026-12-11): the stored Chirp 3 text passed on the 17 tuning clips (21 of 25 true, +5 over W); (aa) and (y) require a holdout before any adoption ADR.
+Status: **APPROVED** by the owner on 2026-12-11 ("yes"). **RUN 2026-12-11: FAIL** (agent marks; owner confirmed; LOG): C 9 of 15 true (60%), +0 over W, 6 non-true against W 5; one clip came back as a phrase-set loop. Chirp 3 is closed. Source: (aa) result (LOG 2026-12-11): the stored Chirp 3 text passed on the 17 tuning clips (21 of 25 true, +5 over W); (aa) and (y) require a holdout before any adoption ADR.
 
 Goal: check on clips never sent to Chirp 3 whether its text gives better summary lines than Whisper. A pass opens an adoption ADR only; it switches nothing.
 
@@ -565,9 +565,24 @@ Goal: check on clips never sent to Chirp 3 whether its text gives better summary
 
 ### Amendment 2026-12-11 (ad): plain Chirp 3 (no phrase set) on the (q) clips
 
-Status: **APPROVED** by the owner on 2026-12-11 ("yes"). **RUN 2026-12-11: FAIL** (agent marks; owner to confirm the non-true marks; LOG): 10 of 13 true (77%), +1 over W, 3 non-true. Chirp 3 is closed. Source: owner, 2026-12-11, after the (ac) FAIL: "try without phrase set once more before giving soniox one more chance". In (ac), the phrase set caused a loop clip and a "Maija" line.
+Status: **APPROVED** by the owner on 2026-12-11 ("yes"). **RUN 2026-12-11: FAIL** (agent marks; owner confirmed; LOG): 10 of 13 true (77%), +1 over W, 3 non-true. Chirp 3 is closed. Source: owner, 2026-12-11, after the (ac) FAIL: "try without phrase set once more before giving soniox one more chance". In (ac), the phrase set caused a loop clip and a "Maija" line.
 
 - **Set-up.** As (ac), with one change: `scripts/chirp_asr_trial.py --send-audio` without `--vocab` (no phrase set). Same project `va-chirp-20261211` (new access token from the owner), endpoint `eu-speech.googleapis.com`, location `eu`, `chirp_3`, `fi-FI`, the same 12 (q) clips, the same chain, W reused from (z), the same judging.
 - **Pass rule, fixed now.** As (ac): at least 75% shown lines true; at least 8 shown; no name or date change; 12 or more true lines (W 9 + 3); 5 or fewer non-true lines. One run.
 - **Caveat.** The clips are no longer unseen for Chirp 3 ((ac) used them; the agent has read the (ac) Chirp lines). There are no other fresh clips with Corrections. A pass leads only to an adoption ADR draft that states this; a fail closes Chirp 3 for good.
 - **Privacy.** As (ac), under (ab). After the run the owner deletes the project; the agent deletes `google.key`.
+
+### Amendment 2026-12-11 (ae): Soniox holdout test on the (q) clips
+
+Status: **PROPOSED**, waits for the owner's "approved". Source: owner, 2026-12-11 ("draft soniox holdout"), after Chirp 3 closed. In (aa), Soniox S had the best normalised WER of the new arms (25.5% against Whisper 30.1%) and the fewest non-true lines (2 against W 4), but failed the +3 margin (16 true, like W).
+
+Goal: one more chance for Soniox on clips never sent to it. A pass opens an adoption ADR draft only; it switches nothing.
+
+- **Clips.** The 12 (q) clips (list in (z)). Never sent to Soniox; sent to Google in (ac) and (ad). The agent has read the Whisper, GAIK and Chirp lines of these clips, not any Soniox text.
+- **Arms.** W: reused from (z) (9 of 14 true, 5 non-true; owner-confirmed marks). S: `scripts/soniox_asr_trial.py --send-audio`, the (aa) set-up unchanged: `stt-async-v6`, host `api.eu.soniox.com` (EU project key, mode 600), language hints fi and cs, no context or terms, original MP3, file and transcription deleted after each clip.
+- **Stage 1, reported only.** Normalised WER and Name list hits (extra hits = false names).
+- **Stage 2.** The (y)/(z)/(aa) chain: Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list on, prompt `notes2`, `--text-file`. At most 12 requests, text only, payloads checked (no Record id, no ISO date).
+- **Judging.** As (ac): agent marks every shown line (unsure = not true; one wrong letter or a missing accent is fine; a different or inserted name is a change); the owner confirms only the non-true marks.
+- **Pass rule, fixed now.** At least 75% shown lines true; at least 8 shown; no name or date change; 12 or more true lines (W 9 + 3); 5 or fewer non-true lines. One run, no prompt edit.
+- **Privacy, under (ab).** Soniox: no training on Customer Content (terms section 4); EU processing and storage; deleted by API after each clip (30-day automatic deletion otherwise). After the run the owner may delete the EU project and key; the agent then deletes `soniox.key`.
+- **After.** Fail: Soniox is closed; Whisper large-v3 stays and the ASR search ends. Pass: an adoption ADR draft for the owner (cloud ASR in `va transcribe` against the local-first default and ADR 0006, cost about $0.10/h, long clips untested, numbers written as digits), before any code in `va`.
