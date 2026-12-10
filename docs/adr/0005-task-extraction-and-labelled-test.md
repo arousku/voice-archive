@@ -503,9 +503,9 @@ Goal: test three ASR ideas not tried before. A pass adopts nothing; it only open
 - **After a pass.** A pass on these tuning clips is a hint, not proof. Before any adoption ADR, the arm gets a holdout test on fresh clips with no Correction and no LOG mention, set up as (q), with its rule fixed before the clips are picked.
 - **Downloads.** The agent may download the three models (about 6 GB in all, plus a CT2 conversion of about 3 GB) into the State root or the HF cache.
 
-### Amendment 2026-12-10 (z): GAIK glossary test on the (q) holdout clips (PROPOSED)
+### Amendment 2026-12-10 (z): GAIK glossary test on the (q) holdout clips
 
-Status: **PROPOSED**. Source: owner, 2026-12-10, after (y): GAIK `glossary` found more names than Whisper but wrote the owner's name for "feature"; the owner asked to leave that name out, and has no new clips or time for new Corrections (LOG).
+Status: **APPROVED** by the owner on 2026-12-10 ("yes, approved"). **RUN 2026-12-10: FAIL** (agent marks; LOG): G 7 of 12 true (58%) against W 9 of 14 (64%), with a name change. GAIK is closed. Source: owner, 2026-12-10, after (y): GAIK `glossary` found more names than Whisper but wrote the owner's name for "feature"; the owner asked to leave that name out, and has no new clips or time for new Corrections (LOG).
 
 Goal: check on clips not used for GAIK whether the glossary set-up of (y), without the owner's name, gives better summary lines than Whisper. A pass opens an adoption ADR only; it switches nothing.
 
