@@ -10,6 +10,10 @@ For the labelled test in ADR 0005 (amendment 2026-11-21). You label 30 clips. Us
 
 **Status: APPROVED by the owner on 2026-12-04 ("Yes"), with the four agent choices in LOG 2026-12-04.** Each reading run still needs its own approval. Written from GLOSSARY.md and this guide only, never from real text. All examples are made up.
 
+**ADR 0005 (w) APPROVED by the owner on 2026-12-07 ("approved, A").** The rules marked "(w)" apply from the test-label redo on.
+
+**ADR 0005 (x) APPROVED by the owner on 2026-12-07 ("approved").** The rules marked "(x)" apply from the second review (w) Q7 on.
+
 ### Before a reading run
 
 - The owner approves each reading run in chat (AGENTS.md). Text stays in the session. It never goes into the repo, LOG, HANDOFF, memory, chat narration or another LLM. Chat names ids and counts only.
@@ -28,7 +32,7 @@ For the labelled test in ADR 0005 (amendment 2026-11-21). You label 30 clips. Us
 |---|---|
 | **type** | `memory`, `todo` or `memo` (GLOSSARY) |
 | **span** | The exact Transcription text: copy it, do not fix it. The shortest piece that holds the whole item, usually one or two sentences. |
-| **due** | Todo only: the words for when, exactly as in the text ("huomenna"). Never a computed date. Empty when no time is said; "joskus" (sometime) is not a time. |
+| **due** | Todo only: the words for when, exactly as in the text ("huomenna"). Never a computed date. Empty when no time is said; "joskus" (sometime) is not a time. The due phrase can stand outside the span ((w) Q12). |
 | **explicit** | Todo only: `explicit` or `vague` (below). |
 
 ### Rules
@@ -39,25 +43,39 @@ For the labelled test in ADR 0005 (amendment 2026-11-21). You label 30 clips. Us
 - **explicit**: a clear commitment or request ("I will call", "please buy"). **vague**: an intention without a commitment ("I should sometime ...").
 - One clip can hold several labels, of different types. One thing said twice is one label: use the clearest statement. Two different things are two labels.
 - A list is several things: "buy milk, bread and socks" is three Todos, one label each (ADR 0005 (v) Q16).
+- ((x) Q1, Q5) One account is one episode. A new episode starts when the text moves to another time or place, and that part could stand alone as a short account. A recap of several episodes gives one Memory per episode. One continuous time and place stays one Memory, however many sentences it has; a comment or reaction inside it stays in it.
+- ((x) Q6) An episode that other talk breaks and the speaker picks up again is one Memory. The span is its clearest unbroken piece.
 - Talk the speaker marks as not to keep ("never mind, I don't want to remember this") gets no label: a Memo is a note the speaker wants to keep (ADR 0005 (v) Q19).
+- ((w) Q10) A plan for the family or the child that the speaker will carry out is a Todo ("I take the child to swimming tomorrow").
+- ((w) Q11) An appointment of the speaker is a Todo. Its time words are the due phrase.
 - Label what the text says. Do not repair a misheard word in your head to make an item. When you are not sure the words mean an item, give no label.
+- ((w) Q2) A place with a garbled word is readable when the item still holds with that word treated as unknown. Then label it; the span keeps the garbled word. When the item does not hold without the word, the place is skipped and gets no label.
+- ((w) Q14) A misspelt word that is clearly the same word is not a repair: label it, and copy the span as it is. To read a different word in its place is a repair: no label.
 
-### Explicit or vague, by the verb (ADR 0005 (v) Q21)
+### Explicit or vague, by the verb (ADR 0005 (v) Q21, (w) Q1, Q9, Q13)
+
+((w) Q1) A Todo is `explicit` only when it has a signal from the explicit row and no softener. Every other Todo is `vague`. A verb that is in neither row is vague ((w) Q9).
 
 | Words (made up) | Value |
 |---|---|
-| "pitää / täytyy / on pakko" + verb (must), "muista ..." (remember to), "aion / ostan / soitan" (will), "haluan" + verb (I want to), a request ("voitko ...") | explicit |
+| "pitää / täytyy / on pakko / joutua" + verb (must; "joutua" from (w) Q9), "muista ..." (remember to), "aion / ostan / soitan" (will), "haluan" + verb (I want to), a request ("voitko ...") | explicit |
 | "pitäisi / pitäis / kannattaisi" (should), "haluaisin" (would like), "voisi" (could), "ehkä" (maybe), a list of nouns with no verb | vague |
 
-"ehkä" next to a must-verb makes the Todo vague.
+((w) Q1) In a Todo, a first-person present verb ("soitan", "vien") is "will", so explicit. This rule sets the value only. It does not make a present action a Todo: "nyt laitan kupin tähän" is still no label. A plain imperative ("osta", "soita") is a request, so explicit.
+
+((w) Q13) Softeners, a closed list: "vaikka", "ehkä", "varmaan / varmaankin", "jos haluat / jos ehdit", "ajattelin että / mietin että", and a question form. A softener makes the Todo vague, also next to a must-verb. Degree words and time words ("vähän", "ainakin", "nopeasti") are not softeners.
+
+((w), owner choice A) A request in question form ("voitko ostaa maitoa?") stays explicit. The question-form softener covers the other questions ("pitäiskö ostaa maitoa?"): vague.
 
 ### Due phrase (ADR 0005 (v) Q22)
 
 A due phrase is any words that fix a time window: a day, a date or a clock time ("huomenna", "perjantaina", "kolmelta"), or a week, a month, a season or a year ("ensi viikolla", "joulukuussa", "ennen joulua", "tänä vuonna"). Words with no fixed window are no due phrase: "joskus", "jossain vaiheessa", "pian", "myöhemmin".
 
+((w) Q12) The due phrase can stand outside the span. Use the nearest time words that fix the window of this Todo.
+
 ### When unsure
 
-Choose `vague` over `explicit`. Choose `memo` over `todo` when no later action is said. Choose no label over a guess, and count it under skipped when the cause is garbled text.
+Choose `vague` over `explicit`. Choose `memo` over `todo` when no later action is said. Choose no label over a guess, and count it under skipped when the cause is garbled text. ((w) Q2) A garbled word alone does not make a place skipped: first test if the item holds with the word as unknown. ((x) Q7) When you cannot tell if two parts are one episode or two, write one Memory.
 
 ### Examples (made up)
 
@@ -70,6 +88,19 @@ Choose `vague` over `explicit`. Choose `memo` over `todo` when no later action i
 | "nyt laitan kupin tähän" | (no label: present action) | | | |
 | "osta maitoa, leipää" | todo + todo | osta maitoa / leipää | | explicit |
 | "huom huom kalppa sotki" | (no label: garbled; skipped 1) | | | |
+| ((w)) "joudun viemään auton huoltoon" | todo | joudun viemään auton huoltoon | | explicit |
+| ((w)) "ajattelin että soitan mummolle huomenna" | todo | ajattelin että soitan mummolle huomenna | huomenna | vague (softener) |
+| ((w)) "pitää nopeasti käydä kaupassa" | todo | pitää nopeasti käydä kaupassa | | explicit ("nopeasti" is no softener) |
+| ((w)) "vien lapsen huomenna uimaan" | todo | vien lapsen huomenna uimaan | huomenna | explicit |
+| ((w)) "pitää mennä hammaslääkäriin torstaina" | todo | pitää mennä hammaslääkäriin torstaina | torstaina | explicit |
+| ((w)) "perjantaina on synttärit. muista ostaa kakku" | todo | muista ostaa kakku | perjantaina | explicit |
+| ((w)) "muista soittaa kalppa mummolle" | todo | muista soittaa kalppa mummolle | | explicit (item holds without "kalppa") |
+| ((w)) "muista ostaa kalppa huomenna" | (no label: what to buy is unknown; skipped 1) | | | |
+| ((w)) "muista ostaa maitpa" | todo | muista ostaa maitpa | | explicit (misspelt "maitoa") |
+| ((w)) "voitko hakea paketin?" | todo | voitko hakea paketin? | | explicit (request) |
+| ((w)) "pitäiskö hakea paketti?" | todo | pitäiskö hakea paketti? | | vague (question form) |
+| ((x)) "aamulla se söi puuron hyvin. päiväkodissa se kiipesi liukumäkeen" | memory + memory | aamulla se söi puuron hyvin. / päiväkodissa se kiipesi liukumäkeen | | (two episodes: time and place change) |
+| ((x)) "aamulla se söi puuron, sitten kaatoi maidon ja nauroi" | memory | the whole sentence | | (one episode) |
 
 ## Audio labels by the owner (parked)
 

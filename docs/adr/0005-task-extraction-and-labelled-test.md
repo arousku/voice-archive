@@ -484,9 +484,53 @@ Status: **APPROVED** by the owner on 2026-12-05 ("y"). Docs only: no code, no ru
 - **Due phrase (Q22).** Any words that fix a time window (a day, a date, a clock time, a week, a month, a season, a year) are a due phrase; words with no fixed window ("joskus", "jossain vaiheessa", "pian", "myöhemmin") are not.
 - **One labeller (Q23).** One agent session writes all the test labels; there is no agreement check. The scores are read with this limit. The development labels were written before Q16, Q21 and Q22 and stay as written (LOG).
 
+### Amendment 2026-12-07 (w): label rules and redo of the test labels after the review (owner grilling Q1-Q16)
+
+Status: **APPROVED** by the owner on 2026-12-07 ("approved, A"). Docs only: no code, no run. Written by a fresh session that read no Transcription and no label file, from the LOG entry "Owner grilling Q1-Q16 after the review" (2026-12-07, bcba970) only. Source: the review of 7 test clips on 2026-12-07 (4 of 7 FAIL); the owner accepted all 16 recommendations ("y"). The guide's text-label section gets the rule changes, marked "(w)", with made-up examples only.
+
+Label rules (into docs/labelling-guide.md):
+
+- **Explicit or vague (Q1).** A Todo is explicit only with a listed explicit signal and no softener; else it is vague. In a Todo, a first-person present verb is "will" (explicit). A plain imperative is a request (explicit). This rule sets the value only: a present action is still not a Todo.
+- **Must row (Q9).** "joutua" joins the must row. Other unlisted verbs stay vague.
+- **Softeners (Q13).** A closed list: vaikka, ehkä, varmaan/varmaankin, jos haluat/jos ehdit, ajattelin että/mietin että, and a question form. A softener makes the Todo vague. Degree or time words (vähän, ainakin, nopeasti) are not softeners. This replaces the (v) Q21 line "maybe next to a must-verb is vague".
+- **Garbled places (Q2).** A place is readable when the item holds with a garbled word treated as unknown. Else it is skipped, with no label.
+- **Repair (Q14).** A misspelt but clearly same word is not a repair. A different word is a repair.
+- **Plans (Q10).** A plan for the family or the child that the speaker will carry out is a Todo.
+- **Appointments (Q11).** An appointment of the speaker is a Todo. Its time words are the due phrase.
+- **Due phrase outside the Span (Q12).** The due phrase may stand outside the Span: the nearest time words that fix this Todo's window.
+- **Request in question form (owner choice A, 2026-12-07).** Not in the grilling entry: the (v) Q21 table lists a request ("voitko ...") as explicit, and Q13 lists a question form as a softener. A request in question form stays explicit. The question-form softener covers the other questions ("pitäiskö ...?"), which are vague. Reading B (each question form vague) was not chosen.
+
+Process:
+
+- **Stop rule (Q3).** Unchanged: the stop rule of the 2026-12-07 review entry in LOG stands.
+- **Order (Q4, Q16).** A fresh session that has read no real text writes (w) and the guide change from the LOG entry, with made-up examples only. The owner approves them. No label changes before that.
+- **Old test labels (Q5).** Then `labels/test.jsonl` moves to `labels/drafts/test-2026-12-07.jsonl` (mode 600, SHA-256 to LOG). The redo never opens it.
+- **Redo (Q6).** A fresh Opus 5.5 session at high effort labels all 20 test clips, after a new owner approval of that reading run.
+- **Second review (Q7, Q15).** A second fresh session reviews the same 7 ids by (a) a readable item with no label, (b) the (v) and (w) rules, (c) one account is one Memory and one thing said twice is one label. It relabels each failed clip, with a LOG line each. With 4 or more fails, the result goes to the owner; there is no second redo.
+- **Development labels (Q8).** They stay as written.
+- **Freeze.** After the second review: the freeze (SHA-256 of `test.jsonl` in LOG), then the owner runs `va backup`. No M4 gate scoring before that.
+
+### Amendment 2026-12-07 (x): one account is one episode (owner grilling Q1-Q9)
+
+Status: **APPROVED** by the owner on 2026-12-07 ("approved"). Docs only: no code, no run, no label change. Written by the session that did the (w) Q6 redo, from this grilling only, with made-up examples; it quotes no real text. Source: a side-agent note that the redo split some long recaps into several Memories, which point (c) of the second review could fail; the owner accepted all 9 recommendations ("y") before the second review started. The guide's text-label section gets the rules, marked "(x)".
+
+Label rules (into docs/labelling-guide.md):
+
+- **Reading (Q1).** "One account is one Memory" means one episode is one Memory. A recap of several episodes gives one Memory per episode. Reading B (a whole recap is one Memory) was not chosen. Reason: the gate counts an Item as a hit only when its Span covers at least 50% of the label Span ((u) Q4), so a label over a whole recap is close to unreachable.
+- **Episode (Q5).** A new episode starts when the text moves to another time or place and that part could stand alone as a short account. One continuous time and place is one episode, however many sentences; a comment or reaction inside it stays in it.
+- **Broken episode (Q6).** An episode that other talk breaks and the speaker picks up again is one Memory (one thing said twice is one label). The Span is its clearest unbroken piece.
+- **When unsure (Q7).** When it is not clear if two parts are one episode or two, write one Memory.
+
+Process:
+
+- **Record (Q2, Q3).** This amendment, the guide lines and a LOG entry, written by the redo session and approved by the owner, are committed before the second review. The second review reads (x) as part of its point (c).
+- **No label change now (Q4).** The redo session changes no test label for (x). Only the second review relabels, with a LOG line for each failed clip ((w) Q7).
+- **Scope (Q8).** The second review still checks the same 7 ids only. The other 13 test clips keep their labels, written to reading A.
+- **Development labels (Q9).** They stay as written ((w) Q8).
+
 ### Amendment 2026-12-10 (y): extra ASR trial round
 
-Status: **APPROVED** by the owner on 2026-12-10 ("yes"), with the 3-line margin and the holdout step added after a side-agent note. **RUN 2026-12-10: all arms FAIL** (agent marks, owner confirmed; LOG). Stage 1: G1 passed its name gate, E failed its WER gate. Stage 2: A +2 true lines over W, G1 +1 with a name change. Nothing adopted. Letter (y): (w) and (x) are on the unmerged branch `m4-gate-design`. Source: two read-only research runs (docs/research/asr-search-2026-12-10-agy.md, -codex.md) and the owner's choice of all three trials, with stage 2 on Privatemode. Plan: owner-approved plan of 2026-12-10 (LOG).
+Status: **APPROVED** by the owner on 2026-12-10 ("yes"), with the 3-line margin and the holdout step added after a side-agent note. **RUN 2026-12-10: all arms FAIL** (agent marks, owner confirmed; LOG). Stage 1: G1 passed its name gate, E failed its WER gate. Stage 2: A +2 true lines over W, G1 +1 with a name change. Nothing adopted. Letter (y): (w) and (x) are on the unmerged branch `m4-gate-design` (their text was brought to main on 2026-12-11, LOG). Source: two read-only research runs (docs/research/asr-search-2026-12-10-agy.md, -codex.md) and the owner's choice of all three trials, with stage 2 on Privatemode. Plan: owner-approved plan of 2026-12-10 (LOG).
 
 Goal: test three ASR ideas not tried before. A pass adopts nothing; it only opens a new ADR. Whisper large-v3 stays the ASR of `va transcribe`; ADR 0006 does not change.
 
