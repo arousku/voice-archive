@@ -852,13 +852,13 @@ def run(argv: list[str], client=None, out=print, clock=time.monotonic) -> int:
             for line in numbers_table(rows, GATE):
                 out(line)
             return 2 if failed else 0
-        if args.name_list:
-            return run_name_list(archive, args, host, client, out, clock)
-        if args.capitalise_names or args.fix_names:
+        if args.capitalise_names or args.fix_names:  # before the --name-list branch, which needs them too
             names = name_list.load(archive.root, notice=out)
             if names is None:
                 raise TrialError("--capitalise-names and --fix-names need a Name list file in the Archive root")
             args.capital_words = names.words()
+        if args.name_list:
+            return run_name_list(archive, args, host, client, out, clock)
         if len(args.prompts) > 1:
             return run_prompts(archive, args, host, client, out, clock)
         for number, rec_id in enumerate(args.ids):
