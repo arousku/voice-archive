@@ -519,7 +519,7 @@ Goal: check on clips not used for GAIK whether the glossary set-up of (y), witho
 
 ### Amendment 2026-12-10 (aa): Chirp 3 text replay and three hosted ASR arms on the 17 clips
 
-Status: **APPROVED** by the owner on 2026-12-10 (grilling Q1-Q17, all accepted; Q5 changed to add OpenAI and Soniox; Q14 OpenRouter). Source: docs/research/cloud-asr-2026-12-10.md. Privacy bar: (ab). Amendment (h) is replaced by arm O (gpt-4o-transcribe shuts down on 2027-02-26).
+Status: **APPROVED** by the owner on 2026-12-10 (grilling Q1-Q17, all accepted; Q5 changed to add OpenAI and Soniox; Q14 OpenRouter). **RUN 2026-12-11 (agent marks; owner to confirm the non-true marks; LOG): C PASS (21 of 25 true, +5 over W 16 of 20, 4 non-true); S FAIL (16 of 18, +0); O FAIL (15 of 20, a name insertion); M FAIL (14 of 20, name changes).** Changes during the run (owner): S ran in the EU region after approval; O ran without ZDR (OpenRouter offers no ZDR endpoint for `gpt-transcribe`). Source: docs/research/cloud-asr-2026-12-10.md. Privacy bar: (ab). Amendment (h) is replaced by arm O (gpt-4o-transcribe shuts down on 2027-02-26).
 
 Goal: compare four ASR texts against Whisper on the same chain and rule. A pass opens a holdout step only; it switches nothing.
 
