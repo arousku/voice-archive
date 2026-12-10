@@ -7,6 +7,7 @@ On Windows, double-click `scripts/Voice Archive.cmd` to use the existing workflo
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
+0. **LLM trial round for the M4 Todo pass** (plan `docs/plans/2026-12-11-llm-trial-round.md`, DRAFT): fresh session; first question is step 0 (owner approval to read text and classify the misses).
 1. **Summary lines tab** (plan `docs/plans/2026-12-06-summary-lines.md`): L1 `va list --lines` done (0f85da9). L2 tab done; PR #15 open (all 21 commits since #14). Owner Windows smoke test pending (plan L2 checklist).
 2. `va review` (ADR 0007 APPROVED): R1, A1, A2, R3 merged (LOG 2026-12-04). R2 page parked.
 3. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
@@ -19,6 +20,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 - Backup, language, Correction and WER decisions: docs/LOG.md, ADR 0003-0005.
 
 ## Open gaps
+- OWNER: delete Google Cloud project `va-chirp-20261211`; switch the OpenRouter OpenAI ZDR toggle back on.
 - Removal slice: align AGENTS.md "Keep original audio authoritative" with ADR 0002.
 - Windows lock and paths untested. The entry records no ctranslate2 version.
 - OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes; the note has the 7 185-byte copy).

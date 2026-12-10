@@ -1,0 +1,42 @@
+# LLM trial round for the M4 Todo pass (plan, 2026-12-11)
+
+Status: **DRAFT**, for owner grilling in a fresh session. No run, no text read, nothing sent under this plan yet.
+
+## Goal
+
+Find an LLM set-up for the M4 separate Todo pass that meets the agreed tuning targets with less review work (HANDOFF; LOG 2026-12-05). Targets on the 30 tuning clips, scored by `va score` (automatic, no hand marks):
+
+- explicit Todo recall **11/15 or more** (the separate Todo pass reached 10/15; one Todo = 6.7 points);
+- precision over all types **50% or more** (pass: 41/76, 53.9%);
+- **fewer than 16 false additions** (pass: 16 of 32 added Todos hit no Label);
+- date flags 0.
+
+Summary-line truth is a secondary report only. The fresh holdout (Round 2) stays sealed until one set-up passes on tuning. Several arms give several chances to pass by luck: a pass means "go to holdout", nothing more.
+
+## Fixed for every arm
+
+The separate-pass pipeline of LOG 2026-12-05: prompt SHA-256 `a75c2813…`, schema, Name list, Items guards, literal-Span rule, dedup, span-match threshold, scorer. Only the model (and its reasoning setting) changes per arm. One run per arm, no prompt edit after the first send.
+
+## Step 0: can a model change reach 11 at all? (needs owner approval: reads text)
+
+Classify the 5 misses (4 with no qualifying Span match, 1 wrong type) and the 16 false additions of the separate pass as one of: span boundary, type, ASR mishearing, true model miss, label question. The agent reads the Whisper text, the Labels and the stored Items for this task only; nothing is sent.
+
+- If most misses are span-boundary or ASR-limited, a bigger model will not fix them (as found for summary lines in (t) and the ASR round). Then the round changes to a span-matching or prompt question, under its own plan, and no model arm runs.
+- If true model misses and model-made false additions dominate, go to step 1.
+
+## Step 1: arms, ordered by privacy cost
+
+1. **Privatemode, no new provider (ADR 0006).** GLM-5.3 (full) and `gpt-oss-120b`, each with reasoning `none` and `low`; GLM-5.3-Flash `low` as the in-family control. Check first: ADR 0006 names these models or needs a one-line amendment; earlier use of either model in the LOG (none found for the Todo pass).
+2. **Local, no data leaves the PC.** `Llama-Poro-2-8B-Long-Instruct`, `EuroLLM-9B-Instruct-2512`, `Ministral-3-14B-Instruct-2512` (research reports 2026-12-10). Before any local arm: fix the logged stall (no output-token limit; a timeout reported as a connection error; LOG 2026-12-05 clip 13).
+3. **New EU hosts last.** Scaleway (`qwen3.5-397b-a17b`, `deepseek-v4.1-flash-1017`, `mistral-medium-3.5-128b`) and OVHcloud (`gemma-4-26b-a4b`). (ab) covers cloud ASR only; the LLM step stays under ADR 0006. A new host needs its own privacy amendment, after its open questions are closed (Scaleway Personal-account DPA and 2-week error capture; OVH Finnish consumer terms).
+
+## Rule, to fix before step 1 (owner grilling)
+
+- Pass on tuning: recall 11/15 or more, precision 50% or more, false additions 15 or fewer, date flags 0.
+- Open: a margin over 10/15 (for example 12/15) because n = 15 is small; whether fewer false additions alone (same recall) counts as progress; the order and stop rule (stop at the first passing arm, or run a tier in full).
+- After a pass: a holdout run on the sealed Round 2 clips under its own amendment, then an adoption decision.
+
+## Owner tasks carried over
+
+- Delete the Google Cloud project `va-chirp-20261211`.
+- Switch the OpenRouter OpenAI ZDR toggle back on.
