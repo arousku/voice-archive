@@ -4,6 +4,8 @@
 
 --model (ADR 0005 amendment (y)): another Aalto CTC model with no remote code, for example
 GetmanY1/wav2vec2-large-ebranch-36l-fi-471k-finetuned; the default stays the 48-layer Transformer of 2026-12-01.
+--trust-remote-code runs the model repo's own Python (owner OK per model, after the agent read the code); it needs
+--revision, a commit hash, so only the code that was read can run.
 
 Reads the Records and their audio only; writes nothing into the Archive. The text goes to a new mode-600 JSON file
 {rec-id: text} in <State root>/summary-trials/, for `summary_trial.py --machine-text --text-file F`.
@@ -47,8 +49,13 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("ids", nargs="+")
     parser.add_argument("--model", default=MODEL, help=f"HF repo of a CTC model (default {MODEL})")
+    parser.add_argument("--revision", default=None, help="model repo commit hash")
+    parser.add_argument("--trust-remote-code", action="store_true",
+                        help="run the repo's own model code (needs --revision)")
     parser.add_argument("--archive", default=os.environ.get("VOICE_ARCHIVE_ROOT"))
     args = parser.parse_args(argv)
+    if args.trust_remote_code and not args.revision:
+        parser.error("--trust-remote-code needs --revision (the commit hash of the code that was read)")
     if not args.archive:
         parser.error("no archive root: use --archive or VOICE_ARCHIVE_ROOT")
     archive = arch.open_archive(Path(args.archive))
@@ -58,8 +65,9 @@ def main(argv: list[str]) -> int:
     from transformers import AutoModelForCTC, AutoProcessor, pipeline
 
     start = time.monotonic()
-    processor = AutoProcessor.from_pretrained(args.model)
-    model = AutoModelForCTC.from_pretrained(args.model, dtype=torch.float16, use_safetensors=True).to("cuda").eval()
+    load = dict(revision=args.revision, trust_remote_code=args.trust_remote_code)
+    processor = AutoProcessor.from_pretrained(args.model, **load)
+    model = AutoModelForCTC.from_pretrained(args.model, dtype=torch.float16, use_safetensors=True, **load).to("cuda").eval()
     asr = pipeline("automatic-speech-recognition", model=model, tokenizer=processor.tokenizer,
                    feature_extractor=processor.feature_extractor, device="cuda", dtype=torch.float16)
     print(f"model loaded in {time.monotonic() - start:.0f} s; VRAM {torch.cuda.memory_allocated() / 2**30:.2f} GiB")

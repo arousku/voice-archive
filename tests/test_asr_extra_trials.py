@@ -74,3 +74,7 @@ class AaltoModelTests(ArchiveTestCase):
     def test_other_model_prefix(self):
         self.assertEqual(aalto.file_prefix("GetmanY1/wav2vec2-large-ebranch-36l-fi-471k-finetuned"),
                          "aalto-wav2vec2-large-ebranch-36l-fi-471k-finetuned")
+
+    def test_remote_code_needs_revision(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            aalto.main(["--trust-remote-code", "--archive", str(self.root), "rec-0123456789abcdef"])
