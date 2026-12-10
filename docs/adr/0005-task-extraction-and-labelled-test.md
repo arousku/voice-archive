@@ -550,7 +550,7 @@ Status: **APPROVED** by the owner on 2026-12-10 ("eu-only is not necessary as lo
 
 ### Amendment 2026-12-11 (ac): Chirp 3 holdout test on the (q) clips
 
-Status: **PROPOSED**, waits for the owner's "approved". Source: (aa) result (LOG 2026-12-11): the stored Chirp 3 text passed on the 17 tuning clips (21 of 25 true, +5 over W); (aa) and (y) require a holdout before any adoption ADR.
+Status: **APPROVED** by the owner on 2026-12-11 ("yes"). Source: (aa) result (LOG 2026-12-11): the stored Chirp 3 text passed on the 17 tuning clips (21 of 25 true, +5 over W); (aa) and (y) require a holdout before any adoption ADR.
 
 Goal: check on clips never sent to Chirp 3 whether its text gives better summary lines than Whisper. A pass opens an adoption ADR only; it switches nothing.
 
