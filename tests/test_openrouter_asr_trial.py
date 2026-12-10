@@ -81,7 +81,7 @@ class OpenRouterTrialTests(ArchiveTestCase):
         self.assertEqual(path, "/api/v1/audio/transcriptions")
         self.assertEqual(body, {"model": "openai/gpt-transcribe",
                                 "input_audio": {"data": base64.b64encode(b"fake audio").decode(), "format": "mp3"},
-                                "response_format": "json", "provider": {"zdr": True}})
+                                "response_format": "json"})
         file = out[-1].split(": ", 1)[1]
         self.assertEqual(os.stat(file).st_mode & 0o777, 0o600)
         self.assertIn("openrouter-gpt-transcribe-", file)

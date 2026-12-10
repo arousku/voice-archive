@@ -7,7 +7,7 @@ Inc., New York) and on to Google Vertex (M) or OpenAI (O): only under that amend
 Reads the Records and their original MP3 files (no conversion); writes nothing into the Archive. The API key comes from
 <State root>/openrouter.key (mode 600 or stricter, else a hard stop). Redirects are refused.
 - Arm O: POST /api/v1/audio/transcriptions, model openai/gpt-transcribe, JSON body with base64 `input_audio`,
-  provider {"zdr": true}, language unset (automatic).
+  no provider object (account privacy settings govern; owner 2026-12-11), language unset (automatic).
 - Arm M: POST /api/v1/responses, model google/gemini-3.5-flash, one user message with a fixed instruction and the
   base64 `input_audio`, provider {"only": ["google-vertex"]}, temperature 0, store false.
 No Name list, prompt words or terms go to either arm. The text goes to a new mode-600 JSON file {rec-id: text} in
@@ -38,7 +38,9 @@ KEY_FILE = "openrouter.key"
 INSTRUCTION = ("Transcribe this audio word for word into standard written Finnish. Write Czech speech in Czech. "
                "Do not summarise, do not translate and do not add any words. Return only the transcript text.")
 ARMS = {
-    "O": {"model": "openai/gpt-transcribe", "path": "/api/v1/audio/transcriptions", "provider": {"zdr": True}},
+    # O: no per-request zdr (owner 2026-12-11: OpenRouter has no ZDR endpoint for gpt-transcribe; the account
+    # privacy settings allow OpenAI Safety Retention, and they govern routing).
+    "O": {"model": "openai/gpt-transcribe", "path": "/api/v1/audio/transcriptions", "provider": None},
     "M": {"model": "google/gemini-3.5-flash", "path": "/api/v1/responses", "provider": {"only": ["google-vertex"]}},
 }
 
@@ -64,8 +66,7 @@ def request_body(arm: str, audio: bytes) -> dict:
     spec = ARMS[arm]
     data = base64.b64encode(audio).decode("ascii")
     if arm == "O":
-        return {"model": spec["model"], "input_audio": {"data": data, "format": "mp3"},
-                "response_format": "json", "provider": spec["provider"]}
+        return {"model": spec["model"], "input_audio": {"data": data, "format": "mp3"}, "response_format": "json"}
     return {"model": spec["model"], "stream": False, "store": False, "temperature": 0,
             "provider": spec["provider"],
             "input": [{"role": "user", "content": [
