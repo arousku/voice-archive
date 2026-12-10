@@ -574,7 +574,7 @@ Status: **APPROVED** by the owner on 2026-12-11 ("yes"). **RUN 2026-12-11: FAIL*
 
 ### Amendment 2026-12-11 (ae): Soniox holdout test on the (q) clips
 
-Status: **PROPOSED**, waits for the owner's "approved". Source: owner, 2026-12-11 ("draft soniox holdout"), after Chirp 3 closed. In (aa), Soniox S had the best normalised WER of the new arms (25.5% against Whisper 30.1%) and the fewest non-true lines (2 against W 4), but failed the +3 margin (16 true, like W).
+Status: **APPROVED** by the owner on 2026-12-11 ("yes"). Source: owner, 2026-12-11 ("draft soniox holdout"), after Chirp 3 closed. In (aa), Soniox S had the best normalised WER of the new arms (25.5% against Whisper 30.1%) and the fewest non-true lines (2 against W 4), but failed the +3 margin (16 true, like W).
 
 Goal: one more chance for Soniox on clips never sent to it. A pass opens an adoption ADR draft only; it switches nothing.
 
