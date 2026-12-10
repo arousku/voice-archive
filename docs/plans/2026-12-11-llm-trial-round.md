@@ -1,6 +1,6 @@
 # LLM trial round for the M4 Todo pass (plan, 2026-12-11)
 
-Status: **DRAFT**, for owner grilling in a fresh session. No run, no text read, nothing sent under this plan yet.
+Status: **DRAFT**, for owner grilling. Step 0 done 2026-12-11 (text read locally, nothing sent); no run under this plan yet.
 
 ## Goal
 
@@ -23,6 +23,8 @@ Classify the 5 misses (4 with no qualifying Span match, 1 wrong type) and the 16
 
 - If most misses are span-boundary or ASR-limited, a bigger model will not fix them (as found for summary lines in (t) and the ASR round). Then the round changes to a span-matching or prompt question, under its own plan, and no model arm runs.
 - If true model misses and model-made false additions dominate, go to step 1.
+
+**Result (2026-12-11, LOG; table `<State root>/m4-todo-only-hmk5miv0/step0-classes.tsv`).** Counts reproduced (10/15, 41/76, 16 of 32). Misses: label question 3, type 1, model 1. False additions: model 10 (present actions or play said to the child, 4 in Czech), span boundary 3, label question 1, type 1, ASR 1. **Neither branch fires cleanly:** the recall gap is mostly label questions, and the review work is mostly model-made. The 11/15 target exists only on the Labels `648a…` that the pass used. The redo Labels `832a…` (unmerged branch `m4-gate-design`, aa1e96d) drop 4 of the 5 misses; on them the same Items give explicit 7/9, all Todos 18/31 (Q17 mark 22), precision 39/76 and 18 false additions (reported only). Next step: owner decision.
 
 ## Step 1: arms, ordered by privacy cost
 
