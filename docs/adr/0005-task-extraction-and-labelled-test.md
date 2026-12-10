@@ -505,7 +505,7 @@ Goal: test three ASR ideas not tried before. A pass adopts nothing; it only open
 
 ### Amendment 2026-12-10 (z): GAIK glossary test on the (q) holdout clips
 
-Status: **APPROVED** by the owner on 2026-12-10 ("yes, approved"). **RUN 2026-12-10: FAIL** (agent marks; LOG): G 7 of 12 true (58%) against W 9 of 14 (64%), with a name change. GAIK is closed. Source: owner, 2026-12-10, after (y): GAIK `glossary` found more names than Whisper but wrote the owner's name for "feature"; the owner asked to leave that name out, and has no new clips or time for new Corrections (LOG).
+Status: **APPROVED** by the owner on 2026-12-10 ("yes, approved"). **RUN 2026-12-10: FAIL** (agent marks, owner confirmed; LOG): G 7 of 12 true (58%) against W 9 of 14 (64%), with a name change. GAIK is closed. Source: owner, 2026-12-10, after (y): GAIK `glossary` found more names than Whisper but wrote the owner's name for "feature"; the owner asked to leave that name out, and has no new clips or time for new Corrections (LOG).
 
 Goal: check on clips not used for GAIK whether the glossary set-up of (y), without the owner's name, gives better summary lines than Whisper. A pass opens an adoption ADR only; it switches nothing.
 
