@@ -483,3 +483,21 @@ Status: **APPROVED** by the owner on 2026-12-05 ("y"). Docs only: no code, no ru
 - **Explicit or vague (Q21).** Set by the verb, as in the guide table: must, remember to, will, I want to, and a request are explicit; should, would like, could, maybe, and a list of nouns with no verb are vague; "maybe" next to a must-verb is vague.
 - **Due phrase (Q22).** Any words that fix a time window (a day, a date, a clock time, a week, a month, a season, a year) are a due phrase; words with no fixed window ("joskus", "jossain vaiheessa", "pian", "myöhemmin") are not.
 - **One labeller (Q23).** One agent session writes all the test labels; there is no agreement check. The scores are read with this limit. The development labels were written before Q16, Q21 and Q22 and stay as written (LOG).
+
+### Amendment 2026-12-10 (y): extra ASR trial round (PROPOSED)
+
+Status: **PROPOSED**. Letter (y): (w) and (x) are on the unmerged branch `m4-gate-design`. Source: two read-only research runs (docs/research/asr-search-2026-12-10-agy.md, -codex.md) and the owner's choice of all three trials, with stage 2 on Privatemode. Plan: owner-approved plan of 2026-12-10 (LOG).
+
+Goal: test three ASR ideas not tried before. A pass adopts nothing; it only opens a new ADR. Whisper large-v3 stays the ASR of `va transcribe`; ADR 0006 does not change.
+
+- **Clips.** The 9 corrected clips of the 2026-12-01 ASR trials (the keys of that day's Aalto text file). These are tuning clips. The M4 holdout and the frozen test clips stay untouched. The Whisper arm is the stored Transcription.
+- **Stage 1, local only; the terminal shows ids and numbers, never text.**
+  - A: the stored Aalto 48L text + `Horizon-Labs/punctuation-restoration-small` (Apache-2.0; punctuation only, no change to words or case; plain transformers, no remote code).
+  - E: `GetmanY1/wav2vec2-large-ebranch-36l-fi-471k-finetuned` (Apache-2.0), same setup as the Aalto trial.
+  - G1: `GAIK-project/whisper-large-v3-fi-dialects`, revision `glossary` (Apache-2.0), converted to CTranslate2 float16, baseline setup, with `Sanasto: <capitalised Name list words>.` as `hotwords` and `condition_on_previous_text` false, so each window gets the prompt in the form the card names. G0: the same model without the list, reported only.
+  - Normalised WER and name hits (Sade, Markéta, Kasper, Maya) with `scripts/text_score.py`.
+- **Gates to stage 2, fixed now.** A goes. E goes, with the same punctuation, only if its WER is below the Aalto 48L result (61/363); then it replaces A. G1 goes only if it finds more names than Whisper (Sade 0/4, Markéta 0/1, Kasper 2/2, Maya 0/1) with at most one extra false name hit in total.
+- **Stage 2.** Arms W (Whisper), A or E (with Name list capitals), and G1 if it passed. At most 27 requests, text only (no audio, Record id or date; payloads checked before the send). Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list on, prompt `notes2`. The Privatemode gaps accepted under ADR 0006 apply. Outputs stay in mode-600 files in the State root.
+- **Judging.** The agent reads the texts, the Corrections and the answers for this task only. It marks every shown summary line true or not true (unsure = not true); the owner confirms only the non-true marks.
+- **Pass rule per arm, fixed now.** At least 75% of the shown summary lines true, at least 8 shown, no name or date change (owner grilling Q1/Q2 of 2026-12-01), and more true lines than arm W. One run per arm, no prompt edit.
+- **Downloads.** The agent may download the three models (about 6 GB in all, plus a CT2 conversion of about 3 GB) into the State root or the HF cache.
