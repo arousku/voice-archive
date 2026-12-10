@@ -565,7 +565,7 @@ Goal: check on clips never sent to Chirp 3 whether its text gives better summary
 
 ### Amendment 2026-12-11 (ad): plain Chirp 3 (no phrase set) on the (q) clips
 
-Status: **APPROVED** by the owner on 2026-12-11 ("yes"). Source: owner, 2026-12-11, after the (ac) FAIL: "try without phrase set once more before giving soniox one more chance". In (ac), the phrase set caused a loop clip and a "Maija" line.
+Status: **APPROVED** by the owner on 2026-12-11 ("yes"). **RUN 2026-12-11: FAIL** (agent marks; owner to confirm the non-true marks; LOG): 10 of 13 true (77%), +1 over W, 3 non-true. Chirp 3 is closed. Source: owner, 2026-12-11, after the (ac) FAIL: "try without phrase set once more before giving soniox one more chance". In (ac), the phrase set caused a loop clip and a "Maija" line.
 
 - **Set-up.** As (ac), with one change: `scripts/chirp_asr_trial.py --send-audio` without `--vocab` (no phrase set). Same project `va-chirp-20261211` (new access token from the owner), endpoint `eu-speech.googleapis.com`, location `eu`, `chirp_3`, `fi-FI`, the same 12 (q) clips, the same chain, W reused from (z), the same judging.
 - **Pass rule, fixed now.** As (ac): at least 75% shown lines true; at least 8 shown; no name or date change; 12 or more true lines (W 9 + 3); 5 or fewer non-true lines. One run.
