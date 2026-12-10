@@ -502,3 +502,17 @@ Goal: test three ASR ideas not tried before. A pass adopts nothing; it only open
 - **Pass rule per arm, fixed now.** At least 75% of the shown summary lines true, at least 8 shown, no name or date change (owner grilling Q1/Q2 of 2026-12-01), and at least 3 more true lines than arm W (a margin, because 1-2 lines on 9 tuning clips is normal noise; ROVER passed on tuning clips and failed on the holdout). One run per arm, no prompt edit.
 - **After a pass.** A pass on these tuning clips is a hint, not proof. Before any adoption ADR, the arm gets a holdout test on fresh clips with no Correction and no LOG mention, set up as (q), with its rule fixed before the clips are picked.
 - **Downloads.** The agent may download the three models (about 6 GB in all, plus a CT2 conversion of about 3 GB) into the State root or the HF cache.
+
+### Amendment 2026-12-10 (z): GAIK glossary test on the (q) holdout clips (PROPOSED)
+
+Status: **PROPOSED**. Source: owner, 2026-12-10, after (y): GAIK `glossary` found more names than Whisper but wrote the owner's name for "feature"; the owner asked to leave that name out, and has no new clips or time for new Corrections (LOG).
+
+Goal: check on clips not used for GAIK whether the glossary set-up of (y), without the owner's name, gives better summary lines than Whisper. A pass opens an adoption ADR only; it switches nothing.
+
+- **Clips.** The 12 holdout clips of (q) (LOG 2026-12-03, no spare): rec-f14bba14bf0123d9 rec-1c56ab2af739a7c8 rec-fa468ad6349e3454 rec-991751a2fd91d9e1 rec-fb443b88a066fda2 rec-29417befaefc0494 rec-6dcc2b7789b15b5e rec-44b37792fc614a48 rec-799aa2590bf47704 rec-fd4e01903a8413ae rec-15dc5a9f6237244f rec-3f6e211ca28dfed5. Each has one owner Correction. They were used once, for ROVER (q), and never for GAIK or a glossary. Short clips (5-60 s): long family clips are not covered.
+- **Arms.** W: the stored Whisper Transcription. G: `models/fi-gaik-glossary` with `whisper_ft_trial.py --glossary --glossary-skip Arttu` (27 Name list words; set-up as (y) G1). One ASR run.
+- **Stage 1, reported only.** Normalised WER, and hits of every capitalised Name list word against the Corrections; each extra hit counts as a false name. No gate: G goes to stage 2 whatever the numbers.
+- **Stage 2.** The chain of (y): Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list on, prompt `notes2`, with `--text-file` for G. 24 requests, text only (no audio, Record id or date; payloads checked before the send). The quality gate of `summary_trial.py` applies as in (y); a clip it stops gives no lines in both arms. The Privatemode gaps accepted under ADR 0006 apply. Outputs in mode-600 files in the State root.
+- **Judging.** As (y): the agent reads the texts, Corrections and answers for this task only and marks every shown summary line true or not true (unsure = not true; a name with one wrong letter or a missing accent is fine, a different name is a change); the owner confirms only the non-true marks. Not blind.
+- **Pass rule, fixed now.** G passes when all hold: at least 75% of its shown lines true; at least 8 shown; no name or date change; at least 3 more true lines than W. One run per arm, no prompt edit, no change of the skip list after stage 1.
+- **After.** Fail: GAIK is closed; the model folders may be deleted. Pass: an adoption ADR for the owner (what `va transcribe` would run, the Name list as glossary, long clips untested), before any code in `va`.
