@@ -55,6 +55,23 @@ class GlossaryTests(ArchiveTestCase):
         self.assertTrue(seen["sha"])
         self.assertFalse(seen["config"].condition_on_previous_text)
 
+    def test_skip_leaves_a_word_out_of_the_glossary_only(self):
+        self.assertEqual(ft.glossary_prompt(["Ilmari", "Oona", "Zdeňka"], ("oona",)), "Sanasto: Ilmari, Zdeňka.")
+
+    def test_skip_word_reaches_the_backend_prompt(self):
+        (self.root / "name-list.txt").write_text("Ilmari: a friend\nOona: a cousin\n", encoding="utf-8")
+        _, seen = self.run_main("--glossary", "--glossary-skip", "Oona")
+        self.assertEqual(seen["hotwords"], "Sanasto: Ilmari.")
+
+    def test_skip_word_not_in_the_list_stops(self):
+        (self.root / "name-list.txt").write_text("Ilmari: a friend\n", encoding="utf-8")
+        code, seen = self.run_main("--glossary", "--glossary-skip", "Pekka")
+        self.assertEqual((code, seen), (2, {}))
+
+    def test_skip_needs_glossary(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            ft.main(["--model", "x", "--glossary-skip", "Oona", "rec-0123456789abcdef"])
+
     def test_without_glossary_baseline_setup(self):
         (self.root / "name-list.txt").write_text("Ilmari: a friend\n", encoding="utf-8")
         _, seen = self.run_main()

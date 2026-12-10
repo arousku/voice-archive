@@ -10,7 +10,9 @@ Reads the Records and their audio only; writes nothing into the Archive. The tex
 `text_score.py`. The terminal shows ids, numbers and normalised WER only. Ollama must hold no model on the GPU.
 --glossary (ADR 0005 amendment (y), for GAIK revision `glossary`): "Sanasto: <capitalised Name list words>." goes to
 the engine as hotwords, and condition_on_previous_text is off, so each window gets exactly that prompt, the form the
-model card names. The file name gets "-glossary".
+model card names. The file name gets "-glossary". --glossary-skip WORD (repeatable) leaves a Name list word out of the
+glossary only (owner 2026-12-10: the owner's own name, which the prompt wrote in for "feature"); the Name list file and
+the LLM prompt do not change.
 """
 
 from __future__ import annotations
@@ -35,9 +37,10 @@ def write_private(texts: dict, prefix: str) -> Path:
     return path
 
 
-def glossary_prompt(words: list[str]) -> str:
+def glossary_prompt(words: list[str], skip: tuple[str, ...] = ()) -> str:
     """The GAIK card's form: "Sanasto: " and the words, comma-separated, with a full stop."""
-    capitalised = [w for w in words if w[:1].isupper()]
+    skipped = {w.casefold() for w in skip}
+    capitalised = [w for w in words if w[:1].isupper() and w.casefold() not in skipped]
     if not capitalised:
         raise ValueError("the Name list has no capitalised words")
     return "Sanasto: " + ", ".join(capitalised) + "."
@@ -49,8 +52,12 @@ def main(argv: list[str], backend_class=None) -> int:
     parser.add_argument("--model", required=True)
     parser.add_argument("--glossary", action="store_true",
                         help="send 'Sanasto: <capitalised Name list words>.' as hotwords, condition_on_previous_text off")
+    parser.add_argument("--glossary-skip", action="append", default=[], metavar="WORD",
+                        help="with --glossary: leave this Name list word out of the glossary (repeatable)")
     parser.add_argument("--archive", default=os.environ.get("VOICE_ARCHIVE_ROOT"))
     args = parser.parse_args(argv)
+    if args.glossary_skip and not args.glossary:
+        parser.error("--glossary-skip needs --glossary")
     if not args.archive:
         parser.error("no archive root: use --archive or VOICE_ARCHIVE_ROOT")
     archive = arch.open_archive(Path(args.archive))
@@ -60,8 +67,13 @@ def main(argv: list[str], backend_class=None) -> int:
         if names is None:
             print("error: --glossary needs a Name list file in the Archive root", file=sys.stderr)
             return 2
-        hotwords, sha256 = glossary_prompt(names.words()), names.sha256
-        print(f"glossary: {hotwords.count(',') + 1} words, Name list sha256 {sha256[:8]}")
+        missing = [w for w in args.glossary_skip if w.casefold() not in {n.casefold() for n in names.words()}]
+        if missing:
+            print(f"error: --glossary-skip: {len(missing)} word(s) not in the Name list", file=sys.stderr)
+            return 2
+        hotwords, sha256 = glossary_prompt(names.words(), tuple(args.glossary_skip)), names.sha256
+        print(f"glossary: {hotwords.count(',') + 1} words ({len(args.glossary_skip)} skipped), "
+              f"Name list sha256 {sha256[:8]}")
     config = fw.AsrConfig(model=args.model, device="cuda", language="auto", languages=("fi", "cs"),
                           beam_size=5, vad_filter=True, condition_on_previous_text=not args.glossary)
     start = time.monotonic()
@@ -93,7 +105,7 @@ def main(argv: list[str], backend_class=None) -> int:
         ta, tw = wer.total(ft_scores), wer.total(whisper_scores)
         print(f"total normalised WER: {args.model} {ta.edits}/{ta.words} {ta.rate:.1%}; "
               f"Whisper {tw.edits}/{tw.words} {tw.rate:.1%}")
-    print(f"text file (mode 600): {write_private(texts, args.model + ('-glossary' if args.glossary else ''))}")
+    print(f"text file (mode 600): {write_private(texts, args.model + ('-glossary' if args.glossary else '') + ('-skip' if args.glossary_skip else ''))}")
     return 0
 
 
