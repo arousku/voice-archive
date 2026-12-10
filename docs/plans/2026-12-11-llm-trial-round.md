@@ -35,8 +35,3 @@ Classify the 5 misses (4 with no qualifying Span match, 1 wrong type) and the 16
 - Pass on tuning: recall 11/15 or more, precision 50% or more, false additions 15 or fewer, date flags 0.
 - Open: a margin over 10/15 (for example 12/15) because n = 15 is small; whether fewer false additions alone (same recall) counts as progress; the order and stop rule (stop at the first passing arm, or run a tier in full).
 - After a pass: a holdout run on the sealed Round 2 clips under its own amendment, then an adoption decision.
-
-## Owner tasks carried over
-
-- Delete the Google Cloud project `va-chirp-20261211`.
-- Switch the OpenRouter OpenAI ZDR toggle back on.

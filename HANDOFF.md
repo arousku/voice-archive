@@ -20,7 +20,6 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 - Backup, language, Correction and WER decisions: docs/LOG.md, ADR 0003-0005.
 
 ## Open gaps
-- OWNER: delete Google Cloud project `va-chirp-20261211`; switch the OpenRouter OpenAI ZDR toggle back on.
 - Removal slice: align AGENTS.md "Keep original audio authoritative" with ADR 0002.
 - Windows lock and paths untested. The entry records no ctranslate2 version.
 - OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes; the note has the 7 185-byte copy).

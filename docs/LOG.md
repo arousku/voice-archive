@@ -300,3 +300,4 @@
 - 2026-12-11: Owner confirmed the four non-true Soniox marks of (ae). The (ae) result stands; the ASR search is closed.
 - 2026-12-11: Owner deleted the Soniox EU project and key; the agent deleted `soniox.key`.
 - 2026-12-11: LLM trial round plan drafted (`docs/plans/2026-12-11-llm-trial-round.md`, branch `llm-trial-round`). Owner approved step 0: the agent may read the Whisper text, Labels and stored Items of the 30 tuning clips, for this task only, to classify the 5 misses and 16 false additions of the separate Todo pass. Nothing is sent. To run in a fresh session.
+- 2026-12-11: Owner deleted the Google Cloud project `va-chirp-20261211` and switched the OpenRouter OpenAI ZDR toggle back on.
