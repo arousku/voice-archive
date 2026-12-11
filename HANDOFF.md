@@ -7,7 +7,7 @@ On Windows, double-click `scripts/Voice Archive.cmd` to use the existing workflo
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-0. **Todo prompt round (`todo-lines`, not pushed)**: ADR 0005 (aj) RUN 2026-12-11: **PASS on the four marks, WIDTH FLAG SET** (recall 24.0, precision 60.1%, false additions 10.25, dates 0; gate-minus-strict gap 3.25, limit 3). Strict recall 20.75, about equal to control 20.6; strict false additions 12.5 against 20.9. Owner chose (a). ADR 0005 (ak) holdout APPROVED 2026-12-11 (19 clips 4/3/12; flag above 10% of Todo Labels). Next: build chain step 2, code slices, APPROVED 2026-12-11 for a fresh session (ADR (ak) step 2 list); later steps need their own approval, then the build chain. Holdout sealed.
+0. **Todo prompt round (`todo-lines`, not pushed)**: (aj) PASS with WIDTH FLAG (LOG). ADR 0005 (ak) holdout APPROVED 2026-12-11 (19 clips 4/3/12, seed 2). Step 2 code slices DONE (9a5fb27..c505a5c, LOG). Next: step 3, needs owner approval: move round-1 label files and `sample.jsonl` to `labels/round-1/`, add the 30 round-1 ids to `excluded.txt` BEFORE any `sample --test-only --dry-run`, then `sample --test-only`. Then steps 4-6. Holdout sealed.
 1. **Summary lines tab** (plan `docs/plans/2026-12-06-summary-lines.md`): L1 `va list --lines` done (0f85da9). L2 tab done; PR #15 open (all 21 commits since #14). Owner Windows smoke test pending (plan L2 checklist).
 2. `va review` (ADR 0007 APPROVED): R1, A1, A2, R3 merged (LOG 2026-12-04). R2 page parked.
 3. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
@@ -20,6 +20,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 - Backup, language, Correction and WER decisions: docs/LOG.md, ADR 0003-0005.
 
 ## Open gaps
+- After step 3, `replay`/`lines`/`vote` refuse the round-1 trial folders (the sample changed); their numbers stay in the LOG.
 - Removal slice: align AGENTS.md "Keep original audio authoritative" with ADR 0002.
 - Windows lock and paths untested. The entry records no ctranslate2 version.
 - OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes; the note has the 7 185-byte copy).
