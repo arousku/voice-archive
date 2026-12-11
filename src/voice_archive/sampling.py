@@ -1,4 +1,5 @@
 """`sample`: pick the 30 clips of the labelled test and freeze them (M3 slice 2; rules of ADR 0005 (u), slice 3b).
+With `test_only`, pick the 19 test clips of Round 2 (the holdout of ADR 0005 (ak) H1) and no development clips.
 
 Reads Record metadata only: length, Transcription segment numbers (avg_logprob), ids. No transcript text is
 read into any output. The only audio access is a header-only length read when a Record has no duration (MP3).
@@ -13,6 +14,8 @@ Rules (ADR 0005 (u) Q3 and owner Q15, 2026-12-04; agent choices are marked "choi
 - Order inside a group: sha256 of "seed:id" (same seed, same clips, on every Python version).
 - No cap on the hours (the cap was for the owner's listening time) and no "no-item candidate" flag.
 - A group that cannot be filled stops the run: nothing is written, nothing is taken from another group.
+- Round 2 (ADR 0005 (v) Q18 and (ak) H1): test-only quotas short 4, medium 3, long 12, with the seed fixed
+  before any run saw the pool (ROUND_2_SEED, choice); the same pool rule, order and stop rule.
 """
 
 from __future__ import annotations
@@ -36,6 +39,9 @@ SHORT_MAX = 15.0
 MEDIUM_MAX = 60.0
 LENGTH_GROUPS = ("short", "medium", "long")
 QUOTAS = {"short": (2, 5), "medium": (2, 3), "long": (6, 12)}  # (development, test); 7 / 5 / 18 in all
+TEST_ONLY_QUOTAS = {"short": (0, 4), "medium": (0, 3), "long": (0, 12)}  # Round 2, ADR 0005 (ak) H1: 19 clips
+ROUND_1_SEED = 0
+ROUND_2_SEED = 2  # fixed on 2026-12-11, before any `sample --test-only` run (LOG)
 
 DurationReader = Callable[[Path], "float | None"]
 
@@ -138,8 +144,14 @@ def _bump(counts: dict[str, int], key: str) -> None:
     counts[key] = counts.get(key, 0) + 1
 
 
-def build_plan(archive: Archive, seed: int, reader: DurationReader = container_duration) -> Plan:
-    """Choose the 30 clips. Writes nothing. Raises ArchiveError when a group cannot be filled."""
+def build_plan(archive: Archive, seed: int, reader: DurationReader = container_duration, *,
+               test_only: bool = False) -> Plan:
+    """Choose the 30 clips (test_only: the 19 Round 2 test clips). Writes nothing.
+
+    Raises ArchiveError when a group cannot be filled, or when test_only has another seed than ROUND_2_SEED."""
+    if test_only and seed != ROUND_2_SEED:
+        raise ArchiveError(f"--test-only uses the fixed Round 2 seed {ROUND_2_SEED} only; nothing written")
+    quotas = TEST_ONLY_QUOTAS if test_only else QUOTAS
     plan = Plan(seed=seed, entries=[])
     excluded = read_excluded(archive)
     plan.excluded_listed = len(excluded)
@@ -174,7 +186,7 @@ def build_plan(archive: Archive, seed: int, reader: DurationReader = container_d
 
     chosen: dict[str, list[Candidate]] = {}
     for name in LENGTH_GROUPS:
-        need = sum(QUOTAS[name])
+        need = sum(quotas[name])
         picked = sorted(pool[name], key=lambda c: seeded_key(seed, c.record_id))[:need]
         if len(picked) < need:
             raise ArchiveError(f"cannot fill the {name} group: need {need}, found {len(picked)}; nothing written")
@@ -182,7 +194,7 @@ def build_plan(archive: Archive, seed: int, reader: DurationReader = container_d
 
     for group in ("development", "test"):
         for name in LENGTH_GROUPS:
-            dev_count = QUOTAS[name][0]
+            dev_count = quotas[name][0]
             part = chosen[name][:dev_count] if group == "development" else chosen[name][dev_count:]
             for candidate in part:
                 plan.entries.append(Entry(candidate.record_id, group, name, candidate.seconds))
