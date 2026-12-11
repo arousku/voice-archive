@@ -82,7 +82,9 @@ def _is_int(value: object) -> bool:
 
 
 def read_sample(archive: Archive) -> dict[str, list[str]]:
-    """Record ids per group from labels/sample.jsonl, in file order. ArchiveError when it is missing or bad."""
+    """Record ids per group from labels/sample.jsonl, in file order. ArchiveError when it is missing or bad.
+
+    A test-only sample (`sample --test-only`, ADR 0005 (ak)) gives an empty development list."""
     path = labels_folder(archive) / SAMPLE_NAME
     if not path.is_file() or path.is_symlink():
         raise ArchiveError(f"no sample: {path} is missing (run `voice-archive sample` first)")
@@ -282,6 +284,9 @@ def report_lines(reports: list[GroupReport]) -> list[str]:
     """Counts and ids only, never text."""
     lines = []
     for r in reports:
+        if not r.present and not r.expected:  # a test-only sample (Round 2, ADR 0005 (ak)) has no development clips
+            lines.append(f"{r.group}: no {r.group} clips in this sample")
+            continue
         if not r.present:
             lines.append(f"{r.group}: {file_name(r.group)} not written yet (0 of {len(r.expected)} clips)")
             continue

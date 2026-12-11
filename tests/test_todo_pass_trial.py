@@ -313,8 +313,10 @@ class OpenRouterRoute(ArchiveTestCase):
         self.assertEqual(answer, {"provider": "Google"})
 
 
-class RunAndReplay(LabelsBase):
-    """A 10 + 20 clip tuning cohort, a fake helper, then the offline replay on hand-written Labels."""
+class TrialBase(LabelsBase):
+    """A cohort of DEV development clips and 3 + HELLO test clips, a fake helper and hand-written Labels."""
+
+    DEV, HELLO = 10, 17  # the round-1 tuning cohort: 10 + 20 clips
 
     T0 = f"{MARKER} said: buy milk. Paint the fence. We played cards. Nice weather."
     T1 = f"{MARKER} will call the plumber. Call the plumber!"
@@ -326,9 +328,9 @@ class RunAndReplay(LabelsBase):
         path = name_list.path_in(self.root)
         path.write_bytes(NAME_FILE)
         os.chmod(path, 0o600)
-        self.dev = [self.add((f"{MARKER} dev {n}.",)) for n in range(10)]
+        self.dev = [self.add((f"{MARKER} dev {n}.",)) for n in range(self.DEV)]
         self.test = [self.add((text,)) for text in (self.T0, self.T1, self.T2)]
-        self.test += [self.add((f"{MARKER} hello {n}.",)) for n in range(17)]
+        self.test += [self.add((f"{MARKER} hello {n}.",)) for n in range(self.HELLO)]
         self.store(self.test[0], [saved(1, "We played cards.", "memory"), saved(2, "Paint the fence", "memo")])
         self.store(self.test[1], [saved(1, "call the plumber")])
         self.store(self.test[2], [saved(1, "sweep the floor")])
@@ -383,6 +385,57 @@ class RunAndReplay(LabelsBase):
     def trial_folder(self):
         [folder] = [path for path in self.state.iterdir() if path.name.startswith("m4-todo-only-")]  # one per test
         return folder
+
+    # ADR 0005 (ai): a 2-of-2 vote within pairs of saved runs, scored like replay.
+    def run_named(self, answers, stamp):
+        self.helper.answers[self.T0] = answer(*(said(span) for span in answers))
+        code, out = self.run_trial(test_only=True, variant="m4-todo-vague")
+        self.assertEqual(code, 0)
+        name = out.split("Trial folder ", 1)[1].split(".", 1)[0]
+        for path in (self.state / name).glob("rec-*.json"):
+            saved_clip = json.loads(path.read_text())
+            saved_clip["items_run"]["created_at"] = stamp
+            path.write_text(json.dumps(saved_clip))
+        self.helper.errors.clear()
+        return name
+
+    def vote(self, *names):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = trial.main(["--archive", str(self.root), "vote", str(self.labels_file), self.labels_sha, *names])
+        self.assertNotIn(MARKER, out.getvalue() + err.getvalue())
+        return code, json.loads(out.getvalue()) if code == 0 else err.getvalue()
+
+    # Todo prompt round plan 2026-12-11, slice 1: the secondary lines. Values written by hand from the offsets.
+    # T0 (after "said: "): buy milk 6-14, Paint the fence 16-31, We played cards. 33-49, Nice weather 50-62.
+    # T1 (after the marker): call the plumber 5-21. Spans do not nest: check_items merges a Todo inside another.
+    def lines(self, *names, pairs=False):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = trial.main(["--archive", str(self.root), "lines", str(self.labels_file), self.labels_sha, *names,
+                               *(["--pairs"] if pairs else [])])
+        self.assertNotIn(MARKER, out.getvalue() + err.getvalue())
+        return code, json.loads(out.getvalue()) if code == 0 else err.getvalue()
+
+    def places_and_run(self):
+        """A places run (12:00; "Nice weather" classed "model") and a run under test (12:10)."""
+        self.helper.errors.clear()
+        self.helper.answers[f"{MARKER} hello 0."] = answer(said("hello 0"))
+        places = self.run_named(("Nice weather",), "2026-03-05T12:00:00+02:00")
+        (self.state / places).rename(self.state / trial.PLACES_FOLDER)
+        folder = self.state / trial.PLACES_FOLDER
+        [place] = [item["id"] for item in json.loads((folder / f"{self.test[0]}.json").read_text())["derived_items"]
+                   if item["span"] == "Nice weather"]
+        (folder / trial.PLACES_FILE).write_text(f"add\t{self.test[0]}\t{place}\tmodel\n"
+                                                f"add\t{self.test[3]}\tit-1\tlabel\n")
+        self.helper.answers[self.T1] = answer(said("ll call"), said("the plumber. Call"))
+        run = self.run_named(("said: buy milk. Paint", "fence", "Nice weather", "cards. Nice", "buy cheese"),
+                             "2026-03-05T12:10:00+02:00")
+        return trial.PLACES_FOLDER, run
+
+
+class RunAndReplay(TrialBase):
+    """The 10 + 20 clip tuning cohort, then the offline replay on hand-written Labels."""
 
     def test_run_resumes_after_attestation_then_replay_counts_by_hand(self):
         before = self.snapshot(self.root)
@@ -531,27 +584,6 @@ class RunAndReplay(LabelsBase):
         self.assertEqual(code, 2)
         self.assertIn("SHA-256 differs", err)
 
-
-    # ADR 0005 (ai): a 2-of-2 vote within pairs of saved runs, scored like replay.
-    def run_named(self, answers, stamp):
-        self.helper.answers[self.T0] = answer(*(said(span) for span in answers))
-        code, out = self.run_trial(test_only=True, variant="m4-todo-vague")
-        self.assertEqual(code, 0)
-        name = out.split("Trial folder ", 1)[1].split(".", 1)[0]
-        for path in (self.state / name).glob("rec-*.json"):
-            saved_clip = json.loads(path.read_text())
-            saved_clip["items_run"]["created_at"] = stamp
-            path.write_text(json.dumps(saved_clip))
-        self.helper.errors.clear()
-        return name
-
-    def vote(self, *names):
-        out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = trial.main(["--archive", str(self.root), "vote", str(self.labels_file), self.labels_sha, *names])
-        self.assertNotIn(MARKER, out.getvalue() + err.getvalue())
-        return code, json.loads(out.getvalue()) if code == 0 else err.getvalue()
-
     def four_runs(self):
         return [self.run_named(("buy milk", "Paint the fence", "Nice weather"), "2026-03-05T12:00:00+02:00"),
                 self.run_named(("milk. Paint",), "2026-03-05T12:10:00+02:00"),
@@ -602,33 +634,6 @@ class RunAndReplay(LabelsBase):
         code, err = self.vote(names[0], names[1])
         self.assertEqual(code, 2)
         self.assertIn("same set-up", err)
-
-    # Todo prompt round plan 2026-12-11, slice 1: the secondary lines. Values written by hand from the offsets.
-    # T0 (after "said: "): buy milk 6-14, Paint the fence 16-31, We played cards. 33-49, Nice weather 50-62.
-    # T1 (after the marker): call the plumber 5-21. Spans do not nest: check_items merges a Todo inside another.
-    def lines(self, *names, pairs=False):
-        out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = trial.main(["--archive", str(self.root), "lines", str(self.labels_file), self.labels_sha, *names,
-                               *(["--pairs"] if pairs else [])])
-        self.assertNotIn(MARKER, out.getvalue() + err.getvalue())
-        return code, json.loads(out.getvalue()) if code == 0 else err.getvalue()
-
-    def places_and_run(self):
-        """A places run (12:00; "Nice weather" classed "model") and a run under test (12:10)."""
-        self.helper.errors.clear()
-        self.helper.answers[f"{MARKER} hello 0."] = answer(said("hello 0"))
-        places = self.run_named(("Nice weather",), "2026-03-05T12:00:00+02:00")
-        (self.state / places).rename(self.state / trial.PLACES_FOLDER)
-        folder = self.state / trial.PLACES_FOLDER
-        [place] = [item["id"] for item in json.loads((folder / f"{self.test[0]}.json").read_text())["derived_items"]
-                   if item["span"] == "Nice weather"]
-        (folder / trial.PLACES_FILE).write_text(f"add\t{self.test[0]}\t{place}\tmodel\n"
-                                                f"add\t{self.test[3]}\tit-1\tlabel\n")
-        self.helper.answers[self.T1] = answer(said("ll call"), said("the plumber. Call"))
-        run = self.run_named(("said: buy milk. Paint", "fence", "Nice weather", "cards. Nice", "buy cheese"),
-                             "2026-03-05T12:10:00+02:00")
-        return trial.PLACES_FOLDER, run
 
     def test_lines_count_each_rule_and_class_by_hand(self):
         places, name = self.places_and_run()
@@ -693,3 +698,41 @@ class RunAndReplay(LabelsBase):
         code, err = self.lines(name)
         self.assertEqual(code, 2)
         self.assertIn("class file", err)
+
+
+class HoldoutCohort(TrialBase):
+    """A test-only Round 2 sample (ADR 0005 (ak)): 0 development and 19 test clips (3 + 16). Sizes by hand."""
+
+    DEV, HELLO = 0, 16
+
+    def test_a_test_only_run_sends_and_saves_the_19_clips(self):
+        self.assertEqual(len(self.test), 19)
+        before = self.snapshot(self.root)
+        code, out = self.run_trial(test_only=True)
+        self.assertEqual(code, 0)
+        self.assertIn("0 saved, 19 pending.", out)
+        self.assertEqual(self.snapshot(self.root), before)
+        self.assertEqual(len(self.helper.payloads), 20)  # 19 clips, T1 twice (attestation failure, then resume)
+        folder = self.trial_folder()
+        self.assertEqual(sorted(path.stem for path in folder.glob("rec-*.json")), sorted(self.test))
+        manifest = json.loads((folder / "manifest.json").read_text())
+        self.assertEqual((manifest["clips"], manifest["groups"]), ("test", {"development": [], "test": self.test}))
+
+    def test_a_full_run_on_a_test_only_sample_is_refused_before_any_send(self):
+        with self.assertRaisesRegex(trial.TrialError, "needs --test-only"):
+            self.run_trial()
+        self.assertEqual((self.helper.payloads, self.verified), ([], 0))
+        self.assertEqual(list(self.state.iterdir()), [])
+
+    def test_another_test_only_size_is_refused(self):
+        for test in (self.test[:18], self.test + [self.add((f"{MARKER} extra.",))]):
+            self.sample([], test)
+            with self.assertRaisesRegex(trial.TrialError, "approved size"):
+                self.run_trial(test_only=True)
+        self.assertEqual(self.helper.payloads, [])
+
+    def test_a_mixed_sample_of_another_size_is_refused(self):
+        self.sample(self.test[:1], self.test[1:])  # 1 + 18: neither the tuning cohort nor a test-only sample
+        with self.assertRaisesRegex(trial.TrialError, "approved size"):
+            self.run_trial(test_only=True)
+        self.assertEqual(self.helper.payloads, [])

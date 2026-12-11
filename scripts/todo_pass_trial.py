@@ -6,7 +6,8 @@ folder in the State root: for a test clip, the stored notes2 Items with the new 
 
     # one attested chat per tuning clip; needs the owner's approval and cloud = true in items.toml
     PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive A run --name-list-sha256 H [--folder NAME]
-    # --test-only: send and save the 20 test clips only (step 0d); a replay needs only these
+    # --test-only: send and save the 20 test clips only (step 0d); a replay needs only these.
+    # On a test-only sample (Round 2, ADR 0005 (ak): 0 + 19 clips), --test-only is required.
     # options per arm: --prompt m4-todo-only --model glm-5.3-flash --reasoning none (the defaults)
     # offline replay of a saved trial folder on one Labels file: no send, counts and ids only
     PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive A replay NAME LABELS_FILE LABELS_SHA256
@@ -42,7 +43,7 @@ from collections import Counter
 from pathlib import Path
 from statistics import median, quantiles
 
-from voice_archive import archive, backup_log, cloud, items, labels, name_list, scoring
+from voice_archive import archive, backup_log, cloud, items, labels, name_list, sampling, scoring
 
 # The 2026-12-05 prompt, byte for byte (SHA-256 a75c2813..., LOG 2026-12-05). Never edit it: add a new prompt.
 TODO_ONLY = """Read one machine-made transcript of a voice recording. It can be in Finnish, in Czech or in both.
@@ -322,6 +323,7 @@ def run(store, variant: str, model: str, reasoning: str, names_sha256: str, fold
     """Exit 0 when every clip is saved, 3 on attestation failures, 4 on another chat failure.
 
     With test_only, only the 20 test clips are sent and saved; the development clips get no chat and no file.
+    The cohort is the round-1 tuning cohort (10 + 20) or a test-only Round 2 sample (0 + 19, test_only only).
     An OpenRouter model needs zdr_confirmed: the owner has switched on "ZDR only" for both model groups."""
     umask = os.umask(0o077)  # every trial file is mode 600
     try:
@@ -354,7 +356,11 @@ def _run(store, variant, model, reasoning, names_sha256, folder_name, test_only,
         route = cloud.route(config)
     route = dataclasses.replace(route, model=model, reasoning=reasoning)
     groups = labels.read_sample(store)
-    if len(groups["development"]) != 10 or len(groups["test"]) != 20:
+    sizes = (len(groups["development"]), len(groups["test"]))
+    if sizes == (0, sum(test for _, test in sampling.TEST_ONLY_QUOTAS.values())):
+        if not test_only:
+            raise TrialError("A test-only sample (Round 2) needs --test-only.")
+    elif sizes != (10, 20):
         raise TrialError("The tuning cohort does not have the approved size.")
     names = name_list.load(store.root, notice=lambda _: None)
     if names is None or names.sha256 != names_sha256:

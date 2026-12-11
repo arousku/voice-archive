@@ -11,7 +11,7 @@ import json
 import os
 from datetime import datetime
 
-from voice_archive import importer, records
+from voice_archive import importer, labels, records
 
 from .base import EET, ArchiveTestCase
 
@@ -120,6 +120,36 @@ class ValidFiles(LabelsBase):
         code, out, _ = self.labels()
         self.assertEqual(code, 0, out)
         self.assertIn("(explicit todo 0)", out)
+
+
+class TestOnlySample(LabelsBase):
+    """A Round 2 sample (`sample --test-only`, ADR 0005 (ak)): test clips only, no development clips."""
+
+    def setUp(self):
+        super().setUp()
+        self.a, self.b = self.add((TEXT_A,)), self.add((TEXT_B,))
+        self.sample([], [self.a, self.b])
+
+    def test_read_sample_gives_an_empty_development_list(self):
+        self.assertEqual(labels.read_sample(self.archive), {"development": [], "test": [self.a, self.b]})
+
+    def test_the_test_file_is_checked_and_frozen_and_development_is_shown_as_none(self):
+        body = self.write("test", [line(self.a, [todo("Muista ostaa maitoa huomenna.", due="huomenna")]),
+                                   line(self.b, [])])
+        code, out, _ = self.labels()
+        self.assertEqual(code, 0, out)
+        self.assertIn("development: no development clips in this sample", out)
+        self.assertNotIn("development.jsonl not written yet", out)
+        self.assertIn("test: 2 of 2 clips; labels: memory 0, todo 1, memo 0 (explicit todo 1); no items 1; "
+                      "skipped 0; problems 0", out)
+        self.assertIn(f"sha256 test.jsonl: {hashlib.sha256(body).hexdigest()}", out)
+
+    def test_a_development_file_left_from_round_1_is_a_problem(self):
+        self.write("test", [line(self.a, []), line(self.b, [])])
+        self.write("development", [line(self.a, [])])
+        code, out, _ = self.labels()
+        self.assertEqual(code, 1)
+        self.assertIn(f"development.jsonl line 1 {self.a}: not a development clip of the sample", out)
 
 
 class Problems(LabelsBase):
