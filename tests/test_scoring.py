@@ -371,6 +371,18 @@ class Scoring(LabelsBase):
 
 
 class DateFaults(unittest.TestCase):
+    def test_counts_summary_and_due_independently(self):
+        span = "Return the books before Friday."
+        for summary, due, expected in (
+            ("Return the books before Friday.", "before Friday", 0),
+            ("Return the books before Friday.", "by Friday", 1),
+            ("Return the books after Friday.", "before Friday", 1),
+            ("Return the books after Friday.", "by Friday", 2),
+            ("Return the books before Friday.", "sometime later", 1),
+        ):
+            with self.subTest(summary=summary, due=due):
+                self.assertEqual(unsupported_fields({"span": span, "summary": summary, "due": due}, []), expected)
+
     def test_planted_faults_are_flagged(self):
         for span, summary, due, expected in (
             ("perjantaina", "Do it on June 12, 2026", "2026-06-12", 2),

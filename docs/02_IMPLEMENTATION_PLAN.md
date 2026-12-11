@@ -76,7 +76,7 @@ Deliver:
 
 ## M4 — Actions Inbox + calendar drafts (small product)
 
-**Status — parked, high-priority follow-up.** Continue using the existing Items workflow. The separate Todo pass improved explicit Todo recall from 3/15 to 10/15, one short of the tuning target. Of 32 additional Todos, 16 hit no Label. Before using the fresh holdout, find an approach that meets the agreed tuning targets and reduces the review work from added Todos. See the 2026-12-05 M4 entries in `docs/LOG.md`.
+**Status — high-priority follow-up.** ADR 0008 uses the Round 2 Holdout as evidence for recall, precision and Event time on real text. T1 and T2 are merged. T3 adds the Q7 synthetic fixtures for the current rules. The synthetic gate stays open on the gaps below. T4 covers the import lags and needs its own approval.
 
 **Goal:** Surface candidates without creating false obligations or missing deadlines silently.
 
@@ -90,6 +90,8 @@ Deliver:
 - ADR 0005 (u) (2026-12-04): Items come from `va items` (`notes2` on Privatemode, ADR 0006); M4 builds no rule baseline for Items, so the first Deliver line no longer applies to Items. M4 rules apply to due dates only.
 
 **Gate:** Hand-labelled Finnish clips show useful recall with tolerable false positives; import lag measured; no silent wrong due dates; review friction tolerable. Since ADR 0005 (u): the evidence is blind agent labels from the Whisper text on 20 frozen test clips (extraction recall from machine text, not recall from the audio); explicit Todo recall at least 70%, precision at least 50%, zero unsupported dates on real text and zero missed planted faults on synthetic text; two import lags measured; Todos per week and their false-positive share, plus the owner's yes-or-no on that amount. Urgent reminders remain **unreliable until the phone delivery loop is actually validated**.
+
+**Q7 synthetic findings.** With `unsure=False`, “I might return the books by Friday” gets an Event time. A Summary line can change “at noon” to “at half past noon” and score zero flags. A multi-day range is dropped without an ambiguity marker. A full spoken date shows as said with an unchecked clock, without a late-import marker. ADR 0008 Q9 applies to any change to the frozen checks.
 
 ## M5 — 30–60-day real pilot and decision gate
 
