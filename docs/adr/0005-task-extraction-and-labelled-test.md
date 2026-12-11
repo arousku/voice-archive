@@ -630,3 +630,25 @@ Goal: one more chance for Soniox on clips never sent to it. A pass opens an adop
 - **Pass rule, fixed now.** At least 75% shown lines true; at least 8 shown; no name or date change; 12 or more true lines (W 9 + 3); 5 or fewer non-true lines. One run, no prompt edit.
 - **Privacy, under (ab).** Soniox: no training on Customer Content (terms section 4); EU processing and storage; deleted by API after each clip (30-day automatic deletion otherwise). After the run the owner may delete the EU project and key; the agent then deletes `soniox.key`.
 - **After.** Fail: Soniox is closed; Whisper large-v3 stays and the ASR search ends. Pass: an adoption ADR draft for the owner (cloud ASR in `va transcribe` against the local-first default and ADR 0006, cost about $0.10/h, long clips untested, numbers written as digits), before any code in `va`.
+
+### Amendment 2026-12-11 (af): child-talk prompt arm for the M4 separate Todo pass (LLM trial round step 0d)
+
+Status: **PROPOSED**, waits for the owner's "approved". Source: LLM trial round plan (`docs/plans/2026-12-11-llm-trial-round.md`), owner grilling Q1-Q10 and Q1-Q6 of 2026-12-11 (LOG). Step 0 found that 10 of the 16 false additions of the separate pass are model-made, mostly present actions or play said to the child. Step 0c found that 11 of the 13 misses on the redo Labels are vague Todos, outside the explicit-only prompt; its skip rule fired, so no model arm runs after this step.
+
+Goal: test whether one prompt rule for child talk cuts false additions without losing Todo hits. A pass opens the holdout amendment only; it switches nothing.
+
+- **Prompt arm.** Name `m4-todo-only-child`, SHA-256 `c773f71d0c6f550df598cac75a05c661da374b9d2dddf53522bae559090160d3`. It is the committed prompt `m4-todo-only` (SHA-256 `a75c2813c676c6c2ebbd9c6cfede87f00e3671d3d6495333fa01fad2a13b753b`, unchanged) with this rule inserted by one exact replace, after the line "An idea, a conditional wish, an action already happening, or a vague possibility is not an explicit Todo.":
+
+  > An action done now, with or for a child, is not an explicit Todo. This includes play and an instruction to the child for this moment, such as "now we put your shoes on", "let's build a tower" or "give me the red block". This rule does not cover a later plan with or for the child, also when its verb is in the present tense, such as "tomorrow I take the child to the pool".
+
+  The examples are made up; no Transcription text was read to write them. The last sentence keeps the (w) Q10 rule: a plan for the child that the speaker will carry out later stays a Todo.
+- **Model.** Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2 (fixed in `cloud.py`), attestation. No new model, so ADR 0006 does not change.
+- **Pipeline.** As the plan's "Fixed for every arm": notes2 schema, Name list (SHA-256 `e5d7332e…`), literal-Span rule, Items checks, append to the stored notes2 Items, dedup, scorer. `scripts/todo_pass_trial.py`.
+- **Clips.** The 20 former test clips of round 1 only (`run --test-only`): 20 chats, text only. The 10 development clips get no chat and no file. Round 2 (holdout) is not touched.
+- **What leaves the machine per clip.** The Whisper text, the prompt, the notes2 schema and the Name list entries whose word occurs in the text (ADR 0006 Q2). No Record id, date or time. Attestation is checked before the first chat. The ADR 0006 gaps accepted by the owner apply. Each send gets a line in `cloud-sends.jsonl`; the trial files are mode 600 in a mode-700 folder in the State root.
+- **Scoring.** `replay` on the frozen redo Labels `labels/test.jsonl`, SHA-256 `832ac8f58d2c6d84f32af9b0d9a1f756022e9df40b01b69377ebca8c9252fb06` (LOG 2026-12-07), with the scorer's own match code. Counts and ids only in chat. Baseline (step 0 replay of the old prompt): all Todos 18/31, precision 39/76, 18 of 32 added Todos with no Label, date flags 0.
+- **Pass rule, fixed now (all four marks).** All-Todo recall 22/31 or more; precision over all types 50% or more; false additions (added Todos with no Label) 17 or fewer; date flags 0. Fewer false additions alone is not a pass.
+- **A pass is unlikely (recorded before the run).** The prompt asks for explicit Todos only, and 11 of the 13 misses are vague: the expected recall is at most about 20/31. This step mainly tests whether the rule cuts false additions.
+- **Win rule (Q8).** The new prompt wins when it gives fewer than 18 false additions and all-Todo recall 18/31 or more. This matters only if the owner reopens the model arms (the step 0c skip rule closed them): they would then use the winning prompt, and the two prompts are never mixed across model arms.
+- **One run.** No prompt edit after the first send. A chat that fails after a good attestation keeps that clip's baseline and is reported; an attestation failure stops the run, which resumes on the same folder.
+- **After.** A pass: the holdout amendment for the sealed Round 2 clips (plan Q9), before any adoption. No pass: the result goes to the owner, with the scope question (a rule that also returns vague Todos) as its own decision.

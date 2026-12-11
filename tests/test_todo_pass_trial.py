@@ -24,6 +24,7 @@ trial = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(trial)
 
 PROMPT_SHA256 = "a75c2813c676c6c2ebbd9c6cfede87f00e3671d3d6495333fa01fad2a13b753b"  # LOG 2026-12-05
+CHILD_SHA256 = "c773f71d0c6f550df598cac75a05c661da374b9d2dddf53522bae559090160d3"  # ADR 0005 (af)
 NAME_FILE = f"{MARKER}: a neighbour\n".encode()
 NAMES = name_list.NameList((name_list.Entry(MARKER, "a neighbour"),), hashlib.sha256(NAME_FILE).hexdigest())
 RUN = "2026-03-05T12:05:00+02:00"
@@ -76,6 +77,18 @@ class Pieces(ArchiveTestCase):
         self.assertEqual(hashlib.sha256(prompt.encode("utf-8")).hexdigest(), PROMPT_SHA256)
         self.assertTrue(prompt.endswith("Answer with JSON only. It must match this JSON schema:\n{schema}\n"))
 
+    def test_child_prompt_is_the_old_prompt_with_one_rule_inserted(self):
+        old, new = trial.PROMPTS["m4-todo-only"], trial.PROMPTS["m4-todo-only-child"]
+        self.assertEqual(hashlib.sha256(new.encode("utf-8")).hexdigest(), CHILD_SHA256)
+        anchor = "or a vague possibility is not an explicit Todo.\n"
+        head, tail = old.split(anchor)
+        self.assertTrue(new.startswith(head + anchor) and new.endswith(tail))
+        rule = new[len(head + anchor):len(new) - len(tail)]
+        self.assertTrue(rule.startswith("An action done now, with or for a child, is not an explicit Todo."))
+        self.assertIn("later plan with or for the child", rule)
+        self.assertNotIn("{", rule)
+        self.assertNotIn("}", rule)
+
     def test_messages_are_built_as_items_builds_them(self):
         text = f"{MARKER} will paint the fence."
         for entries in ((), NAMES.entries):
@@ -85,13 +98,15 @@ class Pieces(ArchiveTestCase):
 
     def test_messages_hold_the_schema_and_the_name_list_once(self):
         text = f"{MARKER} will paint the fence."
-        system, user = trial.messages(text, NAMES.entries, trial.PROMPTS["m4-todo-only"])
-        self.assertEqual(user, {"role": "user", "content": text})
-        content = system["content"]
-        self.assertEqual(content.count(f"- {MARKER}: a neighbour"), 1)
-        self.assertEqual(content.count(json.dumps(items.SCHEMAS["notes2"])), 1)
-        self.assertLess(content.index(f"- {MARKER}: a neighbour"), content.index("Answer with JSON only."))
-        self.assertNotIn("{schema}", content)
+        for variant in trial.PROMPTS:
+            with self.subTest(variant=variant):
+                system, user = trial.messages(text, NAMES.entries, trial.PROMPTS[variant])
+                self.assertEqual(user, {"role": "user", "content": text})
+                content = system["content"]
+                self.assertEqual(content.count(f"- {MARKER}: a neighbour"), 1)
+                self.assertEqual(content.count(json.dumps(items.SCHEMAS["notes2"])), 1)
+                self.assertLess(content.index(f"- {MARKER}: a neighbour"), content.index("Answer with JSON only."))
+                self.assertNotIn("{schema}", content)
 
     def test_literal_span_rule_keeps_exact_todo_spans_only(self):
         text = "Remember to buy milk.  Call  the plumber."
@@ -215,11 +230,11 @@ class RunAndReplay(LabelsBase):
         self.verified += 1
         return True
 
-    def run_trial(self, folder=None, model="glm-5.3-flash", verify=None):
+    def run_trial(self, folder=None, model="glm-5.3-flash", verify=None, test_only=False, variant="m4-todo-only"):
         out = io.StringIO()
         route = cloud.CloudRoute("glm-5.3-flash", "none", self.helper, self.tmp / "sends.jsonl")
-        code = trial.run(self.archive, "m4-todo-only", model, "none", NAMES.sha256, folder, route=route,
-                         verify=verify or self.verify, notice=lambda message: out.write(message + "\n"))
+        code = trial.run(self.archive, variant, model, "none", NAMES.sha256, folder, test_only=test_only,
+                         route=route, verify=verify or self.verify, notice=lambda message: out.write(message + "\n"))
         self.assertNotIn(MARKER, out.getvalue())
         return code, out.getvalue()
 
@@ -232,7 +247,7 @@ class RunAndReplay(LabelsBase):
         return code, json.loads(out.getvalue()) if code == 0 else err.getvalue()
 
     def trial_folder(self):
-        [folder] = [path for path in self.state.iterdir() if path.name.startswith("m4-todo-only-")]
+        [folder] = [path for path in self.state.iterdir() if path.name.startswith("m4-todo-only-")]  # one per test
         return folder
 
     def test_run_resumes_after_attestation_then_replay_counts_by_hand(self):
@@ -260,6 +275,70 @@ class RunAndReplay(LabelsBase):
         # A second run on the same folder has nothing to send.
         sends = len(self.helper.payloads)
         self.assertEqual(self.run_trial(folder.name)[0], 0)
+        self.assertEqual(len(self.helper.payloads), sends)
+
+    def test_test_only_sends_and_saves_the_test_clips_only(self):
+        before = self.snapshot(self.root)
+        code, out = self.run_trial(test_only=True)
+        self.assertEqual(code, 0)
+        self.assertIn("0 saved, 20 pending.", out)
+        self.assertEqual(self.snapshot(self.root), before)
+        sent = [payload["messages"][1]["content"] for payload in self.helper.payloads]
+        self.assertFalse(any(" dev " in text for text in sent))
+        self.assertEqual(len(sent), 21)  # 20 test clips, T1 twice (attestation failure, then resume)
+        folder = self.trial_folder()
+        self.assertEqual(sorted(path.stem for path in folder.glob("rec-*.json")), sorted(self.test))
+        manifest = json.loads((folder / "manifest.json").read_text())
+        self.assertEqual(manifest["clips"], "test")
+        self.assertEqual(sorted(manifest["transcriptions"]), sorted(self.test))
+        self.assertEqual(manifest["groups"], {"development": self.dev, "test": self.test})
+        code, report = self.replay(folder)
+        self.assertEqual(code, 0)
+        self.assertEqual(report["recall"], {"explicit_todo": {"labels": 3, "span_hits": 3, "typed_hits": 3},
+                                            "todo": {"labels": 4, "span_hits": 4, "typed_hits": 4}})
+        self.assertEqual(report["precision"], {"hits": 6, "items": 7})
+        self.assertEqual((report["added_todos"], report["added_todos_no_label"]), (3, 1))
+        self.assertEqual(report["chat_failed_clips"], [self.test[2]])
+
+    def test_child_prompt_run_is_pinned_and_replayed(self):
+        self.assertEqual(self.run_trial(test_only=True, variant="m4-todo-only-child")[0], 0)
+        folder = self.trial_folder()
+        self.assertTrue(folder.name.startswith("m4-todo-only-child-"))
+        manifest = json.loads((folder / "manifest.json").read_text())
+        self.assertEqual((manifest["variant"], manifest["prompt_sha256"]), ("m4-todo-only-child", CHILD_SHA256))
+        system = self.helper.payloads[0]["messages"][0]["content"]
+        self.assertIn("An action done now, with or for a child", system)
+        code, report = self.replay(folder)
+        self.assertEqual(code, 0)
+        self.assertEqual(report["variant"], "m4-todo-only-child")
+        self.assertEqual(report["precision"], {"hits": 6, "items": 7})
+
+    def test_test_only_resumes_on_the_same_folder(self):
+        self.helper.errors[self.T2] = cloud.CloudError("api", "ok")  # replaces the offline error: the run stops
+        code, out = self.run_trial(test_only=True)
+        self.assertEqual(code, 4)
+        folder = self.trial_folder()
+        self.assertEqual(len(list(folder.glob("rec-*.json"))), 2)  # T0 and T1
+        sends = len(self.helper.payloads)
+        code, out = self.run_trial(folder.name, test_only=True)
+        self.assertEqual(code, 0)
+        self.assertIn("2 saved, 18 pending.", out)
+        self.assertEqual(len(self.helper.payloads) - sends, 18)
+        self.assertEqual(sorted(path.stem for path in folder.glob("rec-*.json")), sorted(self.test))
+
+    def test_flag_and_folder_must_agree_on_resume(self):
+        self.assertEqual(self.run_trial(test_only=True)[0], 0)
+        test_folder = self.trial_folder()
+        sends = len(self.helper.payloads)
+        with self.assertRaisesRegex(trial.TrialError, "pins differ"):
+            self.run_trial(test_folder.name)
+        self.assertEqual(len(self.helper.payloads), sends)
+        manifest_path = test_folder / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        del manifest["clips"]  # a full-run manifest: refused with the flag
+        manifest_path.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(trial.TrialError, "pins differ"):
+            self.run_trial(test_folder.name, test_only=True)
         self.assertEqual(len(self.helper.payloads), sends)
 
     def test_same_clip_failing_attestation_twice_stops_with_3(self):

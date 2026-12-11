@@ -6,6 +6,7 @@ folder in the State root: for a test clip, the stored notes2 Items with the new 
 
     # one attested chat per tuning clip; needs the owner's approval and cloud = true in items.toml
     PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive A run --name-list-sha256 H [--folder NAME]
+    # --test-only: send and save the 20 test clips only (step 0d); a replay needs only these
     # options per arm: --prompt m4-todo-only --model glm-5.3-flash --reasoning none (the defaults)
     # offline replay of a saved trial folder on one Labels file: no send, counts and ids only
     PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive A replay NAME LABELS_FILE LABELS_SHA256
@@ -55,7 +56,17 @@ If none of the text is clear, set text_quality to "unclear" and return no items.
 Answer with JSON only. It must match this JSON schema:
 {schema}
 """
-PROMPTS = {"m4-todo-only": TODO_ONLY}  # the name goes into items_run.prompt
+# Step 0d of the LLM trial round (ADR 0005 (af)): one rule for child talk, made-up examples only.
+_CHILD_ANCHOR = "An idea, a conditional wish, an action already happening, or a vague possibility is not an explicit Todo.\n"
+_CHILD_RULE = """An action done now, with or for a child, is not an explicit Todo. This includes play and an instruction to
+the child for this moment, such as "now we put your shoes on", "let's build a tower" or "give me the red block".
+This rule does not cover a later plan with or for the child, also when its verb is in the present tense,
+such as "tomorrow I take the child to the pool".
+"""
+if TODO_ONLY.count(_CHILD_ANCHOR) != 1:
+    raise RuntimeError("The child-talk anchor is not in TODO_ONLY exactly once.")
+TODO_ONLY_CHILD = TODO_ONLY.replace(_CHILD_ANCHOR, _CHILD_ANCHOR + _CHILD_RULE)
+PROMPTS = {"m4-todo-only": TODO_ONLY, "m4-todo-only-child": TODO_ONLY_CHILD}  # the name goes into items_run.prompt
 SCHEMA = items.SCHEMAS["notes2"]
 MODELS = ("glm-5.3-flash",)  # ADR 0006 names only this model: add one only after its ADR 0006 amendment
 ATTESTATION_RETRIES = 4
@@ -181,16 +192,18 @@ def _baseline_ok(record: dict, names_sha256: str) -> bool:
 
 
 def run(store, variant: str, model: str, reasoning: str, names_sha256: str, folder_name: str | None, *,
-        route=None, verify=attestation_check, notice=print) -> int:
-    """Exit 0 when every clip is saved, 3 on attestation failures, 4 on another chat failure."""
+        test_only: bool = False, route=None, verify=attestation_check, notice=print) -> int:
+    """Exit 0 when every clip is saved, 3 on attestation failures, 4 on another chat failure.
+
+    With test_only, only the 20 test clips are sent and saved; the development clips get no chat and no file."""
     umask = os.umask(0o077)  # every trial file is mode 600
     try:
-        return _run(store, variant, model, reasoning, names_sha256, folder_name, route, verify, notice)
+        return _run(store, variant, model, reasoning, names_sha256, folder_name, test_only, route, verify, notice)
     finally:
         os.umask(umask)
 
 
-def _run(store, variant, model, reasoning, names_sha256, folder_name, route, verify, notice) -> int:
+def _run(store, variant, model, reasoning, names_sha256, folder_name, test_only, route, verify, notice) -> int:
     if variant not in PROMPTS or model not in MODELS or reasoning not in cloud.REASONING_LEVELS:
         raise TrialError("The prompt, model or reasoning setting is not an approved one.")
     state = _state(store)
@@ -208,7 +221,7 @@ def _run(store, variant, model, reasoning, names_sha256, folder_name, route, ver
         raise TrialError("The Name list differs from the approved one.")
     test_ids = set(groups["test"])
     records = {}
-    for rec_id in groups["development"] + groups["test"]:
+    for rec_id in groups["test"] if test_only else groups["development"] + groups["test"]:
         record, _ = labels._load_record(store, rec_id)
         if record is None or record["processing"].get("items_local"):
             raise TrialError("A tuning Record is missing or cannot use the cloud route.")
@@ -218,6 +231,8 @@ def _run(store, variant, model, reasoning, names_sha256, folder_name, route, ver
     manifest = {"variant": variant, "prompt_sha256": prompt_sha256(PROMPTS[variant]), "model": model,
                 "reasoning": reasoning, "name_list_sha256": names.sha256, "groups": groups,
                 "transcriptions": {rec_id: record["transcriptions"][-1]["id"] for rec_id, record in records.items()}}
+    if test_only:  # the key exists only here, so a full-run manifest stays as before and resumes
+        manifest["clips"] = "test"
     if folder_name:
         folder = state / folder_name
         _private_folder(folder)
@@ -343,6 +358,7 @@ def main(argv: list[str] | None = None) -> int:
     send.add_argument("--prompt", default="m4-todo-only", choices=sorted(PROMPTS))
     send.add_argument("--model", default=MODELS[0])
     send.add_argument("--reasoning", default="none")
+    send.add_argument("--test-only", action="store_true", help="send and save the 20 test clips only")
     again = commands.add_parser("replay", help="score a saved trial folder offline")
     again.add_argument("folder", help="the trial folder name in the State root")
     again.add_argument("labels_file", type=Path)
@@ -353,7 +369,8 @@ def main(argv: list[str] | None = None) -> int:
             raise TrialError("No Archive root: use --archive or VOICE_ARCHIVE_ROOT.")
         store = archive.open_archive(Path(args.archive))
         if args.command == "run":
-            return run(store, args.prompt, args.model, args.reasoning, args.name_list_sha256, args.folder)
+            return run(store, args.prompt, args.model, args.reasoning, args.name_list_sha256, args.folder,
+                       test_only=args.test_only)
         print(json.dumps(replay(store, _state(store) / args.folder, args.labels_file, args.labels_sha256), indent=2))
         return 0
     except (TrialError, archive.ArchiveError) as error:
