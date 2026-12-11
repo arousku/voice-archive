@@ -1,6 +1,6 @@
 # LLM trial round for the M4 Todo pass (plan, 2026-12-11)
 
-Status: **DRAFT**, grilled 2026-12-11 (owner accepted Q1-Q10, "yes"). Step 0 done 2026-12-11 (text read locally, nothing sent); step 0b done 2026-12-11 (ebd44c3); step 0c done 2026-12-11 (skip rule fires); step 0d run 2026-12-11 (ADR 0005 (af): FAIL, no win); no run under this plan yet. Each step below needs the owner's go; a send needs an approved amendment (Records).
+Status: **CLOSED 2026-12-11, no pass** (all four model arms of ADR 0005 (ah) fail on false additions; see the end of this plan). Was **DRAFT**, grilled 2026-12-11 (owner accepted Q1-Q10, "yes"). Step 0 done 2026-12-11 (text read locally, nothing sent); step 0b done 2026-12-11 (ebd44c3); step 0c done 2026-12-11 (skip rule fires); step 0d run 2026-12-11 (ADR 0005 (af): FAIL, no win); no run under this plan yet. Each step below needs the owner's go; a send needs an approved amendment (Records).
 
 ## Goal
 
@@ -118,3 +118,5 @@ Arms 2-4: `--model google/gemma-4-31b-it` / `anthropic/claude-opus-5.5` / `opena
 **Arm 1 result (2026-12-11, LOG): FAIL.** Privatemode GLM-5.3 `low`, 3 runs (`m4-todo-vague-lzwvouja`, `-hfy8lwky`, `-_j2rkqiw`): mean all-Todo recall 23.0/31 (met), pooled precision 135/246 = 54.9% (met), mean false additions 18.0 (16, 22, 16; mark 17 or fewer), date flags 0, no failed chat. Next: arm 2, after the owner's ZDR-only confirmation and the same-day ZDR list re-check.
 
 **Arms 2-3 result (2026-12-11, LOG): FAIL.** Arm 2 Gemma 4 31B (2 runs; run 3 skipped by the owner, it could not change the verdict): mean recall 23.0, pooled precision 92/192 = 47.9%, mean false additions 31.0. Arm 3 Claude Opus 5.5 (3 runs): mean recall 24.0, pooled precision 142/266 = 53.4%, mean false additions 22.3. Every arm so far fails on false additions only (arm 2 also on precision). Next: arm 4 (GPT-6.1 Sol, Azure) after the owner's go.
+
+**Arm 4 result and round end (2026-12-11, LOG): FAIL, no pass.** GPT-6.1 Sol, 1 run (runs 2-3 skipped by the owner, they could not change the verdict): recall 27/31, precision 50/154 = 32.5%, 85 false additions. No arm passes, so the round ends and goes to the owner ((ah) "After"). Pattern (reading, not tested): every model meets the recall mark with `m4-todo-vague`, and none gets the false additions to 17; the stronger the recall, the more additions. The limit looks like the scope prompt or the Labels, not the model.
