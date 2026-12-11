@@ -197,6 +197,70 @@ class Pieces(ArchiveTestCase):
                                    test_clip=test_clip, now=lambda: RUN)
 
 
+class OpenRouterRoute(ArchiveTestCase):
+    """The OpenRouter sender with a fake POST: the request shape, the served-by check and the error kinds."""
+
+    TEXT = "Buy milk."
+
+    def route(self, model, post):
+        return cloud.CloudRoute(model, "low", trial.openrouter_sender("k", post), self.tmp / "sends.jsonl",
+                                now=lambda: RUN)
+
+    def answer(self, model, content=None, provider=None):
+        content = content if content is not None else json.dumps(answer(said("Buy milk")))
+        return {"provider": provider or trial.OPENROUTER[model]["served_by"], "model": model,
+                "choices": [{"message": {"content": content}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+
+    def test_each_arm_sends_zdr_and_its_pinned_endpoint_only(self):
+        for model, spec in trial.OPENROUTER.items():
+            with self.subTest(model=model):
+                bodies = []
+
+                def post(key, body):
+                    bodies.append(body)
+                    return self.answer(model)
+                result = trial.run_clip(self.route(model, post), fake_record(self.TEXT, []), NAMES,
+                                        "m4-todo-vague", test_clip=True, now=lambda: RUN)
+                self.assertEqual([item["span"] for item in result["derived_items"]], ["Buy milk"])
+                [body] = bodies
+                self.assertEqual(body["provider"], {"order": [spec["tag"]], "only": [spec["tag"]],
+                                                    "allow_fallbacks": False, "require_parameters": True,
+                                                    "zdr": True, "data_collection": "deny"})
+                self.assertEqual(body["reasoning"], {"effort": "low"})
+                self.assertEqual(body["messages"],
+                                 trial.messages(self.TEXT, (), trial.PROMPTS["m4-todo-vague"]))
+                self.assertEqual(body["response_format"]["json_schema"]["schema"], items.SCHEMAS["notes2"])
+                self.assertEqual("temperature" in body, spec["temperature"])
+                self.assertEqual(set(body) - {"temperature"},
+                                 {"model", "messages", "response_format", "reasoning", "provider"})
+                self.assertNotIn("rec-", json.dumps(body))
+        self.assertEqual(trial.OPENROUTER["google/gemma-4-31b-it"]["temperature"], True)
+
+    def test_another_provider_or_a_failed_post_stops_the_clip(self):
+        model = "anthropic/claude-opus-5.5"
+        cases = ((lambda key, body: self.answer(model, provider="Anthropic"), "wrong_provider"),
+                 (lambda key, body: {"provider": "Google", "choices": []}, "bad_answer"),
+                 (lambda key, body: self.answer(model, content="not json"), "bad_answer"))
+        for post, kind in cases:
+            with self.subTest(kind=kind):
+                with self.assertRaises(cloud.CloudError) as caught:
+                    trial.run_clip(self.route(model, post), fake_record(self.TEXT, [saved(1, "Buy milk")]), NAMES,
+                                   "m4-todo-vague", test_clip=True, now=lambda: RUN)
+                self.assertEqual(caught.exception.kind, kind)
+        for kind in ("offline", "timeout"):  # no attestation: never kept as a baseline, the run stops
+            with self.subTest(kind=kind):
+                def post(key, body):
+                    raise cloud.CloudError(kind, "none")
+                with self.assertRaises(cloud.CloudError):
+                    trial.run_clip(self.route(model, post), fake_record(self.TEXT, [saved(1, "Buy milk")]), NAMES,
+                                   "m4-todo-vague", test_clip=True, now=lambda: RUN)
+        lines = [json.loads(line) for line in (self.tmp / "sends.jsonl").read_text().splitlines()]
+        self.assertEqual([line["error"] for line in lines],
+                         ["wrong_provider", "bad_answer", "bad_answer", "offline", "timeout"])
+        self.assertTrue(all(line["attestation"] == "none" for line in lines))
+
+
 class RunAndReplay(LabelsBase):
     """A 10 + 20 clip tuning cohort, a fake helper, then the offline replay on hand-written Labels."""
 
@@ -246,11 +310,13 @@ class RunAndReplay(LabelsBase):
         self.verified += 1
         return True
 
-    def run_trial(self, folder=None, model="glm-5.3-flash", verify=None, test_only=False, variant="m4-todo-only"):
+    def run_trial(self, folder=None, model="glm-5.3-flash", verify=None, test_only=False, variant="m4-todo-only",
+                  zdr_confirmed=False):
         out = io.StringIO()
         route = cloud.CloudRoute("glm-5.3-flash", "none", self.helper, self.tmp / "sends.jsonl")
         code = trial.run(self.archive, variant, model, "none", NAMES.sha256, folder, test_only=test_only,
-                         route=route, verify=verify or self.verify, notice=lambda message: out.write(message + "\n"))
+                         zdr_confirmed=zdr_confirmed, route=route, verify=verify or self.verify,
+                         notice=lambda message: out.write(message + "\n"))
         self.assertNotIn(MARKER, out.getvalue())
         return code, out.getvalue()
 
@@ -372,9 +438,21 @@ class RunAndReplay(LabelsBase):
         self.assertEqual(self.helper.payloads, [])
 
     def test_an_unapproved_model_is_refused_before_any_send(self):
-        with self.assertRaises(trial.TrialError):
-            self.run_trial(model="glm-5.3")
+        for model in ("glm-5.2", "gpt-oss-120b", "openai/gpt-6.1-terra"):
+            with self.subTest(model=model), self.assertRaises(trial.TrialError):
+                self.run_trial(model=model)
         self.assertEqual(self.helper.payloads, [])
+
+    def test_an_openrouter_arm_needs_the_zdr_confirmation(self):
+        with self.assertRaisesRegex(trial.TrialError, "ZDR-only confirmation"):
+            self.run_trial(model="anthropic/claude-opus-5.5", test_only=True)
+        self.assertEqual(self.helper.payloads, [])
+        code, _ = self.run_trial(model="anthropic/claude-opus-5.5", test_only=True, zdr_confirmed=True,
+                                 verify=lambda: self.fail("no attestation check for OpenRouter"))
+        self.assertEqual(code, 0)
+        manifest = json.loads((self.trial_folder() / "manifest.json").read_text())
+        self.assertEqual((manifest["model"], manifest["openrouter_endpoint"]),
+                         ("anthropic/claude-opus-5.5", "google-vertex/global"))
 
     def test_replay_refuses_a_changed_prompt_or_a_broken_append(self):
         self.assertEqual(self.run_trial()[0], 0)

@@ -29,9 +29,12 @@ import hashlib
 import json
 import os
 import stat
+import socket
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
 from collections import Counter
 from pathlib import Path
 
@@ -82,7 +85,19 @@ TODO_VAGUE = TODO_ONLY.replace(_SCOPE_OLD, "return explicit and vague Todos.").r
 PROMPTS = {"m4-todo-only": TODO_ONLY, "m4-todo-only-child": TODO_ONLY_CHILD,
            "m4-todo-vague": TODO_VAGUE}  # the name goes into items_run.prompt
 SCHEMA = items.SCHEMAS["notes2"]
-MODELS = ("glm-5.3-flash",)  # ADR 0006 names only this model: add one only after its ADR 0006 amendment
+# A model here is only sent after its ADR 0006 amendment is APPROVED (glm-5.3 and OPENROUTER: ADR 0005 (ah)).
+PRIVATEMODE_MODELS = ("glm-5.3-flash", "glm-5.3")
+# OpenRouter, strict zero retention (plan "After step 0d" Q13): one pinned endpoint per model. `served_by` is the
+# top-level "provider" of the answer; `temperature` only where the endpoint lists it (require_parameters is on).
+OPENROUTER = {
+    "google/gemma-4-31b-it": {"tag": "amazon-bedrock/us-east-2", "served_by": "Amazon Bedrock", "temperature": True},
+    "anthropic/claude-opus-5.5": {"tag": "google-vertex/global", "served_by": "Google", "temperature": False},
+    "openai/gpt-6.1-sol": {"tag": "azure", "served_by": "Azure", "temperature": False},
+}
+MODELS = PRIVATEMODE_MODELS + tuple(OPENROUTER)
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_KEY = "openrouter.key"
+OPENROUTER_TIMEOUT = 300
 ATTESTATION_RETRIES = 4
 ADDED_KEYS = ("non_todo_or_inexact", "chat_failed", "already_present")
 VERIFY_PROBE = """
@@ -183,6 +198,63 @@ def attestation_check() -> bool:
     return result.returncode == 0
 
 
+def openrouter_body(payload: dict) -> dict:
+    """The OpenRouter request for one CloudRoute payload: the same messages and schema, ZDR and the pinned endpoint."""
+    spec = OPENROUTER[payload["model"]]
+    body = {"model": payload["model"], "messages": payload["messages"], "response_format": payload["response_format"],
+            "reasoning": {"effort": payload["reasoning_effort"]},
+            "provider": {"order": [spec["tag"]], "only": [spec["tag"]], "allow_fallbacks": False,
+                         "require_parameters": True, "zdr": True, "data_collection": "deny"}}
+    if spec["temperature"]:
+        body["temperature"] = payload["temperature"]
+    return body
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def _post(key: str, body: dict) -> dict:
+    """One POST, no redirects, no retry. Raises CloudError with a kind word only (never the answer body)."""
+    request = urllib.request.Request(OPENROUTER_URL, data=json.dumps(body).encode("utf-8"), method="POST",
+                                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=OPENROUTER_TIMEOUT) as response:
+            return json.loads(response.read())
+    except urllib.error.HTTPError:
+        raise cloud.CloudError("api", "none") from None
+    except (socket.timeout, TimeoutError):
+        raise cloud.CloudError("timeout", "none") from None
+    except urllib.error.URLError as error:
+        kind = "timeout" if isinstance(error.reason, (socket.timeout, TimeoutError)) else "offline"
+        raise cloud.CloudError(kind, "none") from None
+    except ValueError:
+        raise cloud.CloudError("bad_answer", "none") from None
+
+
+def openrouter_sender(key: str, post=_post):
+    """A CloudRoute sender for OpenRouter. No attestation exists here: attestation is "none", so a failed chat
+    stops the run (run_clip keeps a baseline only after a good attestation). An answer from another provider
+    than the pinned one stops the run too."""
+    def send(payload: dict) -> cloud.SendResult:
+        spec = OPENROUTER[payload["model"]]
+        answer = post(key, openrouter_body(payload))
+        if not isinstance(answer, dict) or answer.get("provider") != spec["served_by"]:
+            raise cloud.CloudError("wrong_provider", "none")
+        try:
+            choice = answer["choices"][0]
+            content, finish = choice["message"].get("content"), choice.get("finish_reason")
+        except (KeyError, IndexError, TypeError, AttributeError):
+            raise cloud.CloudError("bad_answer", "none") from None
+        usage = answer.get("usage") if isinstance(answer.get("usage"), dict) else {}
+        return cloud.SendResult(content if isinstance(content, str) else None,
+                                finish if isinstance(finish, str) else None,
+                                cloud._int_or_none(usage.get("prompt_tokens")),
+                                cloud._int_or_none(usage.get("completion_tokens")), "none")
+    return send
+
+
 def _private_folder(folder: Path) -> None:
     if folder.is_symlink() or not folder.is_dir() or stat.S_IMODE(folder.stat().st_mode) != 0o700:
         raise TrialError("The trial folder is not a private folder (mode 700).")
@@ -206,21 +278,35 @@ def _baseline_ok(record: dict, names_sha256: str) -> bool:
 
 
 def run(store, variant: str, model: str, reasoning: str, names_sha256: str, folder_name: str | None, *,
-        test_only: bool = False, route=None, verify=attestation_check, notice=print) -> int:
+        test_only: bool = False, zdr_confirmed: bool = False, route=None, verify=None, notice=print) -> int:
     """Exit 0 when every clip is saved, 3 on attestation failures, 4 on another chat failure.
 
-    With test_only, only the 20 test clips are sent and saved; the development clips get no chat and no file."""
+    With test_only, only the 20 test clips are sent and saved; the development clips get no chat and no file.
+    An OpenRouter model needs zdr_confirmed: the owner has switched on "ZDR only" for both model groups."""
     umask = os.umask(0o077)  # every trial file is mode 600
     try:
-        return _run(store, variant, model, reasoning, names_sha256, folder_name, test_only, route, verify, notice)
+        return _run(store, variant, model, reasoning, names_sha256, folder_name, test_only, zdr_confirmed, route,
+                    verify, notice)
     finally:
         os.umask(umask)
 
 
-def _run(store, variant, model, reasoning, names_sha256, folder_name, test_only, route, verify, notice) -> int:
+def _run(store, variant, model, reasoning, names_sha256, folder_name, test_only, zdr_confirmed, route, verify,
+         notice) -> int:
     if variant not in PROMPTS or model not in MODELS or reasoning not in cloud.REASONING_LEVELS:
         raise TrialError("The prompt, model or reasoning setting is not an approved one.")
+    remote = model in OPENROUTER
+    if remote and not zdr_confirmed:
+        raise TrialError("An OpenRouter arm needs the owner's ZDR-only confirmation (--owner-confirmed-zdr-only).")
+    if remote:
+        verify = lambda: True  # OpenRouter has no attestation; ZDR is enforced per request instead
+    elif verify is None:
+        verify = attestation_check
     state = _state(store)
+    if route is None and remote:
+        route = cloud.CloudRoute(model, reasoning,
+                                 openrouter_sender(cloud.check_key(state / OPENROUTER_KEY).read_text().strip()),
+                                 cloud.check_send_log())
     if route is None:
         config = cloud.load_config()
         if not config.cloud:
@@ -247,6 +333,8 @@ def _run(store, variant, model, reasoning, names_sha256, folder_name, test_only,
                 "transcriptions": {rec_id: record["transcriptions"][-1]["id"] for rec_id, record in records.items()}}
     if test_only:  # the key exists only here, so a full-run manifest stays as before and resumes
         manifest["clips"] = "test"
+    if remote:
+        manifest["openrouter_endpoint"] = OPENROUTER[model]["tag"]
     if folder_name:
         folder = state / folder_name
         _private_folder(folder)
@@ -373,6 +461,8 @@ def main(argv: list[str] | None = None) -> int:
     send.add_argument("--model", default=MODELS[0])
     send.add_argument("--reasoning", default="none")
     send.add_argument("--test-only", action="store_true", help="send and save the 20 test clips only")
+    send.add_argument("--owner-confirmed-zdr-only", action="store_true",
+                      help="OpenRouter arms: the owner has switched on ZDR only for both model groups")
     again = commands.add_parser("replay", help="score a saved trial folder offline")
     again.add_argument("folder", help="the trial folder name in the State root")
     again.add_argument("labels_file", type=Path)
@@ -384,7 +474,7 @@ def main(argv: list[str] | None = None) -> int:
         store = archive.open_archive(Path(args.archive))
         if args.command == "run":
             return run(store, args.prompt, args.model, args.reasoning, args.name_list_sha256, args.folder,
-                       test_only=args.test_only)
+                       test_only=args.test_only, zdr_confirmed=args.owner_confirmed_zdr_only)
         print(json.dumps(replay(store, _state(store) / args.folder, args.labels_file, args.labels_sha256), indent=2))
         return 0
     except (TrialError, archive.ArchiveError) as error:
