@@ -48,9 +48,9 @@ Status: **APPROVED** by the owner on 2026-12-11 ("approved"). For the trial of A
 - **Key and log.** `<State root>/openrouter.key`, mode 600, never logged. Each send adds a line to `cloud-sends.jsonl` as Q5, with attestation "none".
 - **Gaps the owner accepts by approving.** No attestation on OpenRouter: the ZDR promise rests on OpenRouter's and the provider's terms. OpenRouter's docs and its live endpoint list disagree on some OpenAI/Azure toggles (research), so the pin and the served-by check are part of the condition.
 
-## 2026-12-11 — `glm-5.3` in the product: the Todo pass (PROPOSED)
+## 2026-12-11 — `glm-5.3` in the product: the Todo pass
 
-Status: **PROPOSED** (drafted 2026-12-11) with ADR 0008. Nothing is sent or switched. Source: LOG 2026-12-11, owner grilling "so what now" Q7, and the ADR 0008 answers H1 and H6; ADR 0005 (ak) holdout PASS. It widens "Trial models and the zero-retention bar" from the trial to the product, for the Todo pass only.
+Status: **APPROVED** by the owner on 2026-12-11 ("approved"), with ADR 0008. Nothing is sent or switched yet. Source: LOG 2026-12-11, owner grilling "so what now" Q7, and the ADR 0008 answers H1 and H6; ADR 0005 (ak) holdout PASS. It widens "Trial models and the zero-retention bar" from the trial to the product, for the Todo pass only.
 
 - **Model.** Privatemode `glm-5.3`, reasoning `low`, temperature 0.2, attestation, for the Todo-pass chat of ADR 0008 only. `notes2` stays on `glm-5.3-flash` `none` (Q6).
 - **Switch.** The Todo-pass switch in `items.toml`, off by default (ADR 0008 Q6). Q1 still holds: no send while `cloud` is off. The pass runs only after a cloud `notes2` answer, never on an `items_local` Record (ADR 0008 H6).

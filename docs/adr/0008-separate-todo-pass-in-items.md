@@ -1,6 +1,6 @@
 # Separate Todo pass in `va items`
 
-Status: **PROPOSED** (drafted 2026-12-11). Docs only: nothing is built, sent or switched. The owner answered H1-H10 on 2026-12-11 ("yes" to all recommendations, H1 revised to (b) after a side-agent note on Correction text); the answers are in the decisions below. Approval needs the ADR 0006 amendment of 2026-12-11 ("`glm-5.3` in the product") APPROVED too. Each build slice then needs its own approval. Source: LOG 2026-12-11, owner grilling "so what now" after the (ak) holdout PASS (Q1-Q17, all recommendations accepted with "yes"). Written from that entry, ADR 0005 (ah), (aj), (ak), ADR 0006 and ADR 0007, without Transcription, Correction, Label, Item or prompt text.
+Status: **APPROVED** by the owner on 2026-12-11 ("approved"). Docs only: nothing is built, sent or switched yet. The owner answered H1-H10 on 2026-12-11 ("yes" to all recommendations, H1 revised to (b) after a side-agent note on Correction text); the answers are in the decisions below. The ADR 0006 amendment of 2026-12-11 ("`glm-5.3` in the product") was APPROVED with it. Each build slice then needs its own approval. Source: LOG 2026-12-11, owner grilling "so what now" after the (ak) holdout PASS (Q1-Q17, all recommendations accepted with "yes"). Written from that entry, ADR 0005 (ah), (aj), (ak), ADR 0006 and ADR 0007, without Transcription, Correction, Label, Item or prompt text.
 
 ## Why
 
