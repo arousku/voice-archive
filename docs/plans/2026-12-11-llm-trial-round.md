@@ -1,6 +1,6 @@
 # LLM trial round for the M4 Todo pass (plan, 2026-12-11)
 
-Status: **DRAFT**, grilled 2026-12-11 (owner accepted Q1-Q10, "yes"). Step 0 done 2026-12-11 (text read locally, nothing sent); step 0b done 2026-12-11 (ebd44c3); step 0c done 2026-12-11 (skip rule fires); step 0d prepared 2026-12-11 (ADR 0005 (af) PROPOSED); no run under this plan yet. Each step below needs the owner's go; a send needs an approved amendment (Records).
+Status: **DRAFT**, grilled 2026-12-11 (owner accepted Q1-Q10, "yes"). Step 0 done 2026-12-11 (text read locally, nothing sent); step 0b done 2026-12-11 (ebd44c3); step 0c done 2026-12-11 (skip rule fires); step 0d prepared 2026-12-11 (ADR 0005 (af) APPROVED); no run under this plan yet. Each step below needs the owner's go; a send needs an approved amendment (Records).
 
 ## Goal
 
@@ -57,7 +57,7 @@ One new rule in the separate-pass prompt: an action done now, with or for the ch
 - **Win rule (Q8).** The new prompt wins when it gives fewer than 18 false additions and all-Todo recall 18/31 or more. The model arms then use the new prompt; otherwise the old prompt `a75c2813…`. The two prompts are never mixed across model arms.
 - A pass here goes to the holdout amendment, as for any arm (Q9).
 
-**Preparation (2026-12-11, LOG): done.** Prompt `m4-todo-only-child`, SHA-256 `c773f71d…` (`TODO_ONLY` plus the rule, one exact replace; `TODO_ONLY` unchanged). `run --test-only` sends and saves the 20 former test clips only. ADR 0005 (af) PROPOSED. Next: the run, after the owner's "approved":
+**Preparation (2026-12-11, LOG): done.** Prompt `m4-todo-only-child`, SHA-256 `c773f71d…` (`TODO_ONLY` plus the rule, one exact replace; `TODO_ONLY` unchanged). `run --test-only` sends and saves the 20 former test clips only. ADR 0005 (af) APPROVED 2026-12-11. Next: the run, in its own session:
 
 ```
 PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive /home/arttu/voice-archive-data run --name-list-sha256 e5d7332e139104e73108d9518bfd8fa7e71eb9de66f8182579f5a5c3c0e922eb --prompt m4-todo-only-child --test-only

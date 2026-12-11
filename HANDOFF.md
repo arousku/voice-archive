@@ -7,7 +7,7 @@ On Windows, double-click `scripts/Voice Archive.cmd` to use the existing workflo
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-0. **LLM trial round for the M4 Todo pass** (plan `docs/plans/2026-12-11-llm-trial-round.md`, DRAFT): step 0 done, targets on Labels 832a, plan grilled 2026-12-11. Steps 0b (`scripts/todo_pass_trial.py`, ebd44c3) and 0c done; 0c skip rule fires (11 of 13 misses vague, outside the prompt): no model arm. Step 0d prepared (prompt `m4-todo-only-child` c773f71d, `run --test-only`); ADR 0005 (af) PROPOSED. Next: owner approves (af), then the 0d run on the 20 clips.
+0. **LLM trial round for the M4 Todo pass** (plan `docs/plans/2026-12-11-llm-trial-round.md`, DRAFT): step 0 done, targets on Labels 832a, plan grilled 2026-12-11. Steps 0b (`scripts/todo_pass_trial.py`, ebd44c3) and 0c done; 0c skip rule fires (11 of 13 misses vague, outside the prompt): no model arm. Step 0d prepared (prompt `m4-todo-only-child` c773f71d, `run --test-only`); ADR 0005 (af) APPROVED. Next: the 0d run on the 20 clips (command in the plan), then `replay` on 832a.
 1. **Summary lines tab** (plan `docs/plans/2026-12-06-summary-lines.md`): L1 `va list --lines` done (0f85da9). L2 tab done; PR #15 open (all 21 commits since #14). Owner Windows smoke test pending (plan L2 checklist).
 2. `va review` (ADR 0007 APPROVED): R1, A1, A2, R3 merged (LOG 2026-12-04). R2 page parked.
 3. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
