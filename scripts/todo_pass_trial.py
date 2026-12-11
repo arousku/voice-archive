@@ -421,8 +421,8 @@ def _added(record: dict, trial: dict) -> list[dict]:
     return added
 
 
-def replay(store, folder: Path, labels_path: Path, labels_sha256: str) -> dict:
-    """Score the saved test clips with the scorer's own match code. Reads only; counts and ids only."""
+def _load_trial(store, folder: Path, labels_path: Path, labels_sha256: str) -> dict:
+    """Check one saved trial folder against its pins and the Labels. Reads only."""
     _private_folder(folder)
     manifest = json.loads((folder / "manifest.json").read_bytes())
     variant = manifest["variant"]
@@ -432,10 +432,7 @@ def replay(store, folder: Path, labels_path: Path, labels_sha256: str) -> dict:
     if test_ids != manifest["groups"]["test"]:
         raise TrialError("The test clips differ from the trial's.")
     clips = load_labels(store, labels_path, labels_sha256, test_ids)
-    kinds = (*labels.TYPES, "explicit_todo")
-    report = {"recall": {kind: Counter(labels=0, span_hits=0, typed_hits=0) for kind in kinds},
-              "items": 0, "false_positive_ids": [], "unsupported_date_fields": 0, "unsupported_date_item_ids": []}
-    added_ids, failed, arms = [], [], set()
+    saved, added, failed, arms = {}, {}, [], set()
     for rec_id in test_ids:
         record = clips[rec_id].record
         trial = json.loads((folder / f"{rec_id}.json").read_bytes())
@@ -446,25 +443,88 @@ def replay(store, folder: Path, labels_path: Path, labels_sha256: str) -> dict:
                 or run_info["name_list_sha256"] != manifest["name_list_sha256"]):
             raise TrialError(f"The saved run of {rec_id} differs from the trial pins or the newest Transcription.")
         arms.add((run_info["model"], run_info["reasoning"]))
-        added_ids += [{"record_id": rec_id, "item_id": item["id"]} for item in _added(record, trial)]
+        saved[rec_id], added[rec_id] = trial, _added(record, trial)
         if run_info["dropped"].get("chat_failed", 0):  # files saved before the 2026-12-05 resume lack the key
             failed.append(rec_id)
-        # The scorer checks the default run's pins; the trial's own pins were checked above.
-        normal = dict(run_info, prompt=scoring.PROMPT, model=scoring.MODELS["cloud"], reasoning="none")
-        scored = dict(record, items_run=normal, derived_items=trial["derived_items"],
-                      processing=dict(record["processing"], items="done"))
-        scoring._count_clip(labels.ValidatedClip(scored, clips[rec_id].labels), "cloud", report, {}, [], [], None)
     if len(arms) != 1 or ("model" in manifest and arms != {(manifest["model"], manifest["reasoning"])}):
         raise TrialError("The saved runs do not share one model and reasoning setting.")
     [(model, reasoning)] = arms
+    return {"name": folder.name, "manifest": manifest, "variant": variant, "model": model, "reasoning": reasoning,
+            "test_ids": test_ids, "clips": clips, "saved": saved, "added": added, "chat_failed_clips": failed}
+
+
+def _score(loaded: dict, added: dict) -> dict:
+    """Score the baseline plus the given added Todos per clip with the scorer's own match code."""
+    kinds = (*labels.TYPES, "explicit_todo")
+    report = {"recall": {kind: Counter(labels=0, span_hits=0, typed_hits=0) for kind in kinds},
+              "items": 0, "false_positive_ids": [], "unsupported_date_fields": 0, "unsupported_date_item_ids": []}
+    added_ids = []
+    for rec_id in loaded["test_ids"]:
+        clip = loaded["clips"][rec_id]
+        record, run_info = clip.record, loaded["saved"][rec_id]["items_run"]
+        added_ids += [{"record_id": rec_id, "item_id": item["id"]} for item in added[rec_id]]
+        # The scorer checks the default run's pins; the trial's own pins were checked on load.
+        normal = dict(run_info, prompt=scoring.PROMPT, model=scoring.MODELS["cloud"], reasoning="none")
+        scored = dict(record, items_run=normal, derived_items=record["derived_items"] + added[rec_id],
+                      processing=dict(record["processing"], items="done"))
+        scoring._count_clip(labels.ValidatedClip(scored, clip.labels), "cloud", report, {}, [], [], None)
     no_label = [entry for entry in added_ids if entry in report["false_positive_ids"]]
     false_positives = len(report["false_positive_ids"])
-    return {"variant": variant, "model": model, "reasoning": reasoning, "labels_sha256": labels_sha256,
-            "clips": len(test_ids),
-            "recall": {kind: dict(report["recall"][kind]) for kind in ("explicit_todo", "todo")},
+    return {"recall": {kind: dict(report["recall"][kind]) for kind in ("explicit_todo", "todo")},
             "precision": {"hits": report["items"] - false_positives, "items": report["items"]},
             "added_todos": len(added_ids), "added_todos_no_label": len(no_label), "added_no_label_ids": no_label,
-            "unsupported_date_fields": report["unsupported_date_fields"], "chat_failed_clips": failed}
+            "unsupported_date_fields": report["unsupported_date_fields"]}
+
+
+def replay(store, folder: Path, labels_path: Path, labels_sha256: str) -> dict:
+    """Score the saved test clips with the scorer's own match code. Reads only; counts and ids only."""
+    loaded = _load_trial(store, folder, labels_path, labels_sha256)
+    return {"variant": loaded["variant"], "model": loaded["model"], "reasoning": loaded["reasoning"],
+            "labels_sha256": labels_sha256, "clips": len(loaded["test_ids"]),
+            **_score(loaded, loaded["added"]), "chat_failed_clips": loaded["chat_failed_clips"]}
+
+
+def _range(loaded: dict, rec_id: str, item: dict) -> tuple[int, int]:
+    text = labels.squash(loaded["clips"][rec_id].record["transcriptions"][-1]["text"])
+    return scoring._position(text, item["span"], ignore_case=True)
+
+
+def vote(store, folders: list[Path], labels_path: Path, labels_sha256: str) -> dict:
+    """ADR 0005 (ai): 2-of-2 vote within pairs of saved runs, given in time order: (1, 2), (3, 4), ...
+
+    An added Todo of the first run of a pair is kept when the second run has an added Todo in the same clip
+    whose Span shares at least one character with it. Each voted set is scored as replay scores a run.
+    Reads only; counts and ids only."""
+    if not folders or len(folders) % 2 or len({folder.name for folder in folders}) != len(folders):
+        raise TrialError("The vote needs an even number of different trial folders.")
+    runs = [_load_trial(store, folder, labels_path, labels_sha256) for folder in folders]
+    if any(run["manifest"] != runs[0]["manifest"] or run["model"] != runs[0]["model"] for run in runs):
+        raise TrialError("The trial folders are not all the same set-up.")
+    times = [sorted(scoring._timestamp(run["saved"][rec_id]["items_run"]["created_at"]) for rec_id in run["test_ids"])
+             for run in runs]
+    # A run starts before the next one; a failed clip re-sent later (ADR 0005 (af)) does not change its run's start.
+    if any(earlier[0] >= later[0] for earlier, later in zip(times, times[1:])):
+        raise TrialError("The trial folders are not in time order: each run must start before the next one.")
+    pairs = []
+    for first, second in zip(runs[::2], runs[1::2]):
+        kept = {}
+        for rec_id in first["test_ids"]:
+            others = [_range(second, rec_id, item) for item in second["added"][rec_id]]
+            kept[rec_id] = [item for item in first["added"][rec_id]
+                            if any(min(end, other[1]) > max(start, other[0])
+                                   for start, end in [_range(first, rec_id, item)] for other in others)]
+        pairs.append({"first": first["name"], "second": second["name"], **_score(first, kept)})
+    count = len(pairs)
+    return {"variant": runs[0]["variant"], "model": runs[0]["model"], "reasoning": runs[0]["reasoning"],
+            "labels_sha256": labels_sha256, "clips": len(runs[0]["test_ids"]), "pairs": pairs,
+            "mean": {"todo_typed_hits": sum(pair["recall"]["todo"]["typed_hits"] for pair in pairs) / count,
+                     "explicit_todo_typed_hits": sum(pair["recall"]["explicit_todo"]["typed_hits"]
+                                                     for pair in pairs) / count,
+                     "precision": {"hits": sum(pair["precision"]["hits"] for pair in pairs),
+                                   "items": sum(pair["precision"]["items"] for pair in pairs)},
+                     "added_todos_no_label": sum(pair["added_todos_no_label"] for pair in pairs) / count,
+                     "unsupported_date_fields": sum(pair["unsupported_date_fields"] for pair in pairs)},
+            "chat_failed_clips": {run["name"]: run["chat_failed_clips"] for run in runs}}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -484,6 +544,10 @@ def main(argv: list[str] | None = None) -> int:
     again.add_argument("folder", help="the trial folder name in the State root")
     again.add_argument("labels_file", type=Path)
     again.add_argument("labels_sha256")
+    pairs = commands.add_parser("vote", help="ADR 0005 (ai): 2-of-2 vote within pairs of saved trial folders")
+    pairs.add_argument("labels_file", type=Path)
+    pairs.add_argument("labels_sha256")
+    pairs.add_argument("folders", nargs="+", help="trial folder names in time order: pairs (1, 2), (3, 4), ...")
     args = parser.parse_args(argv)
     try:
         if not args.archive:
@@ -492,6 +556,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "run":
             return run(store, args.prompt, args.model, args.reasoning, args.name_list_sha256, args.folder,
                        test_only=args.test_only, zdr_confirmed=args.owner_confirmed_zdr_only)
+        if args.command == "vote":
+            print(json.dumps(vote(store, [_state(store) / name for name in args.folders], args.labels_file,
+                                  args.labels_sha256), indent=2))
+            return 0
         print(json.dumps(replay(store, _state(store) / args.folder, args.labels_file, args.labels_sha256), indent=2))
         return 0
     except (TrialError, archive.ArchiveError) as error:

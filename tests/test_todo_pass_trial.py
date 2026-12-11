@@ -504,3 +504,75 @@ class RunAndReplay(LabelsBase):
         code, err = self.replay(self.trial_folder())
         self.assertEqual(code, 2)
         self.assertIn("SHA-256 differs", err)
+
+
+    # ADR 0005 (ai): a 2-of-2 vote within pairs of saved runs, scored like replay.
+    def run_named(self, answers, stamp):
+        self.helper.answers[self.T0] = answer(*(said(span) for span in answers))
+        code, out = self.run_trial(test_only=True, variant="m4-todo-vague")
+        self.assertEqual(code, 0)
+        name = out.split("Trial folder ", 1)[1].split(".", 1)[0]
+        for path in (self.state / name).glob("rec-*.json"):
+            saved_clip = json.loads(path.read_text())
+            saved_clip["items_run"]["created_at"] = stamp
+            path.write_text(json.dumps(saved_clip))
+        self.helper.errors.clear()
+        return name
+
+    def vote(self, *names):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = trial.main(["--archive", str(self.root), "vote", str(self.labels_file), self.labels_sha, *names])
+        self.assertNotIn(MARKER, out.getvalue() + err.getvalue())
+        return code, json.loads(out.getvalue()) if code == 0 else err.getvalue()
+
+    def four_runs(self):
+        return [self.run_named(("buy milk", "Paint the fence", "Nice weather"), "2026-03-05T12:00:00+02:00"),
+                self.run_named(("milk. Paint",), "2026-03-05T12:10:00+02:00"),
+                self.run_named(("milk. Paint", "Nice weather"), "2026-03-05T12:20:00+02:00"),
+                self.run_named(("buy milk", "Paint the fence", "Nice weather"), "2026-03-05T12:30:00+02:00")]
+
+    def test_two_pairs_keep_first_run_todos_with_a_shared_character_and_average(self):
+        names = self.four_runs()
+        before = self.snapshot(self.root)
+        code, report = self.vote(*names)
+        self.assertEqual(code, 0)
+        self.assertEqual(self.snapshot(self.root), before)
+        first, second = report["pairs"]
+        self.assertEqual((first["first"], first["second"], second["first"], second["second"]), tuple(names))
+        # Pair 1: "milk. Paint" of run 2 supports both "buy milk" and "Paint the fence"; "Nice weather" goes.
+        self.assertEqual(first["recall"]["todo"], {"labels": 4, "span_hits": 4, "typed_hits": 4})
+        self.assertEqual(first["precision"], {"hits": 6, "items": 6})
+        self.assertEqual((first["added_todos"], first["added_todos_no_label"]), (2, 0))
+        # Pair 2: both Todos of run 3 have support; "Nice weather" has no Label.
+        self.assertEqual(second["recall"]["todo"]["typed_hits"], 3)
+        self.assertEqual(second["precision"], {"hits": 5, "items": 6})
+        self.assertEqual((second["added_todos"], second["added_todos_no_label"]), (2, 1))
+        self.assertEqual(report["mean"], {"todo_typed_hits": 3.5, "explicit_todo_typed_hits": 3.0,
+                                          "precision": {"hits": 11, "items": 12},
+                                          "added_todos_no_label": 0.5, "unsupported_date_fields": 0})
+        self.assertEqual(report["chat_failed_clips"], {names[0]: [self.test[2]], names[1]: [], names[2]: [],
+                                                       names[3]: []})
+        self.assertEqual((report["variant"], report["model"]), ("m4-todo-vague", "glm-5.3-flash"))
+
+    def test_vote_refuses_odd_counts_repeats_wrong_order_and_mixed_pins(self):
+        names = self.four_runs()
+        for bad in (names[:3], [names[0], names[0]], [names[1], names[0]], [names[0], names[2], names[1], names[3]]):
+            with self.subTest(bad=bad):
+                code, err = self.vote(*bad)
+                self.assertEqual(code, 2)
+        self.assertIn("even number", self.vote(*names[:3])[1])
+        self.assertIn("time order", self.vote(names[1], names[0])[1])
+        # A failed clip of run 1 re-sent after run 2 keeps run 1's start: accepted.
+        path = self.state / names[0] / f"{self.test[2]}.json"
+        saved_clip = json.loads(path.read_text())
+        saved_clip["items_run"]["created_at"] = "2026-03-05T12:40:00+02:00"
+        path.write_text(json.dumps(saved_clip))
+        self.assertEqual(self.vote(names[0], names[1])[0], 0)
+        manifest_path = self.state / names[1] / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        del manifest["clips"]  # another set-up that each clip file alone does not show
+        manifest_path.write_text(json.dumps(manifest))
+        code, err = self.vote(names[0], names[1])
+        self.assertEqual(code, 2)
+        self.assertIn("same set-up", err)
