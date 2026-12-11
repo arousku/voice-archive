@@ -714,7 +714,7 @@ Goal: one fixed set-up that meets all four marks on the 20 tuning clips. A pass 
 
 ### Amendment 2026-12-11 (aj): Span length and child-scene rules for the M4 separate Todo pass (Todo prompt round)
 
-Status: **APPROVED** by the owner on 2026-12-11 ("approved"). Not run yet. Source: owner grilling Q1-Q8 on 2026-12-11 (plan `docs/plans/2026-12-11-todo-prompt-round.md`, "Grilling answers"); owner "ok" to the rule text and its SHA-256 on 2026-12-11 (slice 2). It follows (ai), where the 2-of-2 vote failed on recall. Same host and model as (ah) arm 1: the ADR 0006 amendment of 2026-12-11 covers them; no new ADR 0006 amendment.
+Status: **APPROVED** by the owner on 2026-12-11 ("approved"). **RUN 2026-12-11: PASS on all four marks, WIDTH FLAG SET** (LOG): runs `5w76rqpy`, `b3m0p3xd`, `pj_ysljz`, `5he12r2o`; mean all-Todo recall (typed) 24.0/31 (25, 23, 24, 24), pooled precision 176/293 (60.1%), mean false additions 10.25 (9, 13, 8, 11), date flags 0; `chat_failed_clips` empty in all 4 after one re-send. Gate-minus-strict recall gap 4, 3, 2, 4: mean 3.25 (limit 3; control 2.0). Per this amendment the flagged pass goes to the owner; no holdout amendment is drafted. Source: owner grilling Q1-Q8 on 2026-12-11 (plan `docs/plans/2026-12-11-todo-prompt-round.md`, "Grilling answers"); owner "ok" to the rule text and its SHA-256 on 2026-12-11 (slice 2). It follows (ai), where the 2-of-2 vote failed on recall. Same host and model as (ah) arm 1: the ADR 0006 amendment of 2026-12-11 covers them; no new ADR 0006 amendment.
 
 Goal: one prompt change that meets all four marks of (ah) on the 20 tuning clips, with single runs. A pass opens the holdout amendment only; it switches nothing.
 

@@ -1,6 +1,6 @@
 # Todo prompt round: Span length and child-scene talk (plan, 2026-12-11)
 
-Status: **GRILLED 2026-12-11** (owner "yes" to Q1-Q8 and to the summary; answers at the end). Docs only so far: no send, no prompt or Label change, no Archive write, no text read. Follows the closed extraction quality round (`docs/plans/2026-12-11-extraction-quality-round.md`; ADR 0005 (ai) FAIL on recall). Grilling Q7 of that round names this round: a prompt plan for Span length and child-scene talk, before any new host. Tuning clips only (20 former test clips, Labels `832ac8f5…`). The fresh holdout (Round 2) stays sealed.
+Status: **RUN 2026-12-11: PASS on the four marks, WIDTH FLAG SET** (ADR 0005 (aj); LOG; "Result" at the end). The owner decides the next step; no holdout amendment yet. GRILLED 2026-12-11 (owner "yes" to Q1-Q8 and to the summary; answers below). No text was read for the run, no Label change, no Archive write. Follows the closed extraction quality round (`docs/plans/2026-12-11-extraction-quality-round.md`; ADR 0005 (ai) FAIL on recall). Grilling Q7 of that round names this round: a prompt plan for Span length and child-scene talk, before any new host. Tuning clips only (20 former test clips, Labels `832ac8f5…`). The fresh holdout (Round 2) stays sealed.
 
 ## Goal
 
@@ -147,3 +147,34 @@ The owner said "yes" to each recommendation and to the final summary. One questi
 - **Q8 After a pass.** A holdout amendment for the sealed Round 2 clips: the same set-up (prompt, model, single runs, 4 runs judged on the mean), recall 70% of the Todo Labels, precision 50%, false additions 0.129 per recorded minute, date flags 0, and the width flag. One holdout trial only; it needs the owner's "approved". A change after it makes the holdout a tuning set (AGENTS.md).
 
 Next: slice 1 (secondary lines in `scripts/todo_pass_trial.py`), slice 2 (the prompt entry and its SHA), then ADR 0005 (aj) with the owner's "approved", then the send. Each starts with the owner.
+
+## Result (run 2026-12-11; counts only, no text read)
+
+ADR 0005 (aj) send: 4 runs `m4-todo-span-child-5w76rqpy`, `-b3m0p3xd`, `-pj_ysljz`, `-5he12r2o` (time order). 82 chat requests (cap 100); one kept baseline re-sent once; `chat_failed_clips` empty in all 4.
+
+**Verdict: PASS on all four marks, WIDTH FLAG SET.** Mean all-Todo recall (typed) 24.0/31 (25, 23, 24, 24; mark 22); pooled precision 176/293 = 60.1% (mark 50%); mean false additions 10.25 (9, 13, 8, 11; mark 17); date flags 0 in every run. Gate-minus-strict recall gap 4, 3, 2, 4: mean 3.25 (limit 3). Per (aj), the flagged pass goes to the owner before any holdout amendment.
+
+| Line (mean of 4 runs; range) | (aj) | Control (8 runs) |
+|---|---|---|
+| Gate recall / strict recall | 24.0 / 20.75 (20-22) | 22.6 / 20.6 |
+| Gate minus strict recall | 3.25 (2-4) | 2.0 |
+| Relaxed minus gate recall | 4.0 (3-5) | 4.4 |
+| Precision gate / strict (pooled) | 60.1% / 127 of 293 (43.3%) | 53.2% / 266 of 665 (40.0%) |
+| False additions | 10.25 (8-13) | 19.9 |
+| Added Todos | 29.25 (27-31) | about 39 |
+| Rule S: span miss class | 4.0 (3-5) | 4.4 |
+| Rule S: fragments | 4.0 (3-5) | 4.6 |
+| Rule S: added Span median / p90 | 48-54 / 75-116 | 39-47 / 66-78 |
+| Rule S: added Todos covering 2+ Todo Labels | 0-1 | 1 |
+| Rule S: literal-Span drops | 0-1 | 0-3 |
+| Rule C: false additions at the child places | 0 in every run | 2.4 |
+| Rule C: isolated false additions | 4.0 (3-5) | 9.25 |
+| Question drops (`todo_questions`) | 0-4 | 6-13 |
+| False additions per minute | 0.061-0.099 | 0.144-0.182 ((ai) runs) |
+| Todos shown / with no Todo Label | 33-37 / 9-14 | 43-48 / 20-25 ((ai) runs) |
+
+- Voted pairs (secondary): (1, 2) 23/31, 43 of 70, 8 false additions; (3, 4) 23/31, 43 of 69, 7. Memory 6/22 and Memo 1/3 typed in every set (unchanged). Duplicates 2, 2, 0, 2.
+- Reading (hypothesis; one combined arm, so the rules cannot be separated):
+  - Rule S. Spans grew (median +7 to +15 characters, p90 up). The span miss class and fragments hardly moved. The gate recall gain over the control (+1.4) about equals the rise of the gate-minus-strict gap (+1.25); strict recall is the same as the control. So the recall gain is mostly width, which the flag was set to catch.
+  - Rule C. No false addition at the child places in any run, and the isolated class fell by about half. The false-addition cut is not width: false additions fall under the strict rule too (mean 12.5), and strict precision rose (40.0% to 43.3%).
+- Against the expected result (hypothesis before the send: recall about 24.8, false additions about 16.4): recall lower, false additions much lower.
