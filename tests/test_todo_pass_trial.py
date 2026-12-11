@@ -563,6 +563,12 @@ class RunAndReplay(LabelsBase):
                 self.assertEqual(code, 2)
         self.assertIn("even number", self.vote(*names[:3])[1])
         self.assertIn("time order", self.vote(names[1], names[0])[1])
+        # A failed clip of run 1 re-sent after run 2 keeps run 1's start: accepted.
+        path = self.state / names[0] / f"{self.test[2]}.json"
+        saved_clip = json.loads(path.read_text())
+        saved_clip["items_run"]["created_at"] = "2026-03-05T12:40:00+02:00"
+        path.write_text(json.dumps(saved_clip))
+        self.assertEqual(self.vote(names[0], names[1])[0], 0)
         manifest_path = self.state / names[1] / "manifest.json"
         manifest = json.loads(manifest_path.read_text())
         del manifest["clips"]  # another set-up that each clip file alone does not show

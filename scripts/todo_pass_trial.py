@@ -502,8 +502,9 @@ def vote(store, folders: list[Path], labels_path: Path, labels_sha256: str) -> d
         raise TrialError("The trial folders are not all the same set-up.")
     times = [sorted(scoring._timestamp(run["saved"][rec_id]["items_run"]["created_at"]) for rec_id in run["test_ids"])
              for run in runs]
-    if any(earlier[-1] >= later[0] for earlier, later in zip(times, times[1:])):
-        raise TrialError("The trial folders are not in time order: every clip of a run must come before the next run.")
+    # A run starts before the next one; a failed clip re-sent later (ADR 0005 (af)) does not change its run's start.
+    if any(earlier[0] >= later[0] for earlier, later in zip(times, times[1:])):
+        raise TrialError("The trial folders are not in time order: each run must start before the next one.")
     pairs = []
     for first, second in zip(runs[::2], runs[1::2]):
         kept = {}
