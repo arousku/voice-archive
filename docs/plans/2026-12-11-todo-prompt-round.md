@@ -43,6 +43,7 @@ The 4 older runs (3 of (ah) arm 1, plus `cr9rdc11`, an unlogged arm 1 run found 
 | of them: no Item near | 1-3 | 2.4 |
 | Todo Labels missed in all 8 runs | - | 4 (11 missed in some run) |
 | Relaxed minus gate recall | 3-6 | 4.4 |
+| Gate minus strict recall (strict: overlap at least 50% of the longer Span) | 2 | 2.0 |
 | False additions | 16-24 | 19.9 |
 | of them: fragments (span class) | 3-7 | 4.6 |
 | of them: at a step 0 child place (proxy) | 0-4 | 2.4 |
@@ -70,7 +71,7 @@ With the 8-run means, a perfect Span rule turns at most 4.4 span misses into hit
 - 6 of the 24 neighbour Todo Label gaps in a clip are 20 characters or less. A two-sentence Span can merge them.
 - Today 1 added Todo per run covers two or more Todo Labels.
 
-Guard (proposed, Q4): a **width flag**. The flag is set when, over the 4 runs, the mean added Span median is above 74 characters (1.5 x the Label median), or the mean count of added Todos that cover two or more Todo Labels is above 2. A pass with the flag goes to the owner before any holdout amendment. The flag is not a fifth mark.
+Guard (proposed, Q4): a **width flag**, tested on the mechanism itself. A strict line counts a hit only when the overlap is at least 50% of the **longer** Span. A wide Item that covers a short Label passes the gate rule and fails the strict rule. Control: gate minus strict recall is 2 in each of the 8 runs (strict mean 20.6; strict-hit Items 266 of 665). The flag is set when the arm's mean gate-minus-strict recall gap is above 3. Two more lines go with it, not as triggers: the added Span median and p90 (control 39-47 / 66-78; Label median 49) and added Todos that cover two or more Todo Labels (control 1 per run). A pass with the flag goes to the owner before any holdout amendment. The flag is not a fifth mark. The limit 3 was chosen after the control data existed: it is fixed in the amendment before the send.
 
 ## Proposed prompt rules (DRAFT text; made-up examples only)
 
@@ -78,15 +79,15 @@ Base: `m4-todo-vague` (SHA-256 `4f1d815647c939400a99e819dcb7ab60be4b06513ed5e122
 
 **Rule S (Span length).** Replace "that identifies the individual action or list entry." with:
 
-> that holds the whole Todo: the action, what or whom it is about, and any soft word. This is usually one full sentence, sometimes two. Do not stop in the middle of a sentence. Never join two different Todos in one span.
+> that holds the whole Todo: the action, what or whom it is about, and any soft word. This is usually one full sentence, sometimes two. Do not stop in the middle of a sentence. A list entry is the exception: its span is the entry alone. Never join two different Todos in one span.
 
-The next prompt lines stay: "Use separate spans for separate entries. Shared words in a list may be outside a later entry's span." So a list keeps one short Span per entry. The text mirrors the labelling guide: "The shortest piece that holds the whole item, usually one or two sentences."
+The next prompt lines stay: "Use separate spans for separate entries. Shared words in a list may be outside a later entry's span." The list exception sits inside rule S too, so the two orders do not conflict: a list keeps one short Span per entry. The text mirrors the labelling guide: "The shortest piece that holds the whole item, usually one or two sentences."
 
 **Rule C (child-scene talk).** Insert after the vague-Todo block (after "keep the soft word (for example "maybe").") the (af) rule, worded for the vague scope:
 
 > An action done now, with or for a child, is not a Todo, also when it is said with a soft word. This includes play, pretend play and an instruction to the child for this moment, such as "now we put your shoes on", "let's build a tower", "shall we feed the teddy?" or "give me the red block". A later plan with or for the child stays a Todo, also when its verb is in the present tense, such as "tomorrow I take the child to the pool".
 
-The (af) examples stay. The soft-word clause and "shall we feed the teddy?" are new: the vague rule now invites soft words and questions, so play said as "shall we" needs its own example. The last sentence keeps the (w) Q10 rule: a later plan for the child is a Todo.
+The (af) examples stay. The soft-word clause and "shall we feed the teddy?" are new: the vague rule now invites soft words and questions, so play said as "shall we" needs its own example. Risk: the same prompt makes a question form a vague Todo ((w): "pitäiskö …?"), so a question example can suppress real vague Todos in question form. The diagnostic lines cannot see this loss: only 1 Todo Label has a question mark. Alternative example without a question: "maybe we build a tower now" (Q5). The last sentence keeps the (w) Q10 rule: a later plan for the child is a Todo.
 
 Nothing else changes: schema, Name list `e5d7332e…`, literal-Span rule, Items checks (A4 question drop too), merge, scorer.
 
@@ -100,14 +101,14 @@ Nothing else changes: schema, Name list `e5d7332e…`, literal-Span rule, Items 
 - **Chat failures.** As (ai): a kept baseline is re-sent once; a verdict needs `chat_failed_clips` empty in all 4 runs; an attestation stop resumes on the same folder; a run stops when one clip fails twice or after 8 tries.
 - **One set-up.** No prompt, setting or rule change after the first send. No fifth run.
 - **Secondary lines (no effect on the verdict).** All (ai) lines for each run and for the 2 voted pairs (runs 1+2, 3+4; the (ai) vote rule). Plus the diagnostic lines, one per rule:
-  - Rule S: the span miss class (control 4.4), fragments (4.6), relaxed minus gate recall (4.4), added Span median and p90, added Todos that cover 2 or more Todo Labels (1), literal-Span drops (`non_todo_or_inexact`, 0-3).
+  - Rule S: the span miss class (control 4.4), fragments (4.6), relaxed minus gate recall (4.4), gate minus strict recall (2.0), added Span median and p90, added Todos that cover 2 or more Todo Labels (1), literal-Span drops (`non_todo_or_inexact`, 0-3).
   - Rule C: false additions at the step 0 child places (2.4); isolated false additions (about 9).
   - Each rule is judged only by its own diagnostic line. A 4-run mean moves by about 1.5 false additions by chance (single runs range 16-24).
 - **Expected result (recorded before the run, hypothesis).** If rule S turns half the span misses into hits and half the fragments into hits, and rule C removes half the child places: recall about 24.8, false additions about 16.4. The sentence-widening proxy gives much less (recall about 23.0, false additions about 18.4: a fail). A pass is possible, not likely.
 
 ## Before any send (slices)
 
-1. **Secondary lines in code.** Move the scratch counts into `scripts/todo_pass_trial.py` (a `lines` command on one or more folders): relaxed rule and duplicates, false additions per minute, Todos shown, fragments, Memory and Memo, Span median and p90, multi-Label covers, child-place proxy. Tests on synthetic data that can disagree. The scratch scripts sit in a job folder that is deleted with the job.
+1. **Secondary lines in code.** Move the scratch counts into `scripts/todo_pass_trial.py` (a `lines` command on one or more folders): relaxed and strict rules, duplicates, false additions per minute, Todos shown, fragments, Memory and Memo, Span median and p90, multi-Label covers, child-place proxy. Tests on synthetic data that can disagree. The scratch scripts sit in a job folder that is deleted with the job.
 2. **The prompt.** A new `PROMPTS` entry by two exact replaces with anchor-count guards; tests that the other prompts' SHA-256 values do not change. The owner checks the exact rule text before the SHA is fixed (Q5).
 3. **ADR 0005 amendment (aj)** with the fixed prompt SHA, pass rule, width flag and cost; the owner's "approved"; then the send.
 
@@ -124,8 +125,8 @@ One question at a time, each with a recommendation.
 - **Q1 Arms.** One combined arm (S + C), or two single-rule arms, or three (S, C, S + C)? More arms cost 4 runs each and give more chances to pass by luck.
 - **Q2 Route.** Single runs (gap: about 3 false additions too many; the rules target that), or 2-of-2 voted pairs (gap: about 1 recall too few; widening plus the vote lost recall offline)? Fixed before the send.
 - **Q3 Control.** Reuse the 8 saved runs, or add fresh control runs on the same day (model drift on the host)?
-- **Q4 Width flag.** Accept the flag and its two limits (median above 74 characters; more than 2 multi-Label covers per run), or make it a fifth mark, or drop it?
-- **Q5 Rule text.** Rule S wording (mirror the labelling guide), rule C wording (the new soft-word clause and example). The owner checks the final text before the SHA is fixed.
+- **Q4 Width flag.** Accept the flag (mean gate-minus-strict recall gap above 3; control 2), or make it a fifth mark, or drop it?
+- **Q5 Rule text.** Rule S wording (mirror the labelling guide, with the list exception), rule C wording (the soft-word clause; the question example "shall we feed the teddy?" or the non-question "maybe we build a tower now"). The owner checks the final text before the SHA is fixed.
 - **Q6 Runs.** 4 runs, or 3 as (ah)?
 - **Q7 After a fail.** Candidates: a second look at the 4 Labels missed in all runs (a bounded read with approval), a "maybe" lane ADR (grilling Q3 of the last round), or a verify pass of another model family. Or stop the M4 Todo pass work until the pilot review on 2027-01-05.
 - **Q8 After a pass.** The holdout amendment, with the same set-up and the false-addition mark as a rate (0.129 per recorded minute), as (ai) "After".
