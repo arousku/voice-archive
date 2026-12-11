@@ -47,3 +47,17 @@ Status: **APPROVED** by the owner on 2026-12-11 ("approved"). For the trial of A
 - **What leaves the machine per clip.** As Q2: the Whisper text, the prompt, the schema and the matching Name list entries. Never the audio, the Record id, a file name, a date or other clips. The OpenRouter key and the PC's IP address go as transport metadata.
 - **Key and log.** `<State root>/openrouter.key`, mode 600, never logged. Each send adds a line to `cloud-sends.jsonl` as Q5, with attestation "none".
 - **Gaps the owner accepts by approving.** No attestation on OpenRouter: the ZDR promise rests on OpenRouter's and the provider's terms. OpenRouter's docs and its live endpoint list disagree on some OpenAI/Azure toggles (research), so the pin and the served-by check are part of the condition.
+
+## 2026-12-11 — `glm-5.3` in the product: the Todo pass
+
+Status: **APPROVED** by the owner on 2026-12-11 ("approved"), with ADR 0008. Nothing is sent or switched yet. Source: LOG 2026-12-11, owner grilling "so what now" Q7, and the ADR 0008 answers H1 and H6; ADR 0005 (ak) holdout PASS. It widens "Trial models and the zero-retention bar" from the trial to the product, for the Todo pass only.
+
+- **Model.** Privatemode `glm-5.3`, reasoning `low`, temperature 0.2, attestation, for the Todo-pass chat of ADR 0008 only. `notes2` stays on `glm-5.3-flash` `none` (Q6).
+- **Switch.** The Todo-pass switch in `items.toml`, off by default (ADR 0008 Q6). Q1 still holds: no send while `cloud` is off. The pass runs only after a cloud `notes2` answer, never on an `items_local` Record (ADR 0008 H6).
+- **What leaves the machine per Record.** As Q2: the text, the Todo-pass prompt, the schema and the Name list entries whose word occurs in that text. Never the audio, the Record id, a file name, the Recorded time or other clips.
+- **Whisper text only (ADR 0008 H1, owner 2026-12-11).** The pass sends the newest Transcription, as tested. Q2 ("never a Correction") and Q8 stand for the pass too. Correction text needs its own amendment and its own test.
+- **Failure.** Q4's local fallback does not apply to the pass. A failed pass chat keeps the `notes2` Items and sets the Todo-pass retry mark (ADR 0008 Q10). A failed attestation is never retried silently.
+- **Key and log.** The same key file as Q3. Each send adds one line to `cloud-sends.jsonl` as Q5, with model `glm-5.3` and reasoning `low`.
+- **Re-check (condition).** The Q10 re-read (Trust page, DPA, prices) covers `glm-5.3` before the owner first turns the Todo-pass switch on. A change goes to the owner before the switch.
+- **Cost (estimate).** €1.55 / €5.74 per 1M tokens (as ADR 0005 (ah)): about €0.003 per Record plus reasoning.
+- **After approval.** AGENTS.md "No remote LLM calls" names the Todo pass.
