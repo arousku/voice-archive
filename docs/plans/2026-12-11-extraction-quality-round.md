@@ -89,7 +89,16 @@ These come from the same saved runs. Any change is fixed before the next run, an
 
 ## Step 3: research
 
-Note `docs/research/extraction-quality-2026-12-11.md` (background agent; public terms only). Summary: added when the note is done.
+Note `docs/research/extraction-quality-2026-12-11.md` (36 primary sources; public terms only; nothing sent). Implications, all hypotheses:
+
+- **Scoring.** Published IE work reports strict and relaxed (overlap or partial) matches side by side; a relaxed match raised LLM IE scores by up to 16.5 F1. Supports Q2 as a report-both rule.
+- **Label misses.** In one study 12-48% of LLM "errors" were unannotated true spans; action-item labels show low agreement between people. Supports the bounded read (Q6).
+- **Verify pass.** The best precision evidence is a separate verify-and-prune pass, at a recall cost (one study: precision 0.17 to 0.36, correct items 0.59 to 0.38). Use a verifier of another model family: judges prefer their own output. Cost +1 send per clip.
+- **Voting.** Weak evidence for k-of-n on extraction (3-of-5 changed NER F1 by -0.1 to +1.0). Our offline GLM result is the stronger local evidence, and it is post hoc.
+- **Prompt.** Made-up near-miss negative examples in balanced, rotated order are cheap; no source shows their effect on extraction. The literal-Span check in code is already in place.
+- **Finnish.** Only Gemma 4 31B has strong primary Finnish evidence (EuroEval rank 1.33). No Finnish, Czech or code-switched IE result exists for any allowed model.
+- **Summary lines and Gist.** Check lines as atomic claims against the Span; score a Gist for faithfulness and coverage, not exact match. A cross-family judge costs +1 send per clip.
+- **Local.** 12B-class models (EuroEval Finnish rank 1.90) could verify or vote; the fit in 12 GB VRAM and 7 GB RAM is not confirmed.
 
 ## Ranked next experiments (expected effect, cost)
 
@@ -101,7 +110,7 @@ All effects are hypotheses from the offline replay. Order: no send first, Privat
 4. **Memo-to-Todo re-type rule** (post-processing): when an added Todo overlaps a baseline Memo, re-type that Memo instead of adding a Todo. Offline proxy: GLM-5.3 25.2 / 59.7% / 14.2. No send. Needs the vague-Todo decision first (step 4).
 5. **Sentence widening of added Spans** (post-processing). Small gain (GLM FA 19.0 to 17.5). No send. Cheap to combine with 3 or 4.
 6. **Cross-model 2-of-3 vote** (GLM-5.3 + Opus 5.5 + Gemma 4 31B). 22 of 24 offline combinations pass. Cost: 3 sends per clip, two on OpenRouter ZDR (ADR 0006 amendment). Below 3 on privacy cost.
-7. **Verify pass or judge pass**: research evidence first (Step 3). Cost: 2 sends per clip.
+7. **Verify pass with a verifier of another family** (for example GLM-5.3 extracts, Gemma 4 31B keeps or drops each added Todo). Research: best precision evidence, with a recall cost. Cost: +1 send per clip, an outside host unless the verifier is on Privatemode.
 8. **Memory recall** (6/22): diagnose first. The Growth log depends on it. Needs a read approval.
 9. **Gist measure**: none exists. Q8.
 
