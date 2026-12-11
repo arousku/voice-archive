@@ -40,6 +40,17 @@ _Avoid_: Metadata file, manifest
 One item written down for a clip of the labelled test: a memory, a todo or a memo, with its fields. It lives in `<Archive root>/labels/` (ADR 0005). Since ADR 0005 (u), the agent writes Labels from the newest Transcription, blind to the Items (docs/labelling-guide.md); they measure extraction from machine text, not what the audio holds. The owner's Labels from the audio are parked.
 _Avoid_: Annotation, ground truth
 
+**Round**:
+One sample of the labelled test with its Labels. Round 1 (30 clips: 10 development, 20 test) is now the Tuning clips. Round 2 (19 test clips) is the Holdout.
+
+**Tuning clips**:
+The clips on which a trial variant (prompt, guard, model) is chosen.
+_Avoid_: Cohort, training set
+
+**Holdout**:
+The clips on which a chosen variant runs once. A change to the variant after that run makes them Tuning clips, and new Holdout clips are then needed.
+_Avoid_: Validation set, test set (alone)
+
 **Import occurrence**:
 One event of importing an Original from a source file. A Record lists many occurrences when the same bytes arrive more than once.
 _Avoid_: Source, import, copy
