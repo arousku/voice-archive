@@ -484,9 +484,53 @@ Status: **APPROVED** by the owner on 2026-12-05 ("y"). Docs only: no code, no ru
 - **Due phrase (Q22).** Any words that fix a time window (a day, a date, a clock time, a week, a month, a season, a year) are a due phrase; words with no fixed window ("joskus", "jossain vaiheessa", "pian", "myöhemmin") are not.
 - **One labeller (Q23).** One agent session writes all the test labels; there is no agreement check. The scores are read with this limit. The development labels were written before Q16, Q21 and Q22 and stay as written (LOG).
 
+### Amendment 2026-12-07 (w): label rules and redo of the test labels after the review (owner grilling Q1-Q16)
+
+Status: **APPROVED** by the owner on 2026-12-07 ("approved, A"). Docs only: no code, no run. Written by a fresh session that read no Transcription and no label file, from the LOG entry "Owner grilling Q1-Q16 after the review" (2026-12-07, bcba970) only. Source: the review of 7 test clips on 2026-12-07 (4 of 7 FAIL); the owner accepted all 16 recommendations ("y"). The guide's text-label section gets the rule changes, marked "(w)", with made-up examples only.
+
+Label rules (into docs/labelling-guide.md):
+
+- **Explicit or vague (Q1).** A Todo is explicit only with a listed explicit signal and no softener; else it is vague. In a Todo, a first-person present verb is "will" (explicit). A plain imperative is a request (explicit). This rule sets the value only: a present action is still not a Todo.
+- **Must row (Q9).** "joutua" joins the must row. Other unlisted verbs stay vague.
+- **Softeners (Q13).** A closed list: vaikka, ehkä, varmaan/varmaankin, jos haluat/jos ehdit, ajattelin että/mietin että, and a question form. A softener makes the Todo vague. Degree or time words (vähän, ainakin, nopeasti) are not softeners. This replaces the (v) Q21 line "maybe next to a must-verb is vague".
+- **Garbled places (Q2).** A place is readable when the item holds with a garbled word treated as unknown. Else it is skipped, with no label.
+- **Repair (Q14).** A misspelt but clearly same word is not a repair. A different word is a repair.
+- **Plans (Q10).** A plan for the family or the child that the speaker will carry out is a Todo.
+- **Appointments (Q11).** An appointment of the speaker is a Todo. Its time words are the due phrase.
+- **Due phrase outside the Span (Q12).** The due phrase may stand outside the Span: the nearest time words that fix this Todo's window.
+- **Request in question form (owner choice A, 2026-12-07).** Not in the grilling entry: the (v) Q21 table lists a request ("voitko ...") as explicit, and Q13 lists a question form as a softener. A request in question form stays explicit. The question-form softener covers the other questions ("pitäiskö ...?"), which are vague. Reading B (each question form vague) was not chosen.
+
+Process:
+
+- **Stop rule (Q3).** Unchanged: the stop rule of the 2026-12-07 review entry in LOG stands.
+- **Order (Q4, Q16).** A fresh session that has read no real text writes (w) and the guide change from the LOG entry, with made-up examples only. The owner approves them. No label changes before that.
+- **Old test labels (Q5).** Then `labels/test.jsonl` moves to `labels/drafts/test-2026-12-07.jsonl` (mode 600, SHA-256 to LOG). The redo never opens it.
+- **Redo (Q6).** A fresh Opus 5.5 session at high effort labels all 20 test clips, after a new owner approval of that reading run.
+- **Second review (Q7, Q15).** A second fresh session reviews the same 7 ids by (a) a readable item with no label, (b) the (v) and (w) rules, (c) one account is one Memory and one thing said twice is one label. It relabels each failed clip, with a LOG line each. With 4 or more fails, the result goes to the owner; there is no second redo.
+- **Development labels (Q8).** They stay as written.
+- **Freeze.** After the second review: the freeze (SHA-256 of `test.jsonl` in LOG), then the owner runs `va backup`. No M4 gate scoring before that.
+
+### Amendment 2026-12-07 (x): one account is one episode (owner grilling Q1-Q9)
+
+Status: **APPROVED** by the owner on 2026-12-07 ("approved"). Docs only: no code, no run, no label change. Written by the session that did the (w) Q6 redo, from this grilling only, with made-up examples; it quotes no real text. Source: a side-agent note that the redo split some long recaps into several Memories, which point (c) of the second review could fail; the owner accepted all 9 recommendations ("y") before the second review started. The guide's text-label section gets the rules, marked "(x)".
+
+Label rules (into docs/labelling-guide.md):
+
+- **Reading (Q1).** "One account is one Memory" means one episode is one Memory. A recap of several episodes gives one Memory per episode. Reading B (a whole recap is one Memory) was not chosen. Reason: the gate counts an Item as a hit only when its Span covers at least 50% of the label Span ((u) Q4), so a label over a whole recap is close to unreachable.
+- **Episode (Q5).** A new episode starts when the text moves to another time or place and that part could stand alone as a short account. One continuous time and place is one episode, however many sentences; a comment or reaction inside it stays in it.
+- **Broken episode (Q6).** An episode that other talk breaks and the speaker picks up again is one Memory (one thing said twice is one label). The Span is its clearest unbroken piece.
+- **When unsure (Q7).** When it is not clear if two parts are one episode or two, write one Memory.
+
+Process:
+
+- **Record (Q2, Q3).** This amendment, the guide lines and a LOG entry, written by the redo session and approved by the owner, are committed before the second review. The second review reads (x) as part of its point (c).
+- **No label change now (Q4).** The redo session changes no test label for (x). Only the second review relabels, with a LOG line for each failed clip ((w) Q7).
+- **Scope (Q8).** The second review still checks the same 7 ids only. The other 13 test clips keep their labels, written to reading A.
+- **Development labels (Q9).** They stay as written ((w) Q8).
+
 ### Amendment 2026-12-10 (y): extra ASR trial round
 
-Status: **APPROVED** by the owner on 2026-12-10 ("yes"), with the 3-line margin and the holdout step added after a side-agent note. **RUN 2026-12-10: all arms FAIL** (agent marks, owner confirmed; LOG). Stage 1: G1 passed its name gate, E failed its WER gate. Stage 2: A +2 true lines over W, G1 +1 with a name change. Nothing adopted. Letter (y): (w) and (x) are on the unmerged branch `m4-gate-design`. Source: two read-only research runs (docs/research/asr-search-2026-12-10-agy.md, -codex.md) and the owner's choice of all three trials, with stage 2 on Privatemode. Plan: owner-approved plan of 2026-12-10 (LOG).
+Status: **APPROVED** by the owner on 2026-12-10 ("yes"), with the 3-line margin and the holdout step added after a side-agent note. **RUN 2026-12-10: all arms FAIL** (agent marks, owner confirmed; LOG). Stage 1: G1 passed its name gate, E failed its WER gate. Stage 2: A +2 true lines over W, G1 +1 with a name change. Nothing adopted. Letter (y): (w) and (x) are on the unmerged branch `m4-gate-design` (their text was brought to main on 2026-12-11, LOG). Source: two read-only research runs (docs/research/asr-search-2026-12-10-agy.md, -codex.md) and the owner's choice of all three trials, with stage 2 on Privatemode. Plan: owner-approved plan of 2026-12-10 (LOG).
 
 Goal: test three ASR ideas not tried before. A pass adopts nothing; it only opens a new ADR. Whisper large-v3 stays the ASR of `va transcribe`; ADR 0006 does not change.
 
@@ -586,3 +630,67 @@ Goal: one more chance for Soniox on clips never sent to it. A pass opens an adop
 - **Pass rule, fixed now.** At least 75% shown lines true; at least 8 shown; no name or date change; 12 or more true lines (W 9 + 3); 5 or fewer non-true lines. One run, no prompt edit.
 - **Privacy, under (ab).** Soniox: no training on Customer Content (terms section 4); EU processing and storage; deleted by API after each clip (30-day automatic deletion otherwise). After the run the owner may delete the EU project and key; the agent then deletes `soniox.key`.
 - **After.** Fail: Soniox is closed; Whisper large-v3 stays and the ASR search ends. Pass: an adoption ADR draft for the owner (cloud ASR in `va transcribe` against the local-first default and ADR 0006, cost about $0.10/h, long clips untested, numbers written as digits), before any code in `va`.
+
+### Amendment 2026-12-11 (af): child-talk prompt arm for the M4 separate Todo pass (LLM trial round step 0d)
+
+Status: **APPROVED** by the owner on 2026-12-11 ("approved"). **RUN 2026-12-11: FAIL, no win** (LOG): all Todos 20/31, precision 42/84 (50.0%), 23 of 40 added Todos with no Label, date flags 0, no failed chat. Source: LLM trial round plan (`docs/plans/2026-12-11-llm-trial-round.md`), owner grilling Q1-Q10 and Q1-Q6 of 2026-12-11 (LOG). Step 0 found that 10 of the 16 false additions of the separate pass are model-made, mostly present actions or play said to the child. Step 0c found that 11 of the 13 misses on the redo Labels are vague Todos, outside the explicit-only prompt; its skip rule fired, so no model arm runs after this step.
+
+Goal: test whether one prompt rule for child talk cuts false additions without losing Todo hits. A pass opens the holdout amendment only; it switches nothing.
+
+- **Prompt arm.** Name `m4-todo-only-child`, SHA-256 `c773f71d0c6f550df598cac75a05c661da374b9d2dddf53522bae559090160d3`. It is the committed prompt `m4-todo-only` (SHA-256 `a75c2813c676c6c2ebbd9c6cfede87f00e3671d3d6495333fa01fad2a13b753b`, unchanged) with this rule inserted by one exact replace, after the line "An idea, a conditional wish, an action already happening, or a vague possibility is not an explicit Todo.":
+
+  > An action done now, with or for a child, is not an explicit Todo. This includes play and an instruction to the child for this moment, such as "now we put your shoes on", "let's build a tower" or "give me the red block". This rule does not cover a later plan with or for the child, also when its verb is in the present tense, such as "tomorrow I take the child to the pool".
+
+  The examples are made up; no Transcription text was read to write them. The last sentence keeps the (w) Q10 rule: a plan for the child that the speaker will carry out later stays a Todo.
+- **Model.** Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2 (fixed in `cloud.py`), attestation. No new model, so ADR 0006 does not change.
+- **Pipeline.** As the plan's "Fixed for every arm": notes2 schema, Name list (SHA-256 `e5d7332e…`), literal-Span rule, Items checks, append to the stored notes2 Items, dedup, scorer. `scripts/todo_pass_trial.py`.
+- **Clips.** The 20 former test clips of round 1 only (`run --test-only`): 20 chats, text only. The 10 development clips get no chat and no file. Round 2 (holdout) is not touched.
+- **What leaves the machine per clip.** The Whisper text, the prompt, the notes2 schema and the Name list entries whose word occurs in the text (ADR 0006 Q2). No Record id, date or time. Attestation is checked before the first chat. The ADR 0006 gaps accepted by the owner apply. Each send gets a line in `cloud-sends.jsonl`; the trial files are mode 600 in a mode-700 folder in the State root.
+- **Scoring.** `replay` on the frozen redo Labels `labels/test.jsonl`, SHA-256 `832ac8f58d2c6d84f32af9b0d9a1f756022e9df40b01b69377ebca8c9252fb06` (LOG 2026-12-07), with the scorer's own match code. Counts and ids only in chat. Baseline (step 0 replay of the old prompt): all Todos 18/31, precision 39/76, 18 of 32 added Todos with no Label, date flags 0.
+- **Pass rule, fixed now (all four marks).** All-Todo recall 22/31 or more; precision over all types 50% or more; false additions (added Todos with no Label) 17 or fewer; date flags 0. Fewer false additions alone is not a pass.
+- **A pass is unlikely (recorded before the run).** The prompt asks for explicit Todos only, and 11 of the 13 misses are vague: the expected recall is at most about 20/31. This step mainly tests whether the rule cuts false additions.
+- **Win rule (Q8).** The new prompt wins when it gives fewer than 18 false additions and all-Todo recall 18/31 or more. This matters only if the owner reopens the model arms (the step 0c skip rule closed them): they would then use the winning prompt, and the two prompts are never mixed across model arms.
+- **One run.** No prompt edit after the first send. Chat failures, as the script handles them: an offline or timeout error after a good attestation keeps that clip's baseline (0 added Todos), saves the file and is listed in `chat_failed_clips`; an attestation failure triggers an attestation-only check, and the run resumes by itself (at most 4 times); any other chat error stops the run (exit 4), and it resumes by hand on the same folder (`--folder`).
+- **Failed chats (added by the agent after the grilling, fixed before the run).** A kept baseline adds no Todos, so it lowers the false-addition count. A verdict (pass or win) needs `chat_failed_clips` empty. A failed clip is re-sent once: its file is removed and the run resumes on the same folder. If it fails again, the counts are reported with no verdict, and the owner decides.
+- **After.** A pass: the holdout amendment for the sealed Round 2 clips (plan Q9), before any adoption. No pass: the result goes to the owner, with the scope question (a rule that also returns vague Todos) as its own decision.
+
+### Amendment 2026-12-11 (ag): vague-Todo scope prompt and a control run (LLM trial round, after step 0d)
+
+Status: **APPROVED** by the owner on 2026-12-11 ("approved"). **RUN 2026-12-11: scope arm FAIL, WINS** (LOG): scope 22/31, precision 43/91 (47.3%), 29 of 47 added Todos with no Label, date flags 0; control 13/31, 35/77, 23 of 33. Source: (af) FAIL; owner grilling Q1-Q15 after step 0d and the rule-text grilling Q1-Q5 (2026-12-11, all accepted; plan section "After step 0d"). 11 of the 13 Todos missed on the redo Labels are vague (step 0c), and the explicit-only prompt excludes them, so no model can reach recall 22 with it.
+
+Goal: test whether a prompt that also returns vague Todos raises recall; measure run-to-run noise with a control run. A pass opens the holdout amendment only; it switches nothing.
+
+- **Scope arm.** Prompt `m4-todo-vague`, SHA-256 `4f1d815647c939400a99e819dcb7ab60be4b06513ed5e122adc4dfcca4468964`: the committed `m4-todo-only` (`a75c2813c676c6c2ebbd9c6cfede87f00e3671d3d6495333fa01fad2a13b753b`, unchanged) with two exact replaces. The child-talk rule of (af) is not in it. (1) "return only explicit Todos." becomes "return explicit and vague Todos." (2) After the line "An idea, a conditional wish, an action already happening, or a vague possibility is not an explicit Todo.":
+
+  > An action already happening is not a Todo at all. A vague Todo is a later action said with a soft word, such as should, would like, could or maybe (in Finnish for example "pitäisi", "voisi", "ehkä", "varmaan", "ajattelin että"), or said as a question. A list of things to buy, bring or get, with no verb, is also vague: one Todo per entry. Examples: "we should fix the gate", "maybe I'll call grandma next week", "should we buy new boots?", "milk, bread, batteries". Return vague Todos as well. If no later action is said at all, it is not a Todo. In the summary of a vague Todo, keep the soft word (for example "maybe").
+
+  Made-up examples; the Finnish words come from the labelling guide's vague row and softener list. Schema and the `unsure` rule do not change.
+- **Control arm.** The old prompt `m4-todo-only` (`a75c2813…`), once more. Reported only: no pass and no win count on it.
+- **Both arms.** Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list `e5d7332e…`, the pipeline of the plan ("Fixed for every arm"), `scripts/todo_pass_trial.py run --test-only`: the 20 former test clips of round 1, 40 chats, text only (ADR 0006 Q2: no Record id, date or time). The ADR 0006 gaps apply. Round 2 (holdout) is not touched. Control first, then scope.
+- **Scoring.** `replay` on `labels/test.jsonl`, SHA-256 `832ac8f58d2c6d84f32af9b0d9a1f756022e9df40b01b69377ebca8c9252fb06`. Counts and ids only.
+- **Pass rule (scope arm, all four marks, unchanged).** All-Todo recall 22/31 or more; precision 50% or more; false additions (added Todos with no Label) 17 or fewer; date flags 0.
+- **Win rule (Q6).** The scope prompt wins when its all-Todo recall (typed) is at least the control run's + 2. Then the model arms of (ah) use it; else they use `a75c2813…`. False additions do not count for the win.
+- **Chat failures.** As (af): an offline or timeout error after a good attestation keeps the baseline and is listed; a verdict needs `chat_failed_clips` empty; a failed clip is re-sent once (file removed, resume on the same folder); a second failure gives counts with no verdict, and the owner decides. Attestation stops resume on the same folder.
+- **One run per arm.** No prompt edit after the first send.
+- **After.** A pass: the holdout amendment for the sealed Round 2 clips. Either way: ADR 0005 (ah) for at most 4 model arms and the ADR 0006 zero-retention amendment, each with the owner's "approved" (plan).
+
+### Amendment 2026-12-11 (ah): model arms for the M4 separate Todo pass (LLM trial round)
+
+Status: **APPROVED** by the owner on 2026-12-11 ("approved"). **Arm 1 RUN 2026-12-11: FAIL** (LOG): GLM-5.3 `low`, mean all-Todo recall 23.0/31, pooled precision 135/246 (54.9%), mean false additions 18.0 (mark 17 or fewer), date flags 0, no failed chat. **Arm 2 FAIL** (Gemma 4 31B, 2 runs, run 3 skipped by the owner: mean false additions 31.0, pooled precision 47.9%). **Arm 3 FAIL** (Claude Opus 5.5: mean recall 24.0, pooled precision 142/266 = 53.4%, mean false additions 22.3). **Arm 4 FAIL** (GPT-6.1 Sol, 1 run, runs 2-3 skipped by the owner: recall 27/31, precision 50/154 = 32.5%, 85 false additions). **No arm passes: the round ends** (LOG). Needs the ADR 0006 amendment of 2026-12-11 ("Trial models and the zero-retention bar") APPROVED too. Source: owner grilling Q1-Q15 after step 0d (plan "After step 0d"); (ag) result (the scope prompt wins); owner "yes" to 3 runs per arm after a side-agent note on noise (the same set-up gave 18/31 on 2026-12-05 and 13/31 in the (ag) control).
+
+Goal: find a model that, with the scope prompt, meets all four marks on the 20 tuning clips. A pass opens the holdout amendment only; it switches nothing.
+
+- **Prompt.** `m4-todo-vague`, SHA-256 `4f1d815647c939400a99e819dcb7ab60be4b06513ed5e122adc4dfcca4468964` (the (ag) winner). Same pipeline, schema, Name list `e5d7332e…`, literal-Span rule, Items checks, merge and scorer as every arm.
+- **Arms, in this order (stop at the first pass).** Reasoning `low` for all.
+  1. Privatemode `glm-5.3`, temperature 0.2, attestation (as (ag)).
+  2. OpenRouter `google/gemma-4-31b-it`, pinned endpoint `amazon-bedrock/us-east-2` (answer must name "Amazon Bedrock"), temperature 0.2.
+  3. OpenRouter `anthropic/claude-opus-5.5`, pinned `google-vertex/global` ("Google"); no temperature sent (the endpoint lists none; model default).
+  4. OpenRouter `openai/gpt-6.1-sol`, pinned `azure` ("Azure"); no temperature sent. Sol is the higher GPT-6.1 tier (Terra is the mid tier); both have Azure ZDR endpoints.
+- **OpenRouter request (Q13), enforced in `scripts/todo_pass_trial.py`.** `provider`: `order` and `only` = the pinned endpoint, `allow_fallbacks` false, `require_parameters` true, `zdr` true, `data_collection` "deny"; `reasoning: {"effort": "low"}`; the same messages and JSON schema as Privatemode. The script refuses an OpenRouter arm without `--owner-confirmed-zdr-only`: before arm 2 the owner switches on "ZDR only" for both model groups in the OpenRouter privacy settings and says so in chat. An answer from another provider stops the run. Key: `<State root>/openrouter.key`, mode 600. Before arm 2 the agent re-reads the OpenRouter ZDR endpoint list for the three endpoints (`safety_retention` false) the same day; a change stops the round and goes to the owner.
+- **Runs.** 3 runs per arm, each in its own trial folder (`run --test-only`, 20 former test clips, 20 chats per run). At most 240 chats in all. Round 2 (holdout) is not touched.
+- **Scoring.** `replay` of each run on `labels/test.jsonl`, SHA-256 `832ac8f58d2c6d84f32af9b0d9a1f756022e9df40b01b69377ebca8c9252fb06`. Counts and ids only.
+- **Pass rule per arm, fixed now (all four, over its 3 runs).** Mean all-Todo recall (typed) 22/31 or more; precision 50% or more, pooled (hits and Items summed over the 3 runs); mean false additions (added Todos with no Label) 17 or fewer; date flags 0 in every run.
+- **Chat failures.** Privatemode: as (af) (a kept baseline is re-sent once; a verdict needs `chat_failed_clips` empty). OpenRouter: there is no attestation, so any failed chat stops the run with no file for that clip; it resumes on the same folder (`--folder`). Attestation stops resume on the same folder.
+- **One set-up per arm.** No prompt or setting change after the first send of an arm.
+- **Cost (estimate).** One run is about 28 500 input and 3 200 output tokens plus reasoning. Per 1M tokens: GLM-5.3 €1.55 / €5.74; Gemma 4 31B (Bedrock) $0.14 / $0.40; Claude Opus 5.5 $4 / $20; GPT-6.1 Sol $2 / $10. All 12 runs: under about $2.
+- **After.** A pass: the holdout amendment for the sealed Round 2 clips, with the same arm and the same rule shape, before any adoption ADR. No pass after arm 4: the round ends and goes to the owner.
