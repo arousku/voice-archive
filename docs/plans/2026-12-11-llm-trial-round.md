@@ -82,3 +82,18 @@ PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive /home/arttu
 ## Records (Q10)
 
 Before any cloud send: ADR 0005 amendment (af) records the prompt arm, its rule text and the pass rule; a one-line ADR 0006 amendment adds GLM-5.3 (full) and `gpt-oss-120b` before tier 1. Each needs the owner's "approved".
+
+## After step 0d: owner grilling Q1-Q15 (2026-12-11, all recommendations accepted)
+
+Replaces the step 0c skip rule and the step 1 tiers above.
+
+- **Privacy bar (Q2).** Strict zero retention for the LLM step: the provider's terms, or a setting switched on before the send, say prompts and outputs are not stored after the request and not used for training; any abuse-log storage fails. OpenRouter counts only with its ZDR route enforced. Account metadata is allowed. Text only, no Record id or date. Into an ADR 0006 amendment, trial only, no product change (Q14). Research: `docs/research/zdr-llm-2026-12-11.md`.
+- **Order (Q1).** A scope prompt first, on GLM-5.3-Flash `none`; then the model arms on the winning prompt. Prompt and model never change in one step.
+- **Marks (Q3).** The four marks stay (22/31, 50%, 17 or fewer, 0), same 20 clips, Labels `832ac8f5…`.
+- **Control run (Q4).** The old prompt `a75c2813…` once more on GLM-5.3-Flash `none`, reported only, to see run-to-run noise.
+- **Scope prompt (Q5).** `a75c2813…` plus vague Todos, by exact replaces; the child-talk rule is dropped. The owner sees the rule text before it is added.
+- **Win rule (Q6).** The scope prompt wins when its all-Todo recall is at least the control run's + 2. Then the model arms use it; else the old prompt.
+- **Records (Q7, Q15).** ADR 0005 (ag) covers the control and scope runs. After their result: ADR 0005 (ah) for the model arms and the ADR 0006 amendment, each with the owner's "approved".
+- **Model arms (Q8-Q13, Q11c).** At most 4, reasoning `low` (a model with no setting runs at its default), stop at the first pass, in this order: Privatemode GLM-5.3; OpenRouter ZDR `google/gemma-4-31b-it` pinned to Amazon Bedrock; OpenRouter ZDR Claude Opus 5.5 pinned to Google Vertex; OpenRouter ZDR GPT-6.1 pinned to Azure. Local models and gpt-oss-120b are dropped (smaller or weaker; gpt-oss-120b was weakest in the 2026-12-01 test). Finnish evidence: EuroEval (research note); Gemma 4 31B ranks first in Finnish, the newest Claude and GPT are not listed, GLM is weak.
+- **OpenRouter safeguards (Q13).** The owner switches on "ZDR only" for both model groups and confirms before the send; each request carries `provider.zdr: true`, a pinned `order`, `allow_fallbacks: false`, `require_parameters: true`; the script refuses a send without them (fake-client test); key in the State root, mode 600; payload check (no Record id, no date).
+- **After a pass (Q9).** The sealed holdout under its own amendment, then an adoption decision.
