@@ -73,6 +73,10 @@ _Avoid_: Child note (as a type), event
 An Item type: something the speaker intends or must do later. A present action or a wish of the moment is not a Todo.
 _Avoid_: Task, reminder
 
+**Todo pass**:
+A second model chat on the text of a Record, after the Items, that looks for Todos only. Each new Todo it finds becomes an Item.
+_Avoid_: Task pass, second run
+
 **Memo**:
 An Item type: a thought, an idea or a note the speaker wants to keep.
 _Avoid_: Thought, note

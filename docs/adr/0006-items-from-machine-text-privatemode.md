@@ -50,14 +50,14 @@ Status: **APPROVED** by the owner on 2026-12-11 ("approved"). For the trial of A
 
 ## 2026-12-11 — `glm-5.3` in the product: the Todo pass (PROPOSED)
 
-Status: **PROPOSED** (drafted 2026-12-11) with ADR 0008. Nothing is sent or switched. Source: LOG 2026-12-11, owner grilling "so what now" Q7 and Q14; ADR 0005 (ak) holdout PASS. It widens "Trial models and the zero-retention bar" from the trial to the product, for the Todo pass only.
+Status: **PROPOSED** (drafted 2026-12-11) with ADR 0008. Nothing is sent or switched. Source: LOG 2026-12-11, owner grilling "so what now" Q7, and the ADR 0008 answers H1 and H6; ADR 0005 (ak) holdout PASS. It widens "Trial models and the zero-retention bar" from the trial to the product, for the Todo pass only.
 
 - **Model.** Privatemode `glm-5.3`, reasoning `low`, temperature 0.2, attestation, for the Todo-pass chat of ADR 0008 only. `notes2` stays on `glm-5.3-flash` `none` (Q6).
-- **Switch.** The Todo-pass switch in `items.toml`, off by default (ADR 0008 Q6). Q1 still holds: no send while `cloud` is off (ADR 0008 H6).
+- **Switch.** The Todo-pass switch in `items.toml`, off by default (ADR 0008 Q6). Q1 still holds: no send while `cloud` is off. The pass runs only after a cloud `notes2` answer, never on an `items_local` Record (ADR 0008 H6).
 - **What leaves the machine per Record.** As Q2: the text, the Todo-pass prompt, the schema and the Name list entries whose word occurs in that text. Never the audio, the Record id, a file name, the Recorded time or other clips.
-- **Correction text (ADR 0008 H1, open).** If the owner answers H1 "yes", the pass sends the newest Correction where one exists. This replaces "never a Correction" in Q2 and "always the Whisper text" in Q8 for the Todo pass only. `notes2` keeps Q2 and Q8 as written. This use is untested: the Holdout read Transcription text only. If H1 is "no", the pass sends the Whisper text, as tested, and Q2 and Q8 stand.
+- **Whisper text only (ADR 0008 H1, owner 2026-12-11).** The pass sends the newest Transcription, as tested. Q2 ("never a Correction") and Q8 stand for the pass too. Correction text needs its own amendment and its own test.
 - **Failure.** Q4's local fallback does not apply to the pass. A failed pass chat keeps the `notes2` Items and sets the Todo-pass retry mark (ADR 0008 Q10). A failed attestation is never retried silently.
 - **Key and log.** The same key file as Q3. Each send adds one line to `cloud-sends.jsonl` as Q5, with model `glm-5.3` and reasoning `low`.
 - **Re-check (condition).** The Q10 re-read (Trust page, DPA, prices) covers `glm-5.3` before the owner first turns the Todo-pass switch on. A change goes to the owner before the switch.
 - **Cost (estimate).** €1.55 / €5.74 per 1M tokens (as ADR 0005 (ah)): about €0.003 per Record plus reasoning.
-- **After approval.** AGENTS.md "No remote LLM calls" names the Todo pass (and the Correction text, if H1 is "yes").
+- **After approval.** AGENTS.md "No remote LLM calls" names the Todo pass.
