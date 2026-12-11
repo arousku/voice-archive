@@ -673,3 +673,24 @@ Goal: test whether a prompt that also returns vague Todos raises recall; measure
 - **Chat failures.** As (af): an offline or timeout error after a good attestation keeps the baseline and is listed; a verdict needs `chat_failed_clips` empty; a failed clip is re-sent once (file removed, resume on the same folder); a second failure gives counts with no verdict, and the owner decides. Attestation stops resume on the same folder.
 - **One run per arm.** No prompt edit after the first send.
 - **After.** A pass: the holdout amendment for the sealed Round 2 clips. Either way: ADR 0005 (ah) for at most 4 model arms and the ADR 0006 zero-retention amendment, each with the owner's "approved" (plan).
+
+### Amendment 2026-12-11 (ah): model arms for the M4 separate Todo pass (LLM trial round)
+
+Status: **PROPOSED**, waits for the owner's "approved". Needs the ADR 0006 amendment of 2026-12-11 ("Trial models and the zero-retention bar") APPROVED too. Source: owner grilling Q1-Q15 after step 0d (plan "After step 0d"); (ag) result (the scope prompt wins); owner "yes" to 3 runs per arm after a side-agent note on noise (the same set-up gave 18/31 on 2026-12-05 and 13/31 in the (ag) control).
+
+Goal: find a model that, with the scope prompt, meets all four marks on the 20 tuning clips. A pass opens the holdout amendment only; it switches nothing.
+
+- **Prompt.** `m4-todo-vague`, SHA-256 `4f1d815647c939400a99e819dcb7ab60be4b06513ed5e122adc4dfcca4468964` (the (ag) winner). Same pipeline, schema, Name list `e5d7332e…`, literal-Span rule, Items checks, merge and scorer as every arm.
+- **Arms, in this order (stop at the first pass).** Reasoning `low` for all.
+  1. Privatemode `glm-5.3`, temperature 0.2, attestation (as (ag)).
+  2. OpenRouter `google/gemma-4-31b-it`, pinned endpoint `amazon-bedrock/us-east-2` (answer must name "Amazon Bedrock"), temperature 0.2.
+  3. OpenRouter `anthropic/claude-opus-5.5`, pinned `google-vertex/global` ("Google"); no temperature sent (the endpoint lists none; model default).
+  4. OpenRouter `openai/gpt-6.1-sol`, pinned `azure` ("Azure"); no temperature sent. Sol is the higher GPT-6.1 tier (Terra is the mid tier); both have Azure ZDR endpoints.
+- **OpenRouter request (Q13), enforced in `scripts/todo_pass_trial.py`.** `provider`: `order` and `only` = the pinned endpoint, `allow_fallbacks` false, `require_parameters` true, `zdr` true, `data_collection` "deny"; `reasoning: {"effort": "low"}`; the same messages and JSON schema as Privatemode. The script refuses an OpenRouter arm without `--owner-confirmed-zdr-only`: before arm 2 the owner switches on "ZDR only" for both model groups in the OpenRouter privacy settings and says so in chat. An answer from another provider stops the run. Key: `<State root>/openrouter.key`, mode 600. Before arm 2 the agent re-reads the OpenRouter ZDR endpoint list for the three endpoints (`safety_retention` false) the same day; a change stops the round and goes to the owner.
+- **Runs.** 3 runs per arm, each in its own trial folder (`run --test-only`, 20 former test clips, 20 chats per run). At most 240 chats in all. Round 2 (holdout) is not touched.
+- **Scoring.** `replay` of each run on `labels/test.jsonl`, SHA-256 `832ac8f58d2c6d84f32af9b0d9a1f756022e9df40b01b69377ebca8c9252fb06`. Counts and ids only.
+- **Pass rule per arm, fixed now (all four, over its 3 runs).** Mean all-Todo recall (typed) 22/31 or more; precision 50% or more, pooled (hits and Items summed over the 3 runs); mean false additions (added Todos with no Label) 17 or fewer; date flags 0 in every run.
+- **Chat failures.** Privatemode: as (af) (a kept baseline is re-sent once; a verdict needs `chat_failed_clips` empty). OpenRouter: there is no attestation, so any failed chat stops the run with no file for that clip; it resumes on the same folder (`--folder`). Attestation stops resume on the same folder.
+- **One set-up per arm.** No prompt or setting change after the first send of an arm.
+- **Cost (estimate).** One run is about 28 500 input and 3 200 output tokens plus reasoning. Per 1M tokens: GLM-5.3 €1.55 / €5.74; Gemma 4 31B (Bedrock) $0.14 / $0.40; Claude Opus 5.5 $4 / $20; GPT-6.1 Sol $2 / $10. All 12 runs: under about $2.
+- **After.** A pass: the holdout amendment for the sealed Round 2 clips, with the same arm and the same rule shape, before any adoption ADR. No pass after arm 4: the round ends and goes to the owner.

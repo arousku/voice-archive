@@ -106,3 +106,5 @@ PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive /home/arttu
 ```
 
 **Result (2026-12-11, LOG): scope arm FAIL, but it wins.** Control `m4-todo-only-as_qe41t/`: all Todos 13/31, precision 35/77, 23 of 33 added with no Label. Scope `m4-todo-vague-x7fo69fp/`: 22/31 (mark met), precision 43/91 = 47.3% (mark 50%), 29 of 47 added with no Label (mark 17), date flags 0. Win: 22 >= 13 + 2, so the model arms use `m4-todo-vague`. Noise: the same old prompt gave 18/31 on 2026-12-05 and 13/31 now, so a gap of about 5 hits is within run-to-run noise. Next: ADR 0005 (ah) and the ADR 0006 amendment, then the OpenRouter route in the script.
+
+**Model arms (2026-12-11):** OpenRouter ZDR route built (191393f). Owner "yes" to 3 runs per arm, judged on the mean (side-agent note on noise). GPT-6.1 is `openai/gpt-6.1-sol` on Azure. ADR 0005 (ah) and the ADR 0006 amendment "Trial models and the zero-retention bar" PROPOSED.
