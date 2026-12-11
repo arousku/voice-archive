@@ -804,6 +804,21 @@ class ImportLags(LabelsBase):
                                                     encoding="utf-8")
         self.assertEqual(self.lags(), (2, "", "A test Record has invalid time metadata.\n"))
 
+    def test_usage_errors_do_not_echo_arguments(self):
+        private_values = (str(self.root), "rec-0123456789abcdef", MARKER)
+        for args in ([self.trial_folder.name, *private_values],
+                     [self.trial_folder.name, f"--help={MARKER}"], []):
+            with self.subTest(args=args):
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    with self.assertRaises(SystemExit) as exit_error:
+                        trial.main(["--archive", str(self.root), "lags", *args])
+                self.assertEqual(exit_error.exception.code, 2)
+                self.assertEqual(out.getvalue(), "")
+                self.assertIn("Invalid arguments for lags. Use lags --help.", err.getvalue())
+                for value in private_values:
+                    self.assertNotIn(value, err.getvalue())
+
 
 class HoldoutClips(TrialBase):
     """A test-only Round 2 sample (ADR 0005 (ak)): 0 development and 19 test clips (3 + 16). Sizes by hand."""

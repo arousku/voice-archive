@@ -88,6 +88,15 @@ class TrialError(Exception):
     """A fixed message, without text from a Record or an answer."""
 
 
+class TrialArgumentParser(argparse.ArgumentParser):
+    redact_errors = False
+
+    def error(self, message: str) -> None:
+        if self.redact_errors:
+            message = "Invalid arguments for lags. Use lags --help."
+        super().error(message)
+
+
 def messages(text: str, entries, prompt: str) -> list[dict]:
     """The chat messages, built as items.build_messages builds them for a stored prompt."""
     system = prompt.format(schema=json.dumps(SCHEMA))
@@ -717,7 +726,7 @@ def lines(store, folders: list[Path], labels_path: Path, labels_sha256: str, *, 
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="M4 separate Todo pass (trial).")
+    parser = TrialArgumentParser(description="M4 separate Todo pass (trial).")
     parser.add_argument("--archive", default=os.environ.get("VOICE_ARCHIVE_ROOT"))
     commands = parser.add_subparsers(dest="command", required=True)
     send = commands.add_parser("run", help="one attested chat per tuning clip")
@@ -743,8 +752,13 @@ def main(argv: list[str] | None = None) -> int:
     counts.add_argument("folders", nargs="+", help="trial folder names (in time order with --pairs)")
     counts.add_argument("--pairs", action="store_true", help="also each voted pair (1, 2), (3, 4), ...")
     lags = commands.add_parser("lags", help="report import lag counts for one saved trial folder offline")
+    lags.redact_errors = True
     lags.add_argument("folder", help="the trial folder name in the State root")
-    args = parser.parse_args(argv)
+    args, extra = parser.parse_known_args(argv)
+    if extra:
+        if args.command == "lags":
+            lags.error("Unexpected arguments.")
+        parser.error(f"unrecognized arguments: {' '.join(extra)}")
     try:
         if not args.archive:
             raise TrialError("No Archive root: use --archive or VOICE_ARCHIVE_ROOT.")
