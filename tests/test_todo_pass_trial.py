@@ -260,6 +260,32 @@ class OpenRouterRoute(ArchiveTestCase):
                          ["wrong_provider", "bad_answer", "bad_answer", "offline", "timeout"])
         self.assertTrue(all(line["attestation"] == "none" for line in lines))
 
+    def test_post_has_a_deadline_for_the_whole_answer(self):
+        """Keep-alive bytes reset the socket timeout; the POST must still stop after 300 s in all."""
+        class Answer:
+            def __init__(self, chunks):
+                self.chunks = list(chunks)
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read1(self, size):
+                return self.chunks.pop(0) if self.chunks else b""
+        seconds = [0.0]
+        def clock():
+            seconds[0] += 7.0  # each read takes 7 s: 43 reads reach 301 s
+            return seconds[0]
+        def keep_alive(request, timeout):
+            self.assertEqual(timeout, 300)
+            return Answer([b"\n"] * 100 + [b"{}"])
+        with self.assertRaises(cloud.CloudError) as caught:
+            trial._post("k", {"model": "m"}, open_url=keep_alive, clock=clock)
+        self.assertEqual(caught.exception.kind, "timeout")
+        seconds[0] = 0.0
+        answer = trial._post("k", {"model": "m"}, clock=clock,
+                             open_url=lambda request, timeout: Answer([b"\n\n", b'{"provider": ', b'"Google"}']))
+        self.assertEqual(answer, {"provider": "Google"})
+
 
 class RunAndReplay(LabelsBase):
     """A 10 + 20 clip tuning cohort, a fake helper, then the offline replay on hand-written Labels."""

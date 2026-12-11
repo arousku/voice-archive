@@ -33,6 +33,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from collections import Counter
@@ -215,13 +216,29 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _post(key: str, body: dict) -> dict:
-    """One POST, no redirects, no retry. Raises CloudError with a kind word only (never the answer body)."""
+def _read_by(response, deadline: float, clock) -> bytes:
+    """The whole answer body, or TimeoutError after the deadline. OpenRouter can keep a slow request open with
+    keep-alive bytes, which reset the socket timeout on every read (arm 2 run 1 hung 14 minutes, LOG 2026-12-11)."""
+    chunks = []
+    while True:
+        if clock() > deadline:
+            raise TimeoutError
+        chunk = response.read1(65536)
+        if not chunk:
+            return b"".join(chunks)
+        chunks.append(chunk)
+
+
+def _post(key: str, body: dict, *, open_url=None, clock=time.monotonic) -> dict:
+    """One POST, no redirects, no retry, at most OPENROUTER_TIMEOUT seconds in all. Raises CloudError with a kind
+    word only (never the answer body)."""
     request = urllib.request.Request(OPENROUTER_URL, data=json.dumps(body).encode("utf-8"), method="POST",
                                      headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    open_url = open_url or urllib.request.build_opener(_NoRedirect).open
+    deadline = clock() + OPENROUTER_TIMEOUT
     try:
-        with urllib.request.build_opener(_NoRedirect).open(request, timeout=OPENROUTER_TIMEOUT) as response:
-            return json.loads(response.read())
+        with open_url(request, timeout=OPENROUTER_TIMEOUT) as response:
+            return json.loads(_read_by(response, deadline, clock))
     except urllib.error.HTTPError:
         raise cloud.CloudError("api", "none") from None
     except (socket.timeout, TimeoutError):
