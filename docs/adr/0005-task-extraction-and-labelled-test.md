@@ -633,7 +633,7 @@ Goal: one more chance for Soniox on clips never sent to it. A pass opens an adop
 
 ### Amendment 2026-12-11 (af): child-talk prompt arm for the M4 separate Todo pass (LLM trial round step 0d)
 
-Status: **APPROVED** by the owner on 2026-12-11 ("approved"). Not run yet. Source: LLM trial round plan (`docs/plans/2026-12-11-llm-trial-round.md`), owner grilling Q1-Q10 and Q1-Q6 of 2026-12-11 (LOG). Step 0 found that 10 of the 16 false additions of the separate pass are model-made, mostly present actions or play said to the child. Step 0c found that 11 of the 13 misses on the redo Labels are vague Todos, outside the explicit-only prompt; its skip rule fired, so no model arm runs after this step.
+Status: **APPROVED** by the owner on 2026-12-11 ("approved"). **RUN 2026-12-11: FAIL, no win** (LOG): all Todos 20/31, precision 42/84 (50.0%), 23 of 40 added Todos with no Label, date flags 0, no failed chat. Source: LLM trial round plan (`docs/plans/2026-12-11-llm-trial-round.md`), owner grilling Q1-Q10 and Q1-Q6 of 2026-12-11 (LOG). Step 0 found that 10 of the 16 false additions of the separate pass are model-made, mostly present actions or play said to the child. Step 0c found that 11 of the 13 misses on the redo Labels are vague Todos, outside the explicit-only prompt; its skip rule fired, so no model arm runs after this step.
 
 Goal: test whether one prompt rule for child talk cuts false additions without losing Todo hits. A pass opens the holdout amendment only; it switches nothing.
 
