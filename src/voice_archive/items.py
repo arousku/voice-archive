@@ -21,6 +21,7 @@ from typing import Callable
 
 from . import cloud as cloud_mod
 from . import due, migrate, name_list, store
+from . import todo_pass as todo_pass_mod
 from . import records as rec
 from .archive import Archive, ArchiveError, append_change, atomic_write_bytes, dumps_json, lock_with_wait
 from .scoring_dates import references, spoken_window
@@ -592,7 +593,17 @@ def build_messages(text: str, entries: tuple = (), prompt_name: str | None = Non
     Nothing else goes in: no Record id, no date, no file name (ADR 0006 Q2).
     """
     prompt_name = prompt_name or DEFAULT_PROMPT  # read at call time
-    prompt = PROMPTS[prompt_name].format(schema=json.dumps(SCHEMAS[prompt_name]))
+    return _messages(PROMPTS[prompt_name], SCHEMAS[prompt_name], text, entries)
+
+
+def pass_messages(text: str, entries: tuple = ()) -> list[dict]:
+    """The Todo-pass chat (ADR 0008 Q7): the frozen prompt with the notes2 schema and the Name list block, as the
+    trial built it. Nothing else goes in: no Record id, no date, no file name (ADR 0006 Q2)."""
+    return _messages(todo_pass_mod.PROMPTS[todo_pass_mod.PROMPT_NAME], SCHEMAS[DEFAULT_PROMPT], text, entries)
+
+
+def _messages(template: str, schema: dict, text: str, entries: tuple) -> list[dict]:
+    prompt = template.format(schema=json.dumps(schema))
     if entries:  # inserted after format(): a note may hold braces
         block = NAME_BLOCK.format(entries="\n".join(f"- {e.word}: {e.note}" for e in entries))
         prompt = prompt.replace(_ANSWER_LINE, "\n" + block + _ANSWER_LINE)
@@ -655,6 +666,10 @@ class Outcome:
     tokens: tuple[int, int] | None = None
     where: str = "local"
     retry_cloud: bool = False  # a local answer while the switch is on: the next run with the cloud replaces it
+    todo_pass: str = ""  # "" (no pass), "added", "failed" or "waits" (retry mark set, no pass sent)
+    pass_added: int = 0
+    pass_dropped: dict | None = None
+    pass_tokens: tuple[int, int] | None = None
 
 
 def _now() -> str:
@@ -668,11 +683,13 @@ def newest_transcription(record: dict) -> dict | None:
 
 def select_pending(archive: Archive, limit: int | None = None, cloud_on: bool = False, *,
                    keep_unread_before: date | None = None, label_excluded: frozenset[str] = frozenset(),
-                   held_test: frozenset[str] = frozenset()) -> list[str]:
+                   held_test: frozenset[str] = frozenset(), todo_pass_on: bool = False) -> list[str]:
     """Ids of Records with a `done` Transcription and `processing.items` pending, in file order.
 
     With the switch on, `retry_cloud` Records count too (plan Q2), but not one with a decided Item:
     `run_items` would skip it on every run (ADR 0007 Q5), so `--pending` must not select it.
+    With the cloud and the Todo pass both on, a `done` Record with the Todo-pass retry mark counts too, when the
+    pass-only retry can run on it (`pass_only_blocker`; T1 grilling Q10).
     A cutoff preserves older unread Records that may still serve as a holdout.
     """
     wanted = ("pending", "retry_cloud") if cloud_on else ("pending",)
@@ -687,6 +704,11 @@ def select_pending(archive: Archive, limit: int | None = None, cloud_on: bool = 
             continue
         processing = record["processing"]
         state = processing.get("items")
+        if processing.get("transcription") == "done" and cloud_on and todo_pass_on and state == "done" \
+                and processing.get("todo_pass") == "retry" and record["id"] not in held_test \
+                and pass_only_blocker(record) is None:
+            ids.append(record["id"])
+            continue
         if processing.get("transcription") == "done" and state in wanted:
             if record["id"] in held_test:
                 continue
@@ -845,13 +867,16 @@ class _Run:
     cloud: cloud_mod.CloudRoute | None
     cloud_only: bool = False
     cloud_down: bool = False
+    pass_route: cloud_mod.CloudRoute | None = None  # set only with the cloud and the Todo pass both on
+    pass_skip: frozenset[str] = frozenset()  # labelled clips: never in the Todo pass (ADR 0008 Q13, T1 Q2)
 
 
 def run_items(archive: Archive, ids: list[str], again: bool, client, notice: Callable[[str], None] = print,
               model: str = DEFAULT_MODEL, lock_wait: float = LOCK_WAIT_SECONDS,
               sleep: Callable[[float], None] = time.sleep,
               cloud: cloud_mod.CloudRoute | None = None, *,
-              name_list_sha256: str | None = None, cloud_only: bool = False) -> list[Outcome]:
+              name_list_sha256: str | None = None, cloud_only: bool = False,
+              todo_pass: bool = False, pass_skip: frozenset[str] = frozenset()) -> list[Outcome]:
     """Items for the Records in `ids`. With again=False only `pending` (with the cloud also `retry_cloud`) Records.
 
     `cloud` None means the switch is off: every Record goes to the local model `model`. With a route, a Record
@@ -860,15 +885,22 @@ def run_items(archive: Archive, ids: list[str], again: bool, client, notice: Cal
     A cloud-only rerun requires an existing local run and uses no local fallback.
     The model runs without the archive lock. Each write takes the lock and reads the Record again.
     KeyboardInterrupt propagates; the Record being worked on is left as it was.
+
+    `todo_pass` (ADR 0008) adds the Todo pass after a cloud notes2 answer, on a Record in its scope
+    (`_in_scope`). It needs the cloud route too; with both on, a wrong prompt SHA-256 stops the run before any send.
     """
     if cloud_only and (cloud is None or not again or len(ids) != 1):
         raise ArchiveError("cloud-only requires cloud enabled and one explicit Record to rerun")
+    pass_route = None
+    if todo_pass and cloud is not None:
+        todo_pass_mod.check_prompt()  # before the first Record: no notes2 send either
+        pass_route = cloud_mod.todo_pass_route(cloud)
     migrate.require_current_schema(archive, "items")
     names = name_list.load(archive.root, notice=notice)  # a broken list stops the run before the first call
     if name_list_sha256 is not None and (names is None or names.sha256 != name_list_sha256):
         raise ArchiveError("Name list is missing or differs from the gate digest")
     run = _Run(again, client, notice, model, names, names.words() if names else None, lock_wait, sleep, cloud,
-               cloud_only=cloud_only)
+               cloud_only=cloud_only, pass_route=pass_route, pass_skip=pass_skip)
     outcomes = []
     for rec_id in ids:
         try:
@@ -894,8 +926,30 @@ def outcome_line(o: Outcome) -> str:
             parts[-1] += "; " + ", ".join(shown)
         if o.tokens:
             parts.append(f"tokens {o.tokens[0]}/{o.tokens[1]}")
+        parts += _pass_parts(o)
+        if o.detail:
+            parts.append(f"({o.detail})")
         return "  ".join(parts)
-    return f"{o.record_id}  {o.status}" + (f"  ({o.detail})" if o.detail else "")
+    return f"{o.record_id}  {o.status}" + (f"  ({o.detail})" if o.detail else "") \
+        + "".join("  " + part for part in _pass_parts(o))
+
+
+_PASS_DROPS = {"non-todo": "non_todo_or_inexact", "span": "items_span", "question": "todo_questions",
+               "duplicate": "duplicates", "present": "already_present", "line": "summary_lines"}
+
+
+def _pass_parts(o: Outcome) -> list[str]:
+    """The Todo-pass part of an output line (T1 Q11). Counts only. Never text."""
+    if o.todo_pass == "added":
+        d = o.pass_dropped or {}
+        shown = [f"{name} {d[key]}" for name, key in _PASS_DROPS.items() if d.get(key)]
+        part = f"todo pass +{o.pass_added}" + (f" (dropped {', '.join(shown)})" if shown else "")
+        return [part] + ([f"tokens {o.pass_tokens[0]}/{o.pass_tokens[1]}"] if o.pass_tokens else [])
+    if o.todo_pass == "failed":
+        return ["todo pass failed: retry mark set"]
+    if o.todo_pass == "waits":
+        return ["todo pass not run: retry mark set"]
+    return []
 
 
 _CLOUD_FAILURE = {
@@ -904,17 +958,132 @@ _CLOUD_FAILURE = {
 }
 
 
-def _ask_cloud(run: _Run, rec_id: str, messages: list[dict]) -> tuple[dict, tuple[int, int] | None] | None:
-    """The cloud answer, or None on failure. Sets `cloud_down` for run-wide failures."""
+def _ask_cloud(run: _Run, rec_id: str, messages: list[dict], route: cloud_mod.CloudRoute | None = None,
+               what: str = "Cloud") -> tuple[dict, tuple[int, int] | None] | None:
+    """The cloud answer, or None on failure. Sets `cloud_down` for run-wide failures, also from the Todo pass
+    (T1 Q5): the pass shares the helper, the key and the attestation with notes2."""
     try:
-        return run.cloud.call(rec_id, messages, SCHEMAS[DEFAULT_PROMPT], parse_answer)
+        return (route or run.cloud).call(rec_id, messages, SCHEMAS[DEFAULT_PROMPT], parse_answer)
     except cloud_mod.CloudError as exc:
         if exc.kind == "bad_answer":
-            run.notice(f"Cloud answer not usable for {rec_id}.")
+            run.notice(f"{what} answer not usable for {rec_id}.")
         else:
             run.cloud_down = True
             run.notice(_CLOUD_FAILURE.get(exc.kind, f"Cloud {exc.kind}; no more cloud attempts in this run."))
         return None
+
+
+# ---- the Todo pass (ADR 0008, slice T1) ------------------------------------------------------------------------
+
+def _in_scope(record: dict, run: _Run) -> bool:
+    """Whether the Todo pass covers this Record (ADR 0008 Q6, H6, H10, Q13; T1 grilling Q1, Q2).
+
+    In scope: a Record that already has a pass result or the retry mark, or a Record with no Items run yet while
+    the cloud and the pass are both on (its first `va items` run). Never an `items_local` Record or a labelled clip.
+    Every other Record (one with a run from before the switch) gets the pass only from the re-run command (T2).
+    """
+    processing = record["processing"]
+    if processing.get("items_local") or record["id"] in run.pass_skip:
+        return False
+    if processing.get("todo_pass") == "retry" or "todo_pass" in (record.get("items_run") or {}):
+        return True
+    return run.pass_route is not None and processing.get("items") == "pending"
+
+
+def pass_only_blocker(record: dict, pass_skip: frozenset[str] = frozenset()) -> str | None:
+    """Why the pass-only retry cannot run on a marked `done` Record, or None (T1 grilling Q3, Q10)."""
+    entry = newest_transcription(record)
+    run = record.get("items_run") or {}
+    if record["processing"].get("transcription") != "done" or entry is None:
+        return "no Transcription yet"
+    if _decided(record):
+        return "an Item has a decision; Items kept"
+    if record["processing"].get("items_local") or record["id"] in pass_skip:
+        return "not in the Todo pass"
+    if run.get("where") != "cloud":
+        return "Items are from the local model; retry mark kept"
+    if run.get("transcription_id") != entry["id"]:
+        return "a newer Transcription; run --again; retry mark kept"
+    return None
+
+
+def _merge_pass(baseline: list[dict], data: dict, entry: dict, list_words: list[str] | None,
+                name_list_used: bool, route: cloud_mod.CloudRoute, created_at: str) -> tuple[list[dict], dict]:
+    """(merged Items, items_run.todo_pass) from one pass answer, exactly as the trial (`run_clip`) did it.
+
+    The literal-Span rule, then the notes2 Items checks (`build_result`: Span check, question Todos, duplicates,
+    Summary line guard, `references`, `due`), then the tested merge. The pass gist is never used.
+    """
+    returned = data["items"]
+    candidates = todo_pass_mod.keep_todos(returned, entry["text"])
+    stored, _, dropped = build_result(dict(data, items=candidates), entry, list_words)
+    provenance = {"prompt": todo_pass_mod.PROMPT_NAME, "model": route.model, "reasoning": route.reasoning}
+    merged = todo_pass_mod.merge_todos(baseline, [dict(item, todo_pass=dict(provenance)) for item in stored])
+    added = len(merged) - len(baseline)
+    dropped["non_todo_or_inexact"] = len(returned) - len(candidates)
+    dropped["already_present"] = len(stored) - added
+    info = {"created_at": created_at, "prompt": todo_pass_mod.PROMPT_NAME,
+            "prompt_sha256": todo_pass_mod.PROMPT_SHA256, "model": route.model, "reasoning": route.reasoning,
+            "temperature": cloud_mod.TEMPERATURE, "name_list": name_list_used, "text_quality": data["text_quality"],
+            "added": added, "dropped": dropped}
+    return merged, info
+
+
+_EMPTY = {"text_quality": "empty", "gist": "", "items": []}
+
+
+def _pass_only(archive: Archive, path, record: dict, run: _Run) -> Outcome:
+    """The retry of a failed pass on a `done` cloud Record: the pass chat only, added to the stored Items (Q3)."""
+    rec_id = record["id"]
+    if run.pass_route is None:
+        return Outcome(rec_id, "skipped", "Todo pass is off; retry mark kept")
+    why = pass_only_blocker(record, run.pass_skip)
+    if why:
+        return Outcome(rec_id, "skipped", why)
+    if run.cloud_down:
+        return Outcome(rec_id, "pending", "cloud down in this run; retry mark kept")
+    entry = newest_transcription(record)
+    text = entry["text"]
+    entries = tuple(name_list.matching_entries(text, run.names)) if run.names and text.strip() else ()
+    tokens = None
+    data = _EMPTY
+    if text.strip():
+        reply = _ask_cloud(run, rec_id, pass_messages(text, entries), run.pass_route, "Todo-pass")
+        if reply is None:
+            return Outcome(rec_id, "pending", "Items kept", todo_pass="failed")
+        data, tokens = reply
+    created_at = _now()
+    try:
+        lock = lock_with_wait(archive, run.lock_wait, run.sleep, run.notice)
+    except ArchiveError as exc:
+        return Outcome(rec_id, "pending", f"{exc}; Todo-pass answer dropped, retry mark kept")
+    try:
+        current = rec.load_record(path)
+        why = pass_only_blocker(current, run.pass_skip)
+        if why is None and (current["processing"].get("items") != "done"
+                            or current["processing"].get("todo_pass") != "retry"
+                            or current.get("items_run") != record.get("items_run")):
+            why = "Items run changed meanwhile; run again"
+        if why:
+            return Outcome(rec_id, "pending", f"{why} (changed meanwhile)")
+        merged, info = _merge_pass(current["derived_items"], data, entry, run.list_words, bool(entries),
+                                   run.pass_route, created_at)
+        current["derived_items"] = merged
+        current["items_run"]["todo_pass"] = info
+        del current["processing"]["todo_pass"]
+        rec.validate_record(current)
+        append_change(archive, {"at": created_at, "command": "items", "record": rec_id,
+                                "transcription": entry["id"], "todo_pass": {"added": info["added"],
+                                                                            "dropped": info["dropped"]}})
+        atomic_write_bytes(path, dumps_json(current))
+    except rec.RecordError as exc:
+        return Outcome(rec_id, "error", f"{exc}; Todo-pass answer dropped")
+    finally:
+        lock.__exit__(None, None, None)
+    run_info = current["items_run"]
+    return Outcome(rec_id, "done", "todo pass only", run_info["model"], len(merged), run_info["dropped"], None,
+                   run_info["where"], todo_pass="added", pass_added=info["added"], pass_dropped=info["dropped"],
+                   pass_tokens=tokens)
 
 
 def _one(archive: Archive, rec_id: str, run: _Run) -> Outcome:
@@ -925,6 +1094,9 @@ def _one(archive: Archive, rec_id: str, run: _Run) -> Outcome:
         record = rec.load_record(path)
     except rec.RecordError as exc:
         return Outcome(rec_id, "error", str(exc))
+    processing = record["processing"]
+    if not run.again and processing.get("items") == "done" and processing.get("todo_pass") == "retry":
+        return _pass_only(archive, path, record, run)
     cloud_on = run.cloud is not None
     why = _eligible(record, run.again, cloud_on)
     if why:
@@ -973,12 +1145,29 @@ def _one(archive: Archive, rec_id: str, run: _Run) -> Outcome:
     else:  # nothing to read: no model call
         entries, quality = (), "empty"
         data = {"text_quality": "empty", "gist": "", "items": []}
+    in_scope = _in_scope(record, run)
+    pass_data, pass_tokens, pass_failed = None, None, False
+    if in_scope and run.pass_route is not None:
+        if not text.strip():
+            pass_data = _EMPTY  # no send: a pass result with no Todos (as the trial)
+        elif where == "cloud":  # never after a local answer (ADR 0008 H6)
+            reply = _ask_cloud(run, rec_id, pass_messages(text, entries), run.pass_route, "Todo-pass")
+            if reply is None:
+                pass_failed = True  # the notes2 Items are kept and the mark is set (ADR 0008 Q10)
+            else:
+                pass_data, pass_tokens = reply
     stored, gist, dropped = build_result(data, entry, run.list_words)
+    pass_info = None
+    if pass_data is not None:
+        stored, pass_info = _merge_pass(stored, pass_data, entry, run.list_words, bool(entries), run.pass_route,
+                                        _now())
     items_run = {"created_at": _now(), "transcription_id": entry["id"], "where": where, "model": model,
                  "reasoning": reasoning, "temperature": temperature, "prompt": DEFAULT_PROMPT,
                  "name_list": bool(entries), "text_quality": quality, "gist": gist, "dropped": dropped}
     if run.names is not None:
         items_run["name_list_sha256"] = run.names.sha256
+    if pass_info is not None:
+        items_run["todo_pass"] = pass_info
     try:
         lock = lock_with_wait(archive, run.lock_wait, run.sleep, run.notice)
     except ArchiveError as exc:
@@ -996,19 +1185,33 @@ def _one(archive: Archive, rec_id: str, run: _Run) -> Outcome:
         # An empty text needs no model, so it never waits for the cloud.
         retry = cloud_on and where == "local" and bool(text.strip()) \
             and not current["processing"].get("items_local")
+        # The Todo-pass retry mark (T1 Q9): set exactly when an in-scope Record has no pass result in this run.
+        mark = in_scope and pass_info is None and not current["processing"].get("items_local")
         current["derived_items"] = stored
         current["items_run"] = items_run
         current["processing"]["items"] = "retry_cloud" if retry else "done"
+        if mark:
+            current["processing"]["todo_pass"] = "retry"
+        else:
+            current["processing"].pop("todo_pass", None)
         rec.validate_record(current)
-        append_change(archive, {"at": items_run["created_at"], "command": "items", "record": rec_id,
-                                "transcription": entry["id"], "where": where, "model": model,
-                                "items": len(stored), "dropped": dropped})
+        change = {"at": items_run["created_at"], "command": "items", "record": rec_id,
+                  "transcription": entry["id"], "where": where, "model": model,
+                  "items": len(stored), "dropped": dropped}
+        if pass_info is not None:
+            change["todo_pass"] = {"added": pass_info["added"], "dropped": pass_info["dropped"]}
+        elif mark:
+            change["todo_pass"] = "retry"
+        append_change(archive, change)
         atomic_write_bytes(path, dumps_json(current))
     except rec.RecordError as exc:
         return Outcome(rec_id, "error", f"{exc}; Items dropped")
     finally:
         lock.__exit__(None, None, None)
-    return Outcome(rec_id, "done", "", model, len(stored), dropped, tokens, where, retry)
+    state = "added" if pass_info is not None else "failed" if pass_failed else "waits" if mark else ""
+    return Outcome(rec_id, "done", "", model, len(stored), dropped, tokens, where, retry, todo_pass=state,
+                   pass_added=pass_info["added"] if pass_info else 0,
+                   pass_dropped=pass_info["dropped"] if pass_info else None, pass_tokens=pass_tokens)
 
 
 def _clock(seconds: float) -> str:
@@ -1026,6 +1229,8 @@ def show_lines(archive: Archive, record: dict) -> list[str]:
     if not run or record["schema_version"] != rec.RECORD_SCHEMA:
         return []
     mark = f"machine-written, {run['model']}" + (", local model" if run["where"] == "local" else "")
+    if run.get("todo_pass"):
+        mark += f"; Todo pass {run['todo_pass']['model']}"
     for who in ("owner", "agent"):  # an agent decision is never shown as the owner's (ADR 0007 amendment B1)
         edited = sum(1 for item in record["derived_items"]
                      if item.get("decision") == "edited" and item.get("decided_by", "owner") == who)
@@ -1038,6 +1243,8 @@ def show_lines(archive: Archive, record: dict) -> list[str]:
     for item in record["derived_items"]:
         kind = _kind(item["type"], item["other_name"])
         kind += ", scene" if item.get("scene") else ""  # an Item stored before (o) has no `scene` key
+        if item.get("todo_pass"):  # added by the Todo pass: its own model (ADR 0006 Q9)
+            kind += f", Todo pass {item['todo_pass']['model']}"
         decision = item.get("decision", "open")
         lines.append(f"{item['id']}  [{kind}]" + ("  UNSURE" if item["unsure"] else "")
                      + (f"  {decision.upper()} by the {item.get('decided_by', 'owner')} {item['decided_at']}"

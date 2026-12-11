@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from . import backup_log
+from . import backup_log, todo_pass
 from .archive import ArchiveError
 
 CONFIG_NAME = "items.toml"
@@ -43,10 +43,11 @@ class ItemsConfig:
     local_model: str = "qwen3:14b"
     ollama_host: str = "http://127.0.0.1:11434"
     timeout_seconds: int = 120
+    todo_pass: bool = False  # ADR 0008 Q6: the Todo pass; sends only with cloud = true too (ADR 0006 Q1)
 
 
 _TYPES = {"cloud": bool, "cloud_model": str, "reasoning": str, "local_model": str, "ollama_host": str,
-          "timeout_seconds": int}
+          "timeout_seconds": int, "todo_pass": bool}
 
 
 def config_path() -> Path:
@@ -261,6 +262,11 @@ class CloudRoute:
         tokens = (result.tokens_in, result.tokens_out) \
             if result.tokens_in is not None and result.tokens_out is not None else None
         return data, tokens
+
+
+def todo_pass_route(notes_route: CloudRoute) -> CloudRoute:
+    """The Todo-pass route (ADR 0008 Q7): the same key, helper and send log, with the frozen model and reasoning."""
+    return replace(notes_route, model=todo_pass.MODEL, reasoning=todo_pass.REASONING)
 
 
 def route(config: ItemsConfig, command: list[str] | None = None) -> CloudRoute | None:

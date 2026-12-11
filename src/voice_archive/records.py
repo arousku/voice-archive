@@ -219,6 +219,10 @@ def _validate_v4(rec: dict) -> None:
         raise RecordError(f"processing.items {state} needs an items_run object")
     if state == "retry_cloud" and (items_run.get("where") != "local" or local):
         raise RecordError("retry_cloud needs items_run.where local and no items_local")
+    # The Todo-pass retry mark (ADR 0008 Q10): optional, no schema bump (as ADR 0007 A1).
+    if "todo_pass" in processing and (processing["todo_pass"] != "retry" or state == "pending" or local):
+        raise RecordError("processing.todo_pass must be retry or absent, with Items done or retry_cloud and no "
+                          "items_local")
     items = rec.get("derived_items")
     if not isinstance(items, list) or not all(isinstance(e, dict) for e in items):
         raise RecordError("derived_items must be a list of objects")

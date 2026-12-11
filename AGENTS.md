@@ -55,7 +55,7 @@ For each milestone:
 ## Security/privacy defaults
 
 - No telemetry, network callbacks, speech uploads, crash-reporting SDKs or auto-cloud AI fallback.
-- No remote LLM calls, except `va items` to Privatemode under ADR 0006 (Whisper text only, switch off by default). Every other remote LLM use needs its own written decision.
+- No remote LLM calls, except `va items` to Privatemode under ADR 0006 (Whisper text only, switch off by default), and its Todo pass under ADR 0008 (`glm-5.3`, its own switch, also off by default). Every other remote LLM use needs its own written decision.
 - Local-first and least-privilege. Never expose a localhost admin web UI on the LAN automatically; bind to `127.0.0.1` and use local auth as appropriate.
 - All source file references are relative paths or content IDs, not hard-coded drive letters/usernames.
 

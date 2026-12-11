@@ -44,66 +44,10 @@ from pathlib import Path
 from statistics import median, quantiles
 
 from voice_archive import archive, backup_log, cloud, items, labels, name_list, sampling, scoring
+from voice_archive.todo_pass import PROMPTS, keep_todos, merge_todos, prompt_sha256
+from voice_archive.todo_pass import span_key as _span_key
 
-# The 2026-12-05 prompt, byte for byte (SHA-256 a75c2813..., LOG 2026-12-05). Never edit it: add a new prompt.
-TODO_ONLY = """Read one machine-made transcript of a voice recording. It can be in Finnish, in Czech or in both.
-Read the whole text and return only explicit Todos. An explicit Todo is something someone clearly wants,
-intends, undertakes, is obliged to do, or asks someone to do later. Look for an action and words that show
-commitment, an obligation, an instruction or a request. Include an explicit later action even when it is
-due soon or appears in the middle of a story. A short reminder to oneself can be an explicit Todo.
-An idea, a conditional wish, an action already happening, or a vague possibility is not an explicit Todo.
-A question that only asks for information is not a request to do something.
-Return one Todo per distinct action. A list tied to an explicit action has one Todo for each entry.
-For each Item, use type "todo" and other_name "". Copy one exact, continuous span from the transcript
-that identifies the individual action or list entry. Use separate spans for separate entries. Shared
-words in a list may be outside a later entry's span. Write a short English summary based on the span.
-Do not add a name, date, number, time or deadline. Use "unsure" for uncertainty within a clear action.
-Set gist to "". If some of the text is clear, set text_quality to "good" and use the clear parts.
-If none of the text is clear, set text_quality to "unclear" and return no items.
-
-Answer with JSON only. It must match this JSON schema:
-{schema}
-"""
-# Step 0d of the LLM trial round (ADR 0005 (af)): one rule for child talk, made-up examples only.
-_CHILD_ANCHOR = "An idea, a conditional wish, an action already happening, or a vague possibility is not an explicit Todo.\n"
-_CHILD_RULE = """An action done now, with or for a child, is not an explicit Todo. This includes play and an instruction to
-the child for this moment, such as "now we put your shoes on", "let's build a tower" or "give me the red block".
-This rule does not cover a later plan with or for the child, also when its verb is in the present tense,
-such as "tomorrow I take the child to the pool".
-"""
-if TODO_ONLY.count(_CHILD_ANCHOR) != 1:
-    raise RuntimeError("The child-talk anchor is not in TODO_ONLY exactly once.")
-TODO_ONLY_CHILD = TODO_ONLY.replace(_CHILD_ANCHOR, _CHILD_ANCHOR + _CHILD_RULE)
-# After step 0d (plan "After step 0d", ADR 0005 (ag)): vague Todos too, by two exact replaces; made-up examples only.
-_SCOPE_OLD = "return only explicit Todos."
-_VAGUE_RULE = """An action already happening is not a Todo at all. A vague Todo is a later action said with a soft word, such
-as should, would like, could or maybe (in Finnish for example "pitäisi", "voisi", "ehkä", "varmaan",
-"ajattelin että"), or said as a question. A list of things to buy, bring or get, with no verb, is also vague:
-one Todo per entry. Examples: "we should fix the gate", "maybe I'll call grandma next week", "should we buy
-new boots?", "milk, bread, batteries". Return vague Todos as well. If no later action is said at all, it is
-not a Todo. In the summary of a vague Todo, keep the soft word (for example "maybe").
-"""
-if TODO_ONLY.count(_SCOPE_OLD) != 1:
-    raise RuntimeError("The scope sentence is not in TODO_ONLY exactly once.")
-TODO_VAGUE = TODO_ONLY.replace(_SCOPE_OLD, "return explicit and vague Todos.").replace(
-    _CHILD_ANCHOR, _CHILD_ANCHOR + _VAGUE_RULE)
-# Todo prompt round (plan 2026-12-11, grilling Q5): rule S (Span length) and rule C (child-scene talk) on
-# m4-todo-vague, by two exact replaces; made-up examples only. No Transcription text was read to write them.
-_SPAN_OLD = "that identifies the individual action or list entry."
-_SPAN_RULE = """that holds the whole Todo: the action, what or whom it is about, and any soft word. This is usually one
-full sentence, sometimes two. Do not stop in the middle of a sentence. A list entry is the exception: its
-span is the entry alone. Never join two different Todos in one span."""
-_VAGUE_END = 'keep the soft word (for example "maybe").\n'
-_SCENE_RULE = """An action done now, with or for a child, is not a Todo, also when it is said with a soft word. This includes
-play, pretend play and an instruction to the child for this moment, such as "now we put your shoes on",
-"let's build a tower", "maybe we build a tower now" or "give me the red block". A later plan with or for the
-child stays a Todo, also when its verb is in the present tense, such as "tomorrow I take the child to the pool".
-"""
-if TODO_VAGUE.count(_SPAN_OLD) != 1 or TODO_VAGUE.count(_VAGUE_END) != 1:
-    raise RuntimeError("The Span or the vague-rule anchor is not in TODO_VAGUE exactly once.")
-TODO_SPAN_CHILD = TODO_VAGUE.replace(_SPAN_OLD, _SPAN_RULE).replace(_VAGUE_END, _VAGUE_END + _SCENE_RULE)
-PROMPTS = {"m4-todo-only": TODO_ONLY, "m4-todo-only-child": TODO_ONLY_CHILD,
-           "m4-todo-vague": TODO_VAGUE, "m4-todo-span-child": TODO_SPAN_CHILD}  # the name goes into items_run.prompt
+# The prompts moved to voice_archive.todo_pass (ADR 0008 T1), byte for byte; the SHA-256 tests still pin them.
 SCHEMA = items.SCHEMAS["notes2"]
 # A model here is only sent after its ADR 0006 amendment is APPROVED (glm-5.3 and OPENROUTER: ADR 0005 (ah)).
 PRIVATEMODE_MODELS = ("glm-5.3-flash", "glm-5.3")
@@ -142,10 +86,6 @@ class TrialError(Exception):
     """A fixed message, without text from a Record or an answer."""
 
 
-def prompt_sha256(prompt: str) -> str:
-    return hashlib.sha256(prompt.encode("utf-8")).hexdigest()
-
-
 def messages(text: str, entries, prompt: str) -> list[dict]:
     """The chat messages, built as items.build_messages builds them for a stored prompt."""
     system = prompt.format(schema=json.dumps(SCHEMA))
@@ -153,30 +93,6 @@ def messages(text: str, entries, prompt: str) -> list[dict]:
         block = items.NAME_BLOCK.format(entries="\n".join(f"- {e.word}: {e.note}" for e in entries))
         system = system.replace(items._ANSWER_LINE, "\n" + block + items._ANSWER_LINE)
     return [{"role": "system", "content": system}, {"role": "user", "content": text}]
-
-
-def keep_todos(returned: list[dict], text: str) -> list[dict]:
-    """The literal-Span rule: only Todos whose Span is in the text exactly as written."""
-    return [item for item in returned if item["type"] == "todo" and item["span"].strip() and item["span"] in text]
-
-
-def _span_key(span: str) -> str:
-    return labels.squash(span).casefold()
-
-
-def merge_todos(baseline: list[dict], additions: list[dict]) -> list[dict]:
-    """Append the additions to the baseline Items, with new ids after the highest baseline id."""
-    merged = list(baseline)
-    seen = {_span_key(item["span"]) for item in merged if item["type"] == "todo"}
-    next_id = max((int(item["id"].removeprefix("it-")) for item in merged), default=0) + 1
-    for item in additions:
-        key = _span_key(item["span"])
-        if key in seen:
-            continue
-        merged.append(dict(item, id=f"it-{next_id}"))
-        seen.add(key)
-        next_id += 1
-    return merged
 
 
 def run_clip(route, record: dict, names, variant: str, *, test_clip: bool, now=items._now) -> dict:

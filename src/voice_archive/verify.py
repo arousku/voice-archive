@@ -112,7 +112,8 @@ def lines_inventory(archive: Archive) -> list[dict]:
             decision = item.get("decision", "open")
             flags = [name for name, on in (("unsure", item.get("unsure")), ("scene", item.get("scene")),
                                            ("no line", item.get("summary") is None),
-                                           ("stale", decision == "open" and not current)) if on]
+                                           ("stale", decision == "open" and not current),
+                                           ("todo pass", bool(item.get("todo_pass")))) if on]
             model = item.get("model") if decision == "edited" else None
             rows.append({
                 "record_id": record["id"],

@@ -12,7 +12,7 @@ from pathlib import Path
 from . import archive as arch
 from . import records as rec
 from .records import RECORD_SCHEMA, RecordError
-from . import asr, backup, backup_log, benchmark, cloud, correct, importer, items, labels, local, migrate, reading, restore_test, review, sampling, timeline, transcribe, verify as verifier
+from . import asr, backup, backup_log, benchmark, cloud, correct, importer, items, labels, local, migrate, reading, restore_test, review, sampling, timeline, todo_pass, transcribe, verify as verifier
 from . import name_list as names
 from . import scoring
 
@@ -409,6 +409,21 @@ def _items_test_sample(archive: arch.Archive) -> frozenset[str]:
     return frozenset()
 
 
+def _todo_pass_skip(archive: arch.Archive) -> frozenset[str]:
+    """Labelled clips stay out of the Todo pass (ADR 0008 Q13, T1 grilling Q2): every id in labels/sample.jsonl and
+    in labels/excluded.txt. A missing labels folder or file means none; a link or a bad file stops the run."""
+    folder = sampling.labels_folder(archive)
+    skip: set[str] = set()
+    sample = folder / labels.SAMPLE_NAME
+    if folder.is_symlink() or sample.is_symlink() or sample.exists():
+        for ids in labels.read_sample(archive).values():
+            skip.update(ids)
+    excluded = folder / sampling.EXCLUDED_NAME
+    if folder.is_symlink() or excluded.is_symlink() or excluded.exists():
+        skip.update(sampling.read_excluded(archive))
+    return frozenset(skip)
+
+
 def cmd_items(args: argparse.Namespace) -> int:
     """Items from the newest Transcription (ADR 0006). Prints ids and counts, never text.
 
@@ -436,6 +451,8 @@ def cmd_items(args: argparse.Namespace) -> int:
             raise arch.ArchiveError("Record is in the test sample; existing Items kept")
     client = items.ollama_client(config.ollama_host)  # refuses a host that is not this machine
     route = cloud.route(config)  # with cloud = true: key and send-log checks before any send (exit 2)
+    todo_pass_on = route is not None and config.todo_pass  # ADR 0008: never without cloud = true
+    pass_skip = _todo_pass_skip(archive) if todo_pass_on else frozenset()
     if backup_log.last_good_backup(archive.root, backup.configured_repo()) is None:
         print(backup.NOT_PROTECTED)
     if args.pending:
@@ -449,25 +466,27 @@ def cmd_items(args: argparse.Namespace) -> int:
             held_test = _items_test_sample(archive)
         ids = items.select_pending(archive, args.limit, cloud_on=route is not None,
                                    keep_unread_before=args.keep_unread_before, label_excluded=excluded,
-                                   held_test=held_test)
+                                   held_test=held_test, todo_pass_on=todo_pass_on)
     else:
         ids = items.select_all(archive) if args.all else args.ids
     if not ids:
         print("0 Record(s) to run")
         print(backup_log.status_line(archive, backup.configured_repo()))
         return 0
+    pass_note = f"; Todo pass {todo_pass.MODEL} (reasoning {todo_pass.REASONING})" if todo_pass_on else ""
     if route is None:
         print(f"{len(ids)} Record(s), local model {config.local_model}", flush=True)
     elif args.cloud_only:
-        print(f"1 Record(s), cloud {route.model} (reasoning {route.reasoning}); "
+        print(f"1 Record(s), cloud {route.model} (reasoning {route.reasoning}){pass_note}; "
               f"replaces local Items on success; each send is logged in {route.log_path}", flush=True)
     else:
-        print(f"{len(ids)} Record(s), cloud {route.model} (reasoning {route.reasoning}), "
+        print(f"{len(ids)} Record(s), cloud {route.model} (reasoning {route.reasoning}){pass_note}, "
               f"fallback local model {config.local_model}; each send is logged in {route.log_path}", flush=True)
     try:
         outcomes = items.run_items(archive, ids, bool(args.again), client, model=config.local_model,
                                    notice=lambda line: print(line, flush=True), cloud=route,
-                                   name_list_sha256=args.name_list_sha256, cloud_only=args.cloud_only)
+                                   name_list_sha256=args.name_list_sha256, cloud_only=args.cloud_only,
+                                   todo_pass=todo_pass_on, pass_skip=pass_skip)
     except KeyboardInterrupt:
         print("interrupted: the current Record is left as it was")
         print(backup_log.status_line(archive, backup.configured_repo()))
@@ -475,9 +494,12 @@ def cmd_items(args: argparse.Namespace) -> int:
     counts: dict[str, int] = {}
     for item in outcomes:
         counts[item.status] = counts.get(item.status, 0) + 1
+    pass_failed = sum(1 for item in outcomes if item.todo_pass == "failed")
     print(", ".join(f"{n} {status}" for status, n in sorted(counts.items())) or "nothing to do")
+    if pass_failed:
+        print(f"{pass_failed} Todo pass failed: retry mark set; run va items --pending again later")
     print(backup_log.status_line(archive, backup.configured_repo()))
-    return 1 if counts.get("pending") or counts.get("error") else 0
+    return 1 if counts.get("pending") or counts.get("error") or pass_failed else 0
 
 
 def cmd_local(args: argparse.Namespace) -> int:
