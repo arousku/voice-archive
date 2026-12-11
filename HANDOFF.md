@@ -7,7 +7,7 @@ On Windows, double-click `scripts/Voice Archive.cmd` to use the existing workflo
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-0. **Todo prompt round (`todo-lines`, not pushed)**: (aj) PASS with WIDTH FLAG (LOG). ADR 0005 (ak) Holdout APPROVED. Steps 2 (code) and 3 (Archive) DONE 2026-12-11: Round 1 in `labels/round-1/`, `excluded.txt` 80 ids, Round 2 `sample.jsonl` 19 clips (4/3/12, seed 2, `ab391416…`). Step 4 DONE: review 0 of 7 FAIL; `labels/test.jsonl` 19 of 19 FROZEN 2026-12-11, `99de1096…` (LOG). Backup 79e0bba2 covers it. Baseline (5) DONE: 19 of 19 cloud (LOG). Step 6 DONE: holdout PASS, no width flag (LOG). Next: adoption ADR draft (owner). Holdout mark uses `recorded_seconds`. Holdout sealed.
+0. **Todo prompt round (`todo-lines`, not pushed)**: (aj) PASS with WIDTH FLAG (LOG). ADR 0005 (ak) Holdout APPROVED. Steps 2 (code) and 3 (Archive) DONE 2026-12-11: Round 1 in `labels/round-1/`, `excluded.txt` 80 ids, Round 2 `sample.jsonl` 19 clips (4/3/12, seed 2, `ab391416…`). Step 4 DONE: review 0 of 7 FAIL; `labels/test.jsonl` 19 of 19 FROZEN 2026-12-11, `99de1096…` (LOG). Backup 79e0bba2 covers it. Baseline (5) DONE: 19 of 19 cloud (LOG). Step 6 DONE: holdout PASS, no width flag (LOG). Next: `va restore-test` (approval), then adoption ADR draft in a fresh session from LOG "so what now" grilling (Q1-Q17). Holdout mark uses `recorded_seconds`. Holdout sealed.
 1. **Summary lines tab** (plan `docs/plans/2026-12-06-summary-lines.md`): L1 `va list --lines` done (0f85da9). L2 tab done; PR #15 open (all 21 commits since #14). Owner Windows smoke test pending (plan L2 checklist).
 2. `va review` (ADR 0007 APPROVED): R1, A1, A2, R3 merged (LOG 2026-12-04). R2 page parked.
 3. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
@@ -20,6 +20,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 - Backup, language, Correction and WER decisions: docs/LOG.md, ADR 0003-0005.
 
 ## Open gaps
+- Guide: settle the past-tense must-verb form (explicit or vague) before any future Round of labels (review note, LOG 2026-12-11).
 - After step 3, `replay`/`lines`/`vote` refuse the round-1 trial folders (the sample changed); their numbers stay in the LOG.
 - Removal slice: align AGENTS.md "Keep original audio authoritative" with ADR 0002.
 - Windows lock and paths untested. The entry records no ctranslate2 version.
