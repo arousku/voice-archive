@@ -367,3 +367,4 @@
 - 2026-12-11: (ak) H1 answered (owner "yes"): Round 2 test-only quotas short 4, medium 3, long 12 (19 clips, all 4 short clips). Next: H2.
 - 2026-12-11: (ak) H2 answered (owner "yes"): holdout width flag set above 10% of the holdout Todo Labels (mean gate-minus-strict recall gap), a reported line; a flagged pass goes to the owner. (ak) is complete as PROPOSED; next: the owner's "approved".
 - 2026-12-11: ADR 0005 (ak) APPROVED by the owner ("yes"): holdout trial of `m4-todo-span-child` on 19 Round 2 clips. Next: build chain step 2 (code slices: `sample` test-only quotas 4/3/12, test-only cohort in `read_sample` and the trial, Round 2 Labels in `replay`/`lines`, child-place proxy absent on holdout), with its own approval. Nothing built or sent.
+- 2026-12-11: Owner "yes" to (ak) build-chain step 2: the code slices on `todo-lines`, in a fresh session (Opus 5.5 medium). Step 3 (Archive move and `sample`) needs its own approval.
