@@ -1,6 +1,6 @@
 # Todo prompt round: Span length and child-scene talk (plan, 2026-12-11)
 
-Status: **DRAFT**, not grilled. Docs only: no send, no prompt or Label change, no Archive write, no text read. Follows the closed extraction quality round (`docs/plans/2026-12-11-extraction-quality-round.md`; ADR 0005 (ai) FAIL on recall). Grilling Q7 of that round names this round: a prompt plan for Span length and child-scene talk, before any new host. Tuning clips only (20 former test clips, Labels `832ac8f5…`). The fresh holdout (Round 2) stays sealed.
+Status: **GRILLED 2026-12-11** (owner "yes" to Q1-Q8 and to the summary; answers at the end). Docs only so far: no send, no prompt or Label change, no Archive write, no text read. Follows the closed extraction quality round (`docs/plans/2026-12-11-extraction-quality-round.md`; ADR 0005 (ai) FAIL on recall). Grilling Q7 of that round names this round: a prompt plan for Span length and child-scene talk, before any new host. Tuning clips only (20 former test clips, Labels `832ac8f5…`). The fresh holdout (Round 2) stays sealed.
 
 ## Goal
 
@@ -73,7 +73,7 @@ With the 8-run means, a perfect Span rule turns at most 4.4 span misses into hit
 
 Guard (proposed, Q4): a **width flag**, tested on the mechanism itself. A strict line counts a hit only when the overlap is at least 50% of the **longer** Span. A wide Item that covers a short Label passes the gate rule and fails the strict rule. Control: gate minus strict recall is 2 in each of the 8 runs (strict mean 20.6; strict-hit Items 266 of 665). The flag is set when the arm's mean gate-minus-strict recall gap is above 3. Two more lines go with it, not as triggers: the added Span median and p90 (control 39-47 / 66-78; Label median 49) and added Todos that cover two or more Todo Labels (control 1 per run). A pass with the flag goes to the owner before any holdout amendment. The flag is not a fifth mark. The limit 3 was chosen after the control data existed: it is fixed in the amendment before the send.
 
-## Proposed prompt rules (DRAFT text; made-up examples only)
+## Prompt rules (text accepted in grilling Q5; made-up examples only)
 
 Base: `m4-todo-vague` (SHA-256 `4f1d815647c939400a99e819dcb7ab60be4b06513ed5e122adc4dfcca4468964`), unchanged. The new prompt is two exact replaces in code, each with an anchor-count guard, as (af) and (ag) did. Name to fix in the grilling (for example `m4-todo-span-child`). No Transcription text was read to write the rules.
 
@@ -85,9 +85,9 @@ The next prompt lines stay: "Use separate spans for separate entries. Shared wor
 
 **Rule C (child-scene talk).** Insert after the vague-Todo block (after "keep the soft word (for example "maybe").") the (af) rule, worded for the vague scope:
 
-> An action done now, with or for a child, is not a Todo, also when it is said with a soft word. This includes play, pretend play and an instruction to the child for this moment, such as "now we put your shoes on", "let's build a tower", "shall we feed the teddy?" or "give me the red block". A later plan with or for the child stays a Todo, also when its verb is in the present tense, such as "tomorrow I take the child to the pool".
+> An action done now, with or for a child, is not a Todo, also when it is said with a soft word. This includes play, pretend play and an instruction to the child for this moment, such as "now we put your shoes on", "let's build a tower", "maybe we build a tower now" or "give me the red block". A later plan with or for the child stays a Todo, also when its verb is in the present tense, such as "tomorrow I take the child to the pool".
 
-The (af) examples stay. The soft-word clause and "shall we feed the teddy?" are new: the vague rule now invites soft words and questions, so play said as "shall we" needs its own example. Risk: the same prompt makes a question form a vague Todo ((w): "pitäiskö …?"), so a question example can suppress real vague Todos in question form. The diagnostic lines cannot see this loss: only 1 Todo Label has a question mark. Alternative example without a question: "maybe we build a tower now" (Q5). The last sentence keeps the (w) Q10 rule: a later plan for the child is a Todo.
+The (af) examples stay. The soft-word clause and "maybe we build a tower now" are new: the vague rule now invites soft words, so play said with a soft word needs its own example. No question example (Q5b): the same prompt makes a question form a vague Todo ((w): "pitäiskö …?"), and the diagnostic lines could not see that loss (only 1 Todo Label has a question mark). The last sentence keeps the (w) Q10 rule: a later plan for the child is a Todo.
 
 Nothing else changes: schema, Name list `e5d7332e…`, literal-Span rule, Items checks (A4 question drop too), merge, scorer.
 
@@ -130,3 +130,19 @@ One question at a time, each with a recommendation.
 - **Q6 Runs.** 4 runs, or 3 as (ah)?
 - **Q7 After a fail.** Candidates: a second look at the 4 Labels missed in all runs (a bounded read with approval), a "maybe" lane ADR (grilling Q3 of the last round), or a verify pass of another model family. Or stop the M4 Todo pass work until the pilot review on 2027-01-05.
 - **Q8 After a pass.** The holdout amendment, with the same set-up and the false-addition mark as a rate (0.129 per recorded minute), as (ai) "After".
+
+## Grilling answers (owner, 2026-12-11)
+
+The owner said "yes" to each recommendation and to the final summary. One question at a time, Q2 first.
+
+- **Q2 Route.** Single runs, no vote: mean over the runs, the (ah) marks. The 2-of-2 vote of runs (1, 2) and (3, 4) is a secondary line. Reason: the single-run gap (about 3 false additions) is what the rules target; the vote costs recall, and widening plus the vote lost recall offline. Production needs one send per clip.
+- **Q1 Arms.** One combined arm, rule S + rule C. Each rule is judged only by its own diagnostic line.
+- **Q3 Control.** The 8 saved GLM-5.3 `low` runs. If the send is after 2026-12-18, the amendment adds 2 fresh control runs. The control feeds the diagnostic lines only; the verdict uses the fixed marks.
+- **Q4 Width flag.** Set when the arm's mean gate-minus-strict recall gap is above 3 (control: 2 in each run). A flagged pass goes to the owner before any holdout amendment. Not a fifth mark.
+- **Q5a Rule S.** As written above, with the list exception.
+- **Q5b Rule C.** The new example is "maybe we build a tower now" (not a question).
+- **Q6 Runs.** 4 runs. No fifth run.
+- **Q7 After a fail.** The M4 Todo pass work stops until the pilot review on 2027-01-05. Option then: a bounded read of the 4 Todo Labels missed in all runs (owner approval; ids and classes only). A "maybe" lane or a verify pass needs its own plan.
+- **Q8 After a pass.** A holdout amendment for the sealed Round 2 clips: the same set-up (prompt, model, single runs, 4 runs judged on the mean), recall 70% of the Todo Labels, precision 50%, false additions 0.129 per recorded minute, date flags 0, and the width flag. One holdout trial only; it needs the owner's "approved". A change after it makes the holdout a tuning set (AGENTS.md).
+
+Next: slice 1 (secondary lines in `scripts/todo_pass_trial.py`), slice 2 (the prompt entry and its SHA), then ADR 0005 (aj) with the owner's "approved", then the send. Each starts with the owner.
