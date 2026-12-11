@@ -323,7 +323,8 @@ def run(store, variant: str, model: str, reasoning: str, names_sha256: str, fold
     """Exit 0 when every clip is saved, 3 on attestation failures, 4 on another chat failure.
 
     With test_only, only the 20 test clips are sent and saved; the development clips get no chat and no file.
-    The cohort is the round-1 tuning cohort (10 + 20) or a test-only Round 2 sample (0 + 19, test_only only).
+    The sample holds the Round 1 Tuning clips (10 + 20) or the Round 2 Holdout, a test-only sample (0 + 19,
+    test_only only).
     An OpenRouter model needs zdr_confirmed: the owner has switched on "ZDR only" for both model groups."""
     umask = os.umask(0o077)  # every trial file is mode 600
     try:
@@ -361,7 +362,7 @@ def _run(store, variant, model, reasoning, names_sha256, folder_name, test_only,
         if not test_only:
             raise TrialError("A test-only sample (Round 2) needs --test-only.")
     elif sizes != (10, 20):
-        raise TrialError("The tuning cohort does not have the approved size.")
+        raise TrialError("The sample does not have the approved size (Tuning clips 10 + 20, Holdout 0 + 19).")
     names = name_list.load(store.root, notice=lambda _: None)
     if names is None or names.sha256 != names_sha256:
         raise TrialError("The Name list differs from the approved one.")
@@ -609,7 +610,7 @@ def _places(store, folder: Path, labels_path: Path, labels_sha256: str, test_ids
     """The child places per test clip: the Span ranges of the added Todos that the class file marks "model".
 
     None (absent) when the class folder pins other test clips than the runs: the place file is tuning-only
-    (ADR 0005 (ak)). The cohort is decided from the folder's pins before any load; any other fault still stops."""
+    (ADR 0005 (ak)). The clips are compared from the folder's pins before any load; any other fault still stops."""
     _private_folder(folder)
     if json.loads((folder / "manifest.json").read_bytes())["groups"]["test"] != test_ids:
         return None
@@ -734,7 +735,7 @@ def lines(store, folders: list[Path], labels_path: Path, labels_sha256: str, *, 
     child place touches no Label and overlaps a place of PLACES_FOLDER; an isolated one touches no Label and no
     notes2 Item; any other touches a non-Todo Label or a notes2 Item. A miss is a Todo Label with no typed hit
     (gate); missed_by_class leaves out the Labels a Todo covers but the one-to-one match gives to another Label.
-    The child places exist for the tuning cohort only: on other clips (the Round 2 holdout) child_places is null
+    The child places exist for the Tuning clips only: on other clips (the Round 2 Holdout) child_places is null
     and isolated also holds what the proxy would call a child place, so it is not comparable with tuning values."""
     if not folders:
         raise TrialError("The lines need at least one trial folder.")

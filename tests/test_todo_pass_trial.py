@@ -314,9 +314,9 @@ class OpenRouterRoute(ArchiveTestCase):
 
 
 class TrialBase(LabelsBase):
-    """A cohort of DEV development clips and 3 + HELLO test clips, a fake helper and hand-written Labels."""
+    """A sample of DEV development clips and 3 + HELLO test clips, a fake helper and hand-written Labels."""
 
-    DEV, HELLO = 10, 17  # the round-1 tuning cohort: 10 + 20 clips
+    DEV, HELLO = 10, 17  # the Round 1 Tuning clips: 10 + 20
 
     T0 = f"{MARKER} said: buy milk. Paint the fence. We played cards. Nice weather."
     T1 = f"{MARKER} will call the plumber. Call the plumber!"
@@ -435,7 +435,7 @@ class TrialBase(LabelsBase):
 
 
 class RunAndReplay(TrialBase):
-    """The 10 + 20 clip tuning cohort, then the offline replay on hand-written Labels."""
+    """The 10 + 20 Tuning clips, then the offline replay on hand-written Labels."""
 
     def test_run_resumes_after_attestation_then_replay_counts_by_hand(self):
         before = self.snapshot(self.root)
@@ -700,7 +700,7 @@ class RunAndReplay(TrialBase):
         self.assertIn("class file", err)
 
 
-class HoldoutCohort(TrialBase):
+class HoldoutClips(TrialBase):
     """A test-only Round 2 sample (ADR 0005 (ak)): 0 development and 19 test clips (3 + 16). Sizes by hand."""
 
     DEV, HELLO = 0, 16
@@ -759,7 +759,7 @@ class HoldoutCohort(TrialBase):
         self.assertEqual((report["added_todos"], report["added_todos_no_label"]), (3, 1))
         self.assertEqual(report["chat_failed_clips"], [self.test[2]])
 
-    def test_replay_refuses_labels_of_other_clips_and_a_folder_of_another_cohort(self):
+    def test_replay_refuses_labels_of_other_clips_and_a_folder_of_another_sample(self):
         self.assertEqual(self.run_trial(test_only=True)[0], 0)
         folder = self.trial_folder()
         # Round-1 Labels: lines for clips that are not in this sample, with their own correct digest.
@@ -783,7 +783,7 @@ class HoldoutCohort(TrialBase):
         self.assertEqual(self.helper.payloads, [])
 
     def test_a_mixed_sample_of_another_size_is_refused(self):
-        self.sample(self.test[:1], self.test[1:])  # 1 + 18: neither the tuning cohort nor a test-only sample
+        self.sample(self.test[:1], self.test[1:])  # 1 + 18: neither the Tuning clips nor a test-only sample
         with self.assertRaisesRegex(trial.TrialError, "approved size"):
             self.run_trial(test_only=True)
         self.assertEqual(self.helper.payloads, [])
@@ -798,10 +798,10 @@ class HoldoutCohort(TrialBase):
         manifest["groups"]["test"] = [self.add((f"{MARKER} round one {n}.",)) for n in range(20)]
         path.write_text(json.dumps(manifest))
 
-    def test_lines_show_the_child_places_absent_on_clips_of_another_cohort(self):
+    def test_lines_show_the_child_places_absent_on_clips_other_than_the_tuning_clips(self):
         places, name = self.places_and_run()
         self.pin_places_to_other_clips()
-        (self.state / places / trial.PLACES_FILE).write_text("broken\n")  # never read for another cohort
+        (self.state / places / trial.PLACES_FILE).write_text("broken\n")  # never read for other clips
         before = self.snapshot(self.root)
         code, report = self.lines(name)
         self.assertEqual(code, 0, report)
@@ -814,19 +814,19 @@ class HoldoutCohort(TrialBase):
         self.assertEqual(run["gate"]["false_additions"], 5)
         self.assertEqual(run["false_additions_per_minute"], round(5 / (19 / 60), 3))
 
-    def test_lines_keep_the_child_places_on_the_cohort_of_the_class_folder(self):
+    def test_lines_keep_the_child_places_on_the_clips_of_the_class_folder(self):
         places, name = self.places_and_run()
         code, report = self.lines(name)
         self.assertEqual(code, 0, report)
         self.assertEqual(report["sets"][1]["false_addition_classes"],
                          {"fragments": 2, "child_places": 1, "isolated": 1, "other": 1})
-        # On the same cohort a broken class file still stops the lines: it never turns into an absent line.
+        # On the same clips a broken class file still stops the lines: it never turns into an absent line.
         (self.state / places / trial.PLACES_FILE).write_text(f"add\t{self.test[0]}\tit-99\tmodel\n")
         code, err = self.lines(name)
         self.assertEqual(code, 2)
         self.assertIn("class file", err)
 
-    def test_lines_stop_when_the_class_folder_of_this_cohort_cannot_load(self):
+    def test_lines_stop_when_the_class_folder_of_these_clips_cannot_load(self):
         places, name = self.places_and_run()
         path = self.state / places / "manifest.json"
         manifest = json.loads(path.read_text())
