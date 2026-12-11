@@ -787,3 +787,51 @@ class HoldoutCohort(TrialBase):
         with self.assertRaisesRegex(trial.TrialError, "approved size"):
             self.run_trial(test_only=True)
         self.assertEqual(self.helper.payloads, [])
+
+    # Slice 4: the child-place proxy. Hand values as in test_lines_count_each_rule_and_class_by_hand (same T0, T1
+    # spans): false additions B "fence", G "ll call" (fragments), C "Nice weather" (the place), D "cards. Nice"
+    # (other), E "hello 0" (isolated).
+    def pin_places_to_other_clips(self):
+        """The class folder pins the test clips of another sample, as the round-1 folder does after step 3."""
+        path = self.state / trial.PLACES_FOLDER / "manifest.json"
+        manifest = json.loads(path.read_text())
+        manifest["groups"]["test"] = [self.add((f"{MARKER} round one {n}.",)) for n in range(20)]
+        path.write_text(json.dumps(manifest))
+
+    def test_lines_show_the_child_places_absent_on_clips_of_another_cohort(self):
+        places, name = self.places_and_run()
+        self.pin_places_to_other_clips()
+        (self.state / places / trial.PLACES_FILE).write_text("broken\n")  # never read for another cohort
+        before = self.snapshot(self.root)
+        code, report = self.lines(name)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(self.snapshot(self.root), before)
+        self.assertEqual((report["clips"], report["recorded_seconds"]), (19, 19.0))
+        alone, run = report["sets"]
+        self.assertIsNone(alone["false_addition_classes"]["child_places"])
+        self.assertEqual(run["false_addition_classes"],
+                         {"fragments": 2, "child_places": None, "isolated": 2, "other": 1})
+        self.assertEqual(run["gate"]["false_additions"], 5)
+        self.assertEqual(run["false_additions_per_minute"], round(5 / (19 / 60), 3))
+
+    def test_lines_keep_the_child_places_on_the_cohort_of_the_class_folder(self):
+        places, name = self.places_and_run()
+        code, report = self.lines(name)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["sets"][1]["false_addition_classes"],
+                         {"fragments": 2, "child_places": 1, "isolated": 1, "other": 1})
+        # On the same cohort a broken class file still stops the lines: it never turns into an absent line.
+        (self.state / places / trial.PLACES_FILE).write_text(f"add\t{self.test[0]}\tit-99\tmodel\n")
+        code, err = self.lines(name)
+        self.assertEqual(code, 2)
+        self.assertIn("class file", err)
+
+    def test_lines_stop_when_the_class_folder_of_this_cohort_cannot_load(self):
+        places, name = self.places_and_run()
+        path = self.state / places / "manifest.json"
+        manifest = json.loads(path.read_text())
+        manifest["prompt_sha256"] = "0" * 64  # same clips, another fault: it must stop, not show an absent line
+        path.write_text(json.dumps(manifest))
+        code, err = self.lines(name)
+        self.assertEqual(code, 2)
+        self.assertIn("prompt differs", err)

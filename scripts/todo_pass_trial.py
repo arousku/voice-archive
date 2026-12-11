@@ -605,8 +605,14 @@ def _minutes(loaded: dict) -> float:
     return _seconds(loaded) / 60
 
 
-def _places(store, folder: Path, labels_path: Path, labels_sha256: str) -> dict:
-    """The child places per test clip: the Span ranges of the added Todos that the class file marks "model"."""
+def _places(store, folder: Path, labels_path: Path, labels_sha256: str, test_ids: list[str]) -> dict | None:
+    """The child places per test clip: the Span ranges of the added Todos that the class file marks "model".
+
+    None (absent) when the class folder pins other test clips than the runs: the place file is tuning-only
+    (ADR 0005 (ak)). The cohort is decided from the folder's pins before any load; any other fault still stops."""
+    _private_folder(folder)
+    if json.loads((folder / "manifest.json").read_bytes())["groups"]["test"] != test_ids:
+        return None
     loaded = _load_trial(store, folder, labels_path, labels_sha256)
     wanted = set()
     for raw in (folder / PLACES_FILE).read_text(encoding="utf-8").splitlines():
@@ -625,8 +631,9 @@ def _rule_lines(scored: dict) -> dict:
             "precision": scored["precision"], "false_additions": scored["added_todos_no_label"]}
 
 
-def _set_lines(loaded: dict, added: dict, minutes: float, places: dict) -> dict:
-    """All secondary lines of one set (a run, a voted pair or the baseline alone). Counts only."""
+def _set_lines(loaded: dict, added: dict, minutes: float, places: dict | None) -> dict:
+    """All secondary lines of one set (a run, a voted pair or the baseline alone). Counts only.
+    With places None the child-place class is absent (null), and those false additions count as isolated."""
     gate = _score(loaded, added)
     report, _ = _count(loaded, added)
     relaxed, strict = _score(loaded, added, _covers_relaxed), _score(loaded, added, _covers_strict)
@@ -675,7 +682,8 @@ def _set_lines(loaded: dict, added: dict, minutes: float, places: dict) -> dict:
             near_label = any(_overlap(span, label) > 0 for label in all_labels)
             if touched:
                 fragments["on_covered_label" if any(covered[n] for n in touched) else "on_uncovered_label"] += 1
-            elif not near_label and any(_overlap(span, place) > 0 for place in places[rec_id]):
+            elif not near_label and places is not None and any(_overlap(span, place) > 0
+                                                               for place in places[rec_id]):
                 child += 1
             elif not near_label and not any(_overlap(span, item) > 0 for item in baseline):
                 isolated += 1
@@ -700,7 +708,8 @@ def _set_lines(loaded: dict, added: dict, minutes: float, places: dict) -> dict:
                   "false_addition_median": median(false_spans) if false_spans else None,
                   "todo_label_median": median(label_spans) if label_spans else None},
         "added_covering_2_todo_labels": multi,
-        "false_addition_classes": {"fragments": sum(fragments.values()), "child_places": child,
+        "false_addition_classes": {"fragments": sum(fragments.values()),
+                                   "child_places": child if places is not None else None,
                                    "isolated": isolated, "other": other},
         "misses": {"todo_labels": todo_recall["labels"], "missed": todo_recall["labels"] - gate["recall"]["todo"][
             "typed_hits"], "missed_by_class": sum(misses.values()), "covered_but_lost_in_one_to_one_match": lost,
@@ -724,14 +733,16 @@ def lines(store, folders: list[Path], labels_path: Path, labels_sha256: str, *, 
     Todo that covers no Label (gate); each falls in one class, in this order: a fragment overlaps a Todo Label; a
     child place touches no Label and overlaps a place of PLACES_FOLDER; an isolated one touches no Label and no
     notes2 Item; any other touches a non-Todo Label or a notes2 Item. A miss is a Todo Label with no typed hit
-    (gate); missed_by_class leaves out the Labels a Todo covers but the one-to-one match gives to another Label."""
+    (gate); missed_by_class leaves out the Labels a Todo covers but the one-to-one match gives to another Label.
+    The child places exist for the tuning cohort only: on other clips (the Round 2 holdout) child_places is null
+    and isolated also holds what the proxy would call a child place, so it is not comparable with tuning values."""
     if not folders:
         raise TrialError("The lines need at least one trial folder.")
     if pairs:
         runs = _paired_runs(store, folders, labels_path, labels_sha256)
     else:
         runs = [_load_trial(store, folder, labels_path, labels_sha256) for folder in folders]
-    places = _places(store, _state(store) / PLACES_FOLDER, labels_path, labels_sha256)
+    places = _places(store, _state(store) / PLACES_FOLDER, labels_path, labels_sha256, runs[0]["test_ids"])
     minutes = _minutes(runs[0])
     empty = {rec_id: [] for rec_id in runs[0]["test_ids"]}
     sets = [{"set": "notes2 alone", **_set_lines(runs[0], empty, minutes, places)}]
