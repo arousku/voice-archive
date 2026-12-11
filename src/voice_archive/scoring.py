@@ -110,8 +110,10 @@ def _lags(record: dict, run_time: datetime) -> tuple[float | None, float]:
     imported = _timestamp(record["sources"][0]["imported_at"])
     time = record["time"]
     recorded_lag = None
-    if time.get("recorded_at_status") == "clock-checked" and time.get("recorded_at_conflict") is False:
-        recorded = _timestamp(time["recorded_at_candidate"])
+    candidate = time.get("recorded_at_candidate")
+    if (candidate is not None and time.get("recorded_at_status") == "clock-checked"
+            and time.get("recorded_at_conflict") is False):
+        recorded = _timestamp(candidate)
         recorded_lag = (imported - recorded).total_seconds()
     return recorded_lag, (run_time - imported).total_seconds()
 
@@ -119,6 +121,12 @@ def _lags(record: dict, run_time: datetime) -> tuple[float | None, float]:
 def _lag_counts(values: list[float]) -> dict:
     return {"count": len(values), "median_seconds": median(values) if values else None,
             "max_seconds": max(values, default=None)}
+
+
+def _lag_report(recorded: list[float], imported: list[float]) -> dict:
+    return {"recorded_to_imported": _lag_counts(recorded),
+            "without_trusted_recorded_time": len(imported) - len(recorded),
+            "imported_to_items": _lag_counts(imported)}
 
 
 def _export_counts(path: Path | None, todos: dict[tuple[str, str], tuple[bool, datetime]]) -> dict | None:
@@ -278,9 +286,7 @@ def score(archive: Archive, frozen_sha256: str, engine: str, exports: Path | Non
     report["precision"] = {"hits": hits, "items": report["items"], "false_positives": false_positives}
     report["extraction_mark"] = _extraction_mark(engine, len(expected), report["recall"]["explicit_todo"],
                                                  report["recall"]["todo"], hits, report["items"])
-    report["import_lag"] = {"recorded_to_imported": _lag_counts(recorded_lags),
-                            "without_trusted_recorded_time": len(expected) - len(recorded_lags),
-                            "imported_to_items": _lag_counts(imported_lags)}
+    report["import_lag"] = _lag_report(recorded_lags, imported_lags)
     report["exported_todos"] = _export_counts(exports, todos)
     if name_list_sha256 is not None:
         report["name_list_verified"] = True

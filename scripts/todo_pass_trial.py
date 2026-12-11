@@ -13,6 +13,8 @@ folder in the State root: for a test clip, the stored notes2 Items with the new 
     PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive A replay NAME LABELS_FILE LABELS_SHA256
     # offline secondary lines (Todo prompt round plan 2026-12-11): counts only, no text, no Record ids
     PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive A lines LABELS_FILE LABELS_SHA256 NAME... [--pairs]
+    # offline Q8 import lag counts for one saved run, from the sample, manifest, and stored times
+    PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive A lags NAME
 
 The pipeline (the same for every arm; only the prompt, the model and the reasoning setting change):
 - the prompt (PROMPTS; SHA-256 of the template), the notes2 schema and the Name list block;
@@ -43,7 +45,7 @@ from collections import Counter
 from pathlib import Path
 from statistics import median, quantiles
 
-from voice_archive import archive, backup_log, cloud, items, labels, name_list, sampling, scoring
+from voice_archive import archive, backup_log, cloud, items, labels, name_list, records, sampling, scoring
 from voice_archive.todo_pass import PROMPTS, keep_todos, merge_todos, prompt_sha256
 from voice_archive.todo_pass import span_key as _span_key
 
@@ -222,6 +224,47 @@ def _state(store) -> Path:
     if state == store.root or store.root in state.parents or labels.labels_folder(store).is_symlink():
         raise TrialError("The State root or the Labels folder is not eligible.")
     return state
+
+
+def _lag_input(path: Path) -> dict:
+    if path.is_symlink() or not path.is_file():
+        raise TrialError("A lag input is missing or is not a regular file.")
+    value = json.loads(path.read_bytes())
+    if not isinstance(value, dict):
+        raise TrialError("A lag input is not a JSON object.")
+    return value
+
+
+def import_lags(store, folder_name: str) -> dict:
+    """Report stored times for the test Records of one saved run. Read no Label file."""
+    if Path(folder_name).name != folder_name or folder_name in {"", ".."}:
+        raise TrialError("Use a trial folder name in the State root.")
+    folder = _state(store) / folder_name
+    _private_folder(folder)
+    manifest = _lag_input(folder / "manifest.json")
+    test_ids = labels.read_sample(store)["test"]
+    if test_ids != manifest["groups"]["test"]:
+        raise TrialError("The test clips differ from the trial's.")
+
+    recorded_lags, imported_lags = [], []
+    for rec_id in test_ids:
+        path = records.find_record_path(store, rec_id)
+        if path is None:
+            raise TrialError("A test Record is missing.")
+        record = _lag_input(path)
+        sources = record.get("sources")
+        if not isinstance(sources, list) or not sources or not isinstance(record.get("time"), dict):
+            raise TrialError("A test Record has invalid time metadata.")
+        run = _lag_input(folder / f"{rec_id}.json")["items_run"]
+        if (record["id"] != rec_id or run["transcription_id"] != manifest["transcriptions"][rec_id]
+                or run["prompt"] != manifest["variant"] or run["where"] != "cloud"
+                or any(run[key] != manifest[key] for key in ("model", "reasoning", "name_list_sha256"))):
+            raise TrialError("A lag input differs from the trial pins.")
+        recorded, imported = scoring._lags(record, scoring._timestamp(run["created_at"]))
+        if recorded is not None:
+            recorded_lags.append(recorded)
+        imported_lags.append(imported)
+    return scoring._lag_report(recorded_lags, imported_lags)
 
 
 def _baseline_ok(record: dict, names_sha256: str) -> bool:
@@ -699,6 +742,8 @@ def main(argv: list[str] | None = None) -> int:
     counts.add_argument("labels_sha256")
     counts.add_argument("folders", nargs="+", help="trial folder names (in time order with --pairs)")
     counts.add_argument("--pairs", action="store_true", help="also each voted pair (1, 2), (3, 4), ...")
+    lags = commands.add_parser("lags", help="report import lag counts for one saved trial folder offline")
+    lags.add_argument("folder", help="the trial folder name in the State root")
     args = parser.parse_args(argv)
     try:
         if not args.archive:
@@ -707,6 +752,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "run":
             return run(store, args.prompt, args.model, args.reasoning, args.name_list_sha256, args.folder,
                        test_only=args.test_only, zdr_confirmed=args.owner_confirmed_zdr_only)
+        if args.command == "lags":
+            print(json.dumps(import_lags(store, args.folder), indent=2))
+            return 0
         if args.command == "lines":
             print(json.dumps(lines(store, [_state(store) / name for name in args.folders], args.labels_file,
                                    args.labels_sha256, pairs=args.pairs), indent=2))
@@ -717,13 +765,17 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         print(json.dumps(replay(store, _state(store) / args.folder, args.labels_file, args.labels_sha256), indent=2))
         return 0
-    except (TrialError, archive.ArchiveError) as error:
+    except TrialError as error:
         print(error, file=sys.stderr)
+        return 2
+    except archive.ArchiveError as error:
+        print("The Archive, State root or sample is unreadable." if args.command == "lags" else error,
+              file=sys.stderr)
         return 2
     except scoring.ScoringError as error:
         print(f"The scorer refused a saved run: {error}.", file=sys.stderr)
         return 2
-    except (OSError, KeyError, TypeError, ValueError) as error:
+    except (OSError, KeyError, TypeError, ValueError, OverflowError, RecursionError) as error:
         print(f"The trial stopped during validation or I/O ({type(error).__name__}).", file=sys.stderr)
         return 2
 

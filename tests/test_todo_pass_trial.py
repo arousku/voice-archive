@@ -700,6 +700,111 @@ class RunAndReplay(TrialBase):
         self.assertIn("class file", err)
 
 
+class ImportLags(LabelsBase):
+    def setUp(self):
+        super().setUp()
+        self.trial_folder = self.state / "saved-run"
+        self.trial_folder.mkdir(mode=0o700, parents=True)
+        self.pins = {"model": "glm-5.3", "reasoning": "low", "name_list_sha256": "a" * 64}
+        self.variant = "m4-todo-span-child"
+
+    def manifest(self, test, development=()):
+        data = {**self.pins, "variant": self.variant,
+                "groups": {"test": test, "development": list(development)},
+                "transcriptions": {rec_id: "tr-1" for rec_id in test}}
+        (self.trial_folder / "manifest.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def store_times(self, recorded, imported, run_time, *, conflict=False):
+        rec_id = self.add((MARKER,))
+        path = self.folder / f"{rec_id}.json"
+        record = json.loads(path.read_text(encoding="utf-8"))
+        record["sources"][0].update(imported_at=imported, file_mtime_raw="2001-01-01T00:00:00Z")
+        record["sources"].append(dict(record["sources"][0], imported_at="2026-03-06T12:00:00+02:00"))
+        record["time"] = {"recorded_at_status": "clock-checked", "recorded_at_conflict": conflict}
+        if recorded is not None:
+            record["time"]["recorded_at_candidate"] = recorded
+        record["items_run"] = {"created_at": "2026-03-05T13:00:00+02:00", "gist": MARKER}
+        path.write_text(json.dumps(record), encoding="utf-8")
+        run = {**self.pins, "transcription_id": "tr-1", "prompt": self.variant, "where": "cloud",
+               "created_at": run_time, "gist": MARKER}
+        output = self.trial_folder / f"{rec_id}.json"
+        output.write_text(json.dumps({"items_run": run, "derived_items": [{"span": MARKER}]}), encoding="utf-8")
+        return rec_id
+
+    def lags(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = trial.main(["--archive", str(self.root), "lags", self.trial_folder.name])
+        self.assertNotIn(MARKER, out.getvalue() + err.getvalue())
+        return code, out.getvalue(), err.getvalue()
+
+    def test_cli_measures_only_test_records_using_the_saved_run(self):
+        a = self.store_times("2026-03-05T12:58:00+03:00", "2026-03-05T10:00:00Z", "2026-03-05T12:01:00+02:00")
+        b = self.store_times("2026-03-05T08:54:00-01:00", "2026-03-05T12:00:00+02:00", "2026-03-05T09:05:00-01:00")
+        c = self.store_times(None, "2026-03-05T12:00:00+02:00", "2026-03-05T10:03:00Z")
+        d = self.store_times("2026-03-05T08:00:00+02:00", "2026-03-05T12:00:00+02:00",
+                             "2026-03-05T10:07:00Z", conflict=True)
+        dev, outside = self.add((MARKER,)), self.add((MARKER,))
+        for rec_id in (dev, outside):
+            (self.folder / f"{rec_id}.json").write_text(MARKER, encoding="utf-8")
+            (self.trial_folder / f"{rec_id}.json").write_text(MARKER, encoding="utf-8")
+        self.sample([dev], [a, b, c, d])
+        self.manifest([a, b, c, d], [dev])
+        before = self.snapshot(self.tmp)
+
+        code, out, err = self.lags()
+
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(json.loads(out), {
+            "recorded_to_imported": {"count": 2, "median_seconds": 240, "max_seconds": 360},
+            "without_trusted_recorded_time": 2,
+            "imported_to_items": {"count": 4, "median_seconds": 240, "max_seconds": 420},
+        })
+        self.assertEqual(self.snapshot(self.tmp), before)
+
+    def test_empty_sample_has_counts_and_no_durations(self):
+        (self.labels_dir / "sample.jsonl").write_text("", encoding="utf-8")
+        self.manifest([])
+
+        code, out, err = self.lags()
+
+        empty = {"count": 0, "median_seconds": None, "max_seconds": None}
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(json.loads(out), {"recorded_to_imported": empty, "without_trusted_recorded_time": 0,
+                                           "imported_to_items": empty})
+
+    def test_refuses_a_mismatched_sample_or_incomplete_run(self):
+        rec_id = self.add((MARKER,))
+        self.sample([], [rec_id])
+        for test_ids, error in (([], "The test clips differ from the trial's."),
+                                ([rec_id], "A lag input is missing or is not a regular file.")):
+            with self.subTest(test_ids=test_ids):
+                self.manifest(test_ids)
+                self.assertEqual(self.lags(), (2, "", error + "\n"))
+
+    def test_refuses_bad_run_metadata_without_echoing_it(self):
+        rec_id = self.store_times(None, "2026-03-05T12:00:00+02:00", MARKER)
+        self.sample([], [rec_id])
+        self.manifest([rec_id])
+        self.assertEqual(self.lags(), (2, "", "The trial stopped during validation or I/O (ValueError).\n"))
+
+        path = self.trial_folder / f"{rec_id}.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["items_run"].update(created_at=RUN, transcription_id="tr-2")
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.lags(), (2, "", "A lag input differs from the trial pins.\n"))
+
+    def test_refuses_missing_sample_and_invalid_record_without_echoing_paths(self):
+        rec_id = self.add((MARKER,))
+        self.manifest([rec_id])
+        self.assertEqual(self.lags(), (2, "", "The Archive, State root or sample is unreadable.\n"))
+
+        self.sample([], [rec_id])
+        (self.folder / f"{rec_id}.json").write_text(json.dumps({"id": rec_id, "sources": [], "time": {}}),
+                                                    encoding="utf-8")
+        self.assertEqual(self.lags(), (2, "", "A test Record has invalid time metadata.\n"))
+
+
 class HoldoutClips(TrialBase):
     """A test-only Round 2 sample (ADR 0005 (ak)): 0 development and 19 test clips (3 + 16). Sizes by hand."""
 

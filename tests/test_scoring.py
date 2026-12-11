@@ -217,6 +217,7 @@ class Scoring(LabelsBase):
             ("clock-checked", False, "2026-03-05T08:54:00-01:00", "2026-03-05T10:09:00+00:00"),
             ("unverified", False, "2026-03-05T08:00:00+02:00", "2026-03-05T12:06:00+02:00"),
             ("clock-checked", True, "2026-03-05T08:00:00+02:00", "2026-03-05T12:04:00+02:00"),
+            ("clock-checked", False, None, RUN),
         )
         for status, conflict, recorded, run in dates:
             rec_id = self.add(("Only a sound.",))
@@ -230,8 +231,8 @@ class Scoring(LabelsBase):
         _, out = self.score()
         self.assertEqual(out["import_lag"], {
             "recorded_to_imported": {"count": 2, "median_seconds": 240, "max_seconds": 360},
-            "without_trusted_recorded_time": 2,
-            "imported_to_items": {"count": 4, "median_seconds": 300, "max_seconds": 540},
+            "without_trusted_recorded_time": 3,
+            "imported_to_items": {"count": 5, "median_seconds": 300, "max_seconds": 540},
         })
 
     def test_exports_measure_only_exported_todos_and_require_the_same_run(self):

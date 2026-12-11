@@ -76,7 +76,7 @@ Deliver:
 
 ## M4 — Actions Inbox + calendar drafts (small product)
 
-**Status — high-priority follow-up.** ADR 0008 uses the Round 2 Holdout as evidence for recall, precision and Event time on real text. T1 and T2 are merged. T3 adds the Q7 synthetic fixtures for the current rules. The synthetic gate stays open on the gaps below. T4 covers the import lags and needs its own approval.
+**Status — high-priority follow-up.** ADR 0008 uses the Round 2 Holdout as evidence for recall, precision and Event time on real text. T1 through T3 are merged. T4 has synthetic evidence for the Q8 lag report. The Holdout lag measurement needs separate owner approval. The synthetic date gate stays open on the gaps below.
 
 **Goal:** Surface candidates without creating false obligations or missing deadlines silently.
 
@@ -92,6 +92,8 @@ Deliver:
 **Gate:** Hand-labelled Finnish clips show useful recall with tolerable false positives; import lag measured; no silent wrong due dates; review friction tolerable. Since ADR 0005 (u): the evidence is blind agent labels from the Whisper text on 20 frozen test clips (extraction recall from machine text, not recall from the audio); explicit Todo recall at least 70%, precision at least 50%, zero unsupported dates on real text and zero missed planted faults on synthetic text; two import lags measured; Todos per week and their false-positive share, plus the owner's yes-or-no on that amount. Urgent reminders remain **unreliable until the phone delivery loop is actually validated**.
 
 **Q7 synthetic findings.** With `unsure=False`, “I might return the books by Friday” gets an Event time. A Summary line can change “at noon” to “at half past noon” and score zero flags. A multi-day range is dropped without an ambiguity marker. A full spoken date shows as said with an unchecked clock, without a late-import marker. ADR 0008 Q9 applies to any change to the frozen checks.
+
+**Q8 import lag evidence.** For the adopted gate, use the four saved (ak) runs from the 2026-12-11 Holdout PASS entry. Report each run over the same 19 Round 2 Holdout Records. The `lags` command in `scripts/todo_pass_trial.py` takes one saved folder name in the State root. It checks the test IDs against the trial manifest and uses the first Import occurrence and the saved run's `items_run.created_at`. Recorded time uses the stored Clock check offset. Missing, conflicting or unverified Recorded time affects only the first lag. The command parses the sample, manifest, selected Sidecars and saved runs locally. Output contains only counts, median and maximum in seconds, and the number left out of the first lag. Neither lag has a pass mark. [LOG.md](LOG.md)
 
 ## M5 — 30–60-day real pilot and decision gate
 
