@@ -576,3 +576,94 @@ class RunAndReplay(LabelsBase):
         code, err = self.vote(names[0], names[1])
         self.assertEqual(code, 2)
         self.assertIn("same set-up", err)
+
+    # Todo prompt round plan 2026-12-11, slice 1: the secondary lines. Values written by hand from the offsets.
+    # T0 (after "said: "): buy milk 6-14, Paint the fence 16-31, We played cards. 33-49, Nice weather 50-62.
+    # T1 (after the marker): call the plumber 5-21. Spans do not nest: check_items merges a Todo inside another.
+    def lines(self, *names, pairs=False):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = trial.main(["--archive", str(self.root), "lines", str(self.labels_file), self.labels_sha, *names,
+                               *(["--pairs"] if pairs else [])])
+        self.assertNotIn(MARKER, out.getvalue() + err.getvalue())
+        return code, json.loads(out.getvalue()) if code == 0 else err.getvalue()
+
+    def places_and_run(self):
+        """A places run (12:00; "Nice weather" classed "model") and a run under test (12:10)."""
+        self.helper.errors.clear()
+        self.helper.answers[f"{MARKER} hello 0."] = answer(said("hello 0"))
+        places = self.run_named(("Nice weather",), "2026-03-05T12:00:00+02:00")
+        (self.state / places).rename(self.state / trial.PLACES_FOLDER)
+        folder = self.state / trial.PLACES_FOLDER
+        [place] = [item["id"] for item in json.loads((folder / f"{self.test[0]}.json").read_text())["derived_items"]
+                   if item["span"] == "Nice weather"]
+        (folder / trial.PLACES_FILE).write_text(f"add\t{self.test[0]}\t{place}\tmodel\n"
+                                                f"add\t{self.test[3]}\tit-1\tlabel\n")
+        self.helper.answers[self.T1] = answer(said("ll call"), said("the plumber. Call"))
+        run = self.run_named(("said: buy milk. Paint", "fence", "Nice weather", "cards. Nice", "buy cheese"),
+                             "2026-03-05T12:10:00+02:00")
+        return trial.PLACES_FOLDER, run
+
+    def test_lines_count_each_rule_and_class_by_hand(self):
+        places, name = self.places_and_run()
+        before = self.snapshot(self.root)
+        code, report = self.lines(name)
+        self.assertEqual(code, 0)
+        self.assertEqual(self.snapshot(self.root), before)
+        self.assertEqual((report["clips"], report["minutes"]), (20, round(20 / 60, 2)))
+        alone, run = report["sets"]
+        self.assertEqual(alone["set"], "notes2 alone")
+        self.assertNotIn("drops", alone)
+        self.assertEqual(alone["gate"], {"recall": 2, "span_recall": 3, "precision": {"hits": 4, "items": 4},
+                                         "false_additions": 0, "added_todos": 0, "date_flags": 0})
+        self.assertEqual((alone["todos_shown"], alone["todos_shown_no_todo_label"]), (2, 0))
+        self.assertEqual(alone["misses"], {"todo_labels": 4, "missed": 2, "missed_by_class": 2,
+                                           "covered_but_lost_in_one_to_one_match": 0, "todo_overlaps_under_half": 0,
+                                           "non_todo_item_covers": 1, "non_todo_item_overlaps": 0, "no_item_near": 1})
+        self.assertEqual((run["set"], run["chat_failed_clips"]), (name, 0))
+        # "buy cheese" is not in the text: the literal-Span rule drops it.
+        self.assertEqual(run["drops"], {"non_todo_or_inexact": 1, "todo_questions": 0})
+        # Added: T0 A 0-21 (covers "buy milk"), B "fence" 26-31, C 50-62 (the place), D "cards. Nice" 43-54;
+        # T1 G "ll call" 2-9, H "the plumber. Call" 9-27 (covers its Label, as the baseline Todo does);
+        # E "hello 0" in a clip with no Label and no Item.
+        self.assertEqual(run["gate"], {"recall": 3, "span_recall": 4, "precision": {"hits": 6, "items": 11},
+                                       "false_additions": 5, "added_todos": 7, "date_flags": 0})
+        # Relaxed (50% of the shorter Span): B, G (Todo Labels) and D (the memory Label) become hits.
+        self.assertEqual(run["relaxed"], {"recall": 4, "span_recall": 4, "precision": {"hits": 9, "items": 11},
+                                          "false_additions": 2})
+        # Strict (50% of the longer Span): A is too wide for "buy milk"; H, the memo and the baseline still hit.
+        self.assertEqual(run["strict"], {"recall": 2, "span_recall": 3, "precision": {"hits": 5, "items": 11},
+                                         "false_additions": 6})
+        self.assertEqual(run["gate_minus_strict_recall"], 1)
+        self.assertEqual(run["duplicates"], {"gate": {"labels": 1, "extra": 1}, "relaxed": {"labels": 1, "extra": 2}})
+        self.assertEqual(run["false_additions_per_minute"], round(5 / (20 / 60), 3))
+        self.assertEqual((run["todos_shown"], run["todos_shown_no_todo_label"]), (9, 5))
+        self.assertEqual(run["fragments"], {"all": 2, "on_covered_label": 1, "on_uncovered_label": 1})
+        self.assertEqual(run["false_addition_classes"], {"fragments": 2, "child_places": 1, "isolated": 1, "other": 1})
+        self.assertEqual((run["memory_typed"], run["memo_typed"]),
+                         ({"typed_hits": 1, "labels": 1}, {"typed_hits": 0, "labels": 0}))
+        # Added lengths 5, 7, 7, 11, 12, 17, 21; false additions 5, 7, 7, 11, 12; Todo Labels 8, 15, 15, 16.
+        # p90 by statistics.quantiles (exclusive): (17 * -2 + 21 * 12) / 10.
+        self.assertEqual(run["spans"], {"added_median": 11, "added_p90": 21.8, "false_addition_median": 7,
+                                        "todo_label_median": 15.0})
+        self.assertEqual(run["added_covering_2_todo_labels"], 0)
+        self.assertEqual(run["misses"], {"todo_labels": 4, "missed": 1, "missed_by_class": 1,
+                                         "covered_but_lost_in_one_to_one_match": 0, "todo_overlaps_under_half": 1,
+                                         "non_todo_item_covers": 0, "non_todo_item_overlaps": 0, "no_item_near": 0})
+
+    def test_lines_vote_pairs_and_refuse_a_class_file_with_no_place(self):
+        places, name = self.places_and_run()
+        code, report = self.lines(places, name, pairs=True)
+        self.assertEqual(code, 0)
+        voted = report["sets"][-1]
+        self.assertEqual((voted["set"], voted["first"], voted["second"]), ("vote", places, name))
+        self.assertNotIn("drops", voted)
+        # Both Todos of the places run have support in the run under test: "Nice weather" and "hello 0".
+        self.assertEqual((voted["gate"]["added_todos"], voted["gate"]["false_additions"]), (2, 2))
+        self.assertEqual(voted["false_addition_classes"],
+                         {"fragments": 0, "child_places": 1, "isolated": 1, "other": 0})
+        self.assertIn("even number", self.lines(name, pairs=True)[1])
+        (self.state / places / trial.PLACES_FILE).write_text(f"add\t{self.test[0]}\tit-99\tmodel\n")
+        code, err = self.lines(name)
+        self.assertEqual(code, 2)
+        self.assertIn("class file", err)

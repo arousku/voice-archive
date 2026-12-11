@@ -37,7 +37,7 @@ The 4 older runs (3 of (ah) arm 1, plus `cr9rdc11`, an unlogged arm 1 run found 
 
 | Measure (8 runs) | Per run | Mean |
 |---|---|---|
-| Missed Todo Labels | 6-10 | 7.4 |
+| Missed Todo Labels, by class (slice 1: plus 1 per run covered but lost in the one-to-one match; all misses 7-11, mean 8.4) | 6-10 | 7.4 |
 | of them: a Todo overlaps under 50% (span class) | 3-6 | 4.4 |
 | of them: a non-Todo Item covers it (type) | 0-2 | 0.6 |
 | of them: no Item near | 1-3 | 2.4 |
@@ -47,11 +47,12 @@ The 4 older runs (3 of (ah) arm 1, plus `cr9rdc11`, an unlogged arm 1 run found 
 | False additions | 16-24 | 19.9 |
 | of them: fragments (span class) | 3-7 | 4.6 |
 | of them: at a step 0 child place (proxy) | 0-4 | 2.4 |
-| of them: isolated (no Label, no Item, no step 0 place) | 7-12 | about 9 |
+| of them: isolated (no Label, no notes2 Item, no step 0 place) | 7-12 | 9.25 (slice 1) |
 | Added Span median / p90 (characters) | 39-47 / 66-78 | - |
 | False-addition Span median | 33-45 | - |
 | Added Todos that cover 2 or more Todo Labels | 1 | 1 |
 | `todo_questions` drops (question Todos removed by the A4 check) | 6-13 | - |
+| `non_todo_or_inexact` drops (literal-Span rule) | 0-3 | - |
 
 - **The premise, corrected.** "Model Spans median 31 against 49" is the false-addition median over all 11 runs of all 5 arms. For GLM-5.3 `low` the added Span median is 39-47 and the false-addition median 33-45. Label median 49, p10 19, p90 118. The Span gap is smaller for this model than the round's framing says. Span is still the largest miss class (4.4 of 7.4).
 - **Child places proxy.** The 10 step 0 places that the owner classed "model" (mostly a present action or play to the child; `<State root>/m4-todo-only-hmk5miv0/step0-classes.tsv`). A false addition counts when it overlaps one and touches no Label (the step 1 priority). It is a lower bound: child talk in the isolated class is not counted without text. The Q6 read suggests up to about 4 per run.
@@ -108,7 +109,7 @@ Nothing else changes: schema, Name list `e5d7332e…`, literal-Span rule, Items 
 
 ## Before any send (slices)
 
-1. **Secondary lines in code.** Move the scratch counts into `scripts/todo_pass_trial.py` (a `lines` command on one or more folders): relaxed and strict rules, duplicates, false additions per minute, Todos shown, fragments, Memory and Memo, Span median and p90, multi-Label covers, child-place proxy. Tests on synthetic data that can disagree. The scratch scripts sit in a job folder that is deleted with the job.
+1. **Secondary lines in code.** DONE 2026-12-11 (`lines` command; LOG). Move the scratch counts into `scripts/todo_pass_trial.py` (a `lines` command on one or more folders): relaxed and strict rules, duplicates, false additions per minute, Todos shown, fragments, Memory and Memo, Span median and p90, multi-Label covers, child-place proxy. Tests on synthetic data that can disagree. The scratch scripts sit in a job folder that is deleted with the job.
 2. **The prompt.** A new `PROMPTS` entry by two exact replaces with anchor-count guards; tests that the other prompts' SHA-256 values do not change. The owner checks the exact rule text before the SHA is fixed (Q5).
 3. **ADR 0005 amendment (aj)** with the fixed prompt SHA, pass rule, width flag and cost; the owner's "approved"; then the send.
 

@@ -10,6 +10,8 @@ folder in the State root: for a test clip, the stored notes2 Items with the new 
     # options per arm: --prompt m4-todo-only --model glm-5.3-flash --reasoning none (the defaults)
     # offline replay of a saved trial folder on one Labels file: no send, counts and ids only
     PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive A replay NAME LABELS_FILE LABELS_SHA256
+    # offline secondary lines (Todo prompt round plan 2026-12-11): counts only, no text, no Record ids
+    PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive A lines LABELS_FILE LABELS_SHA256 NAME... [--pairs]
 
 The pipeline (the same for every arm; only the prompt, the model and the reasoning setting change):
 - the prompt (PROMPTS; SHA-256 of the template), the notes2 schema and the Name list block;
@@ -38,6 +40,7 @@ import urllib.error
 import urllib.request
 from collections import Counter
 from pathlib import Path
+from statistics import median, quantiles
 
 from voice_archive import archive, backup_log, cloud, items, labels, name_list, scoring
 
@@ -101,6 +104,11 @@ OPENROUTER_KEY = "openrouter.key"
 OPENROUTER_TIMEOUT = 300
 ATTESTATION_RETRIES = 4
 ADDED_KEYS = ("non_todo_or_inexact", "chat_failed", "already_present")
+# The child-place proxy of the `lines` command (Todo prompt round plan 2026-12-11, "Inputs"): the added Todos of the
+# step 0 trial that the owner classed "model" (mostly a present action or play with a child).
+PLACES_FOLDER = "m4-todo-only-hmk5miv0"
+PLACES_FILE = "step0-classes.tsv"
+DROP_KEYS = ("non_todo_or_inexact", "todo_questions")
 VERIFY_PROBE = """
 import fs from 'node:fs';
 import { PrivatemodeAI } from 'privatemode-ai';
@@ -453,8 +461,9 @@ def _load_trial(store, folder: Path, labels_path: Path, labels_sha256: str) -> d
             "test_ids": test_ids, "clips": clips, "saved": saved, "added": added, "chat_failed_clips": failed}
 
 
-def _score(loaded: dict, added: dict) -> dict:
-    """Score the baseline plus the given added Todos per clip with the scorer's own match code."""
+def _count(loaded: dict, added: dict, covers=None) -> tuple[dict, list[dict]]:
+    """The scorer's report for the baseline plus the given added Todos per clip, and the added Todo ids.
+    `covers` is another match rule for the secondary lines; None is the gate rule."""
     kinds = (*labels.TYPES, "explicit_todo")
     report = {"recall": {kind: Counter(labels=0, span_hits=0, typed_hits=0) for kind in kinds},
               "items": 0, "false_positive_ids": [], "unsupported_date_fields": 0, "unsupported_date_item_ids": []}
@@ -467,7 +476,14 @@ def _score(loaded: dict, added: dict) -> dict:
         normal = dict(run_info, prompt=scoring.PROMPT, model=scoring.MODELS["cloud"], reasoning="none")
         scored = dict(record, items_run=normal, derived_items=record["derived_items"] + added[rec_id],
                       processing=dict(record["processing"], items="done"))
-        scoring._count_clip(labels.ValidatedClip(scored, clip.labels), "cloud", report, {}, [], [], None)
+        scoring._count_clip(labels.ValidatedClip(scored, clip.labels), "cloud", report, {}, [], [], None,
+                            covers=covers)
+    return report, added_ids
+
+
+def _score(loaded: dict, added: dict, covers=None) -> dict:
+    """Score the baseline plus the given added Todos per clip with the scorer's own match code."""
+    report, added_ids = _count(loaded, added, covers)
     no_label = [entry for entry in added_ids if entry in report["false_positive_ids"]]
     false_positives = len(report["false_positive_ids"])
     return {"recall": {kind: dict(report["recall"][kind]) for kind in ("explicit_todo", "todo")},
@@ -489,12 +505,8 @@ def _range(loaded: dict, rec_id: str, item: dict) -> tuple[int, int]:
     return scoring._position(text, item["span"], ignore_case=True)
 
 
-def vote(store, folders: list[Path], labels_path: Path, labels_sha256: str) -> dict:
-    """ADR 0005 (ai): 2-of-2 vote within pairs of saved runs, given in time order: (1, 2), (3, 4), ...
-
-    An added Todo of the first run of a pair is kept when the second run has an added Todo in the same clip
-    whose Span shares at least one character with it. Each voted set is scored as replay scores a run.
-    Reads only; counts and ids only."""
+def _paired_runs(store, folders: list[Path], labels_path: Path, labels_sha256: str) -> list[dict]:
+    """The saved runs of a vote: an even number of different folders, one set-up, in time order."""
     if not folders or len(folders) % 2 or len({folder.name for folder in folders}) != len(folders):
         raise TrialError("The vote needs an even number of different trial folders.")
     runs = [_load_trial(store, folder, labels_path, labels_sha256) for folder in folders]
@@ -505,15 +517,30 @@ def vote(store, folders: list[Path], labels_path: Path, labels_sha256: str) -> d
     # A run starts before the next one; a failed clip re-sent later (ADR 0005 (af)) does not change its run's start.
     if any(earlier[0] >= later[0] for earlier, later in zip(times, times[1:])):
         raise TrialError("The trial folders are not in time order: each run must start before the next one.")
+    return runs
+
+
+def _vote_kept(first: dict, second: dict) -> dict:
+    """The added Todos of the first run that the second run supports in the same clip (one shared character)."""
+    kept = {}
+    for rec_id in first["test_ids"]:
+        others = [_range(second, rec_id, item) for item in second["added"][rec_id]]
+        kept[rec_id] = [item for item in first["added"][rec_id]
+                        if any(min(end, other[1]) > max(start, other[0])
+                               for start, end in [_range(first, rec_id, item)] for other in others)]
+    return kept
+
+
+def vote(store, folders: list[Path], labels_path: Path, labels_sha256: str) -> dict:
+    """ADR 0005 (ai): 2-of-2 vote within pairs of saved runs, given in time order: (1, 2), (3, 4), ...
+
+    An added Todo of the first run of a pair is kept when the second run has an added Todo in the same clip
+    whose Span shares at least one character with it. Each voted set is scored as replay scores a run.
+    Reads only; counts and ids only."""
+    runs = _paired_runs(store, folders, labels_path, labels_sha256)
     pairs = []
     for first, second in zip(runs[::2], runs[1::2]):
-        kept = {}
-        for rec_id in first["test_ids"]:
-            others = [_range(second, rec_id, item) for item in second["added"][rec_id]]
-            kept[rec_id] = [item for item in first["added"][rec_id]
-                            if any(min(end, other[1]) > max(start, other[0])
-                                   for start, end in [_range(first, rec_id, item)] for other in others)]
-        pairs.append({"first": first["name"], "second": second["name"], **_score(first, kept)})
+        pairs.append({"first": first["name"], "second": second["name"], **_score(first, _vote_kept(first, second))})
     count = len(pairs)
     return {"variant": runs[0]["variant"], "model": runs[0]["model"], "reasoning": runs[0]["reasoning"],
             "labels_sha256": labels_sha256, "clips": len(runs[0]["test_ids"]), "pairs": pairs,
@@ -525,6 +552,171 @@ def vote(store, folders: list[Path], labels_path: Path, labels_sha256: str) -> d
                      "added_todos_no_label": sum(pair["added_todos_no_label"] for pair in pairs) / count,
                      "unsupported_date_fields": sum(pair["unsupported_date_fields"] for pair in pairs)},
             "chat_failed_clips": {run["name"]: run["chat_failed_clips"] for run in runs}}
+
+
+
+# Secondary lines (Todo prompt round plan 2026-12-11, slice 1). They never change a verdict: the gate is _score.
+def _overlap(first: tuple[int, int], second: tuple[int, int]) -> int:
+    return min(first[1], second[1]) - max(first[0], second[0])
+
+
+def _covers_relaxed(item_range: tuple[int, int], label_range: tuple[int, int]) -> bool:
+    """Relaxed rule: the overlap is at least 50% of the shorter Span."""
+    overlap = _overlap(item_range, label_range)
+    return overlap > 0 and 2 * overlap >= min(item_range[1] - item_range[0], label_range[1] - label_range[0])
+
+
+def _covers_strict(item_range: tuple[int, int], label_range: tuple[int, int]) -> bool:
+    """Strict rule (the width flag): the overlap is at least 50% of the longer Span."""
+    overlap = _overlap(item_range, label_range)
+    return overlap > 0 and 2 * overlap >= max(item_range[1] - item_range[0], label_range[1] - label_range[0])
+
+
+def _minutes(loaded: dict) -> float:
+    """Recorded minutes of the test clips: the end of the last Whisper segment of the newest Transcription."""
+    return sum((segments[-1]["end"] if segments else 0.0)
+               for segments in (loaded["clips"][rec_id].record["transcriptions"][-1]["segments"]
+                                for rec_id in loaded["test_ids"])) / 60
+
+
+def _places(store, folder: Path, labels_path: Path, labels_sha256: str) -> dict:
+    """The child places per test clip: the Span ranges of the added Todos that the class file marks "model"."""
+    loaded = _load_trial(store, folder, labels_path, labels_sha256)
+    wanted = set()
+    for raw in (folder / PLACES_FILE).read_text(encoding="utf-8").splitlines():
+        fields = raw.split("\t")
+        if fields[0] == "add" and len(fields) >= 4 and fields[3] == "model":
+            wanted.add((fields[1], fields[2]))
+    places = {rec_id: [_range(loaded, rec_id, item) for item in loaded["added"][rec_id]
+                       if (rec_id, item["id"]) in wanted] for rec_id in loaded["test_ids"]}
+    if not wanted or sum(len(found) for found in places.values()) != len(wanted):
+        raise TrialError("The class file names no place, or a place that is not an added Todo of its trial folder.")
+    return places
+
+
+def _rule_lines(scored: dict) -> dict:
+    return {"recall": scored["recall"]["todo"]["typed_hits"], "span_recall": scored["recall"]["todo"]["span_hits"],
+            "precision": scored["precision"], "false_additions": scored["added_todos_no_label"]}
+
+
+def _set_lines(loaded: dict, added: dict, minutes: float, places: dict) -> dict:
+    """All secondary lines of one set (a run, a voted pair or the baseline alone). Counts only."""
+    gate = _score(loaded, added)
+    report, _ = _count(loaded, added)
+    relaxed, strict = _score(loaded, added, _covers_relaxed), _score(loaded, added, _covers_strict)
+    shown = shown_no_label = multi = child = isolated = other = 0
+    fragments, misses = Counter(on_covered_label=0, on_uncovered_label=0), Counter()
+    duplicates = {"gate": Counter(labels=0, extra=0), "relaxed": Counter(labels=0, extra=0)}
+    added_spans, false_spans, label_spans = [], [], []
+    for rec_id in loaded["test_ids"]:
+        clip = loaded["clips"][rec_id]
+        text = labels.squash(clip.record["transcriptions"][-1]["text"])
+        all_labels = [scoring._position(text, label["span"]) for label in clip.labels]
+        todo_labels = [span for span, label in zip(all_labels, clip.labels) if label["type"] == "todo"]
+        label_spans += [end - start for start, end in todo_labels]
+        new = [_range(loaded, rec_id, item) for item in added[rec_id]]
+        found = [(item["type"], _range(loaded, rec_id, item)) for item in scoring._model_items(clip.record)]
+        baseline = [span for _, span in found]
+        found += [("todo", span) for span in new]
+        todos = [span for kind, span in found if kind == "todo"]
+        shown += len(todos)
+        shown_no_label += sum(not any(scoring._covers(span, label) for label in todo_labels) for span in todos)
+        covered = [any(scoring._covers(span, label) for span in todos) for label in todo_labels]
+        for rule, covers in (("gate", scoring._covers), ("relaxed", _covers_relaxed)):
+            for label in todo_labels:
+                count = sum(covers(span, label) for span in todos)
+                if count >= 2:
+                    duplicates[rule]["labels"] += 1
+                    duplicates[rule]["extra"] += count - 1
+        for label, is_covered in zip(todo_labels, covered):
+            if is_covered:
+                continue
+            if any(_overlap(span, label) > 0 for span in todos):
+                misses["todo_overlaps_under_half"] += 1
+            elif any(scoring._covers(span, label) for _, span in found):
+                misses["non_todo_item_covers"] += 1
+            elif any(_overlap(span, label) > 0 for _, span in found):
+                misses["non_todo_item_overlaps"] += 1
+            else:
+                misses["no_item_near"] += 1
+        for span in new:
+            added_spans.append(span[1] - span[0])
+            multi += sum(scoring._covers(span, label) for label in todo_labels) >= 2
+            if any(scoring._covers(span, label) for label in all_labels):
+                continue  # not a false addition
+            false_spans.append(span[1] - span[0])
+            touched = [number for number, label in enumerate(todo_labels) if _overlap(span, label) > 0]
+            near_label = any(_overlap(span, label) > 0 for label in all_labels)
+            if touched:
+                fragments["on_covered_label" if any(covered[n] for n in touched) else "on_uncovered_label"] += 1
+            elif not near_label and any(_overlap(span, place) > 0 for place in places[rec_id]):
+                child += 1
+            elif not near_label and not any(_overlap(span, item) > 0 for item in baseline):
+                isolated += 1
+            else:
+                other += 1  # touches a non-Todo Label or a notes2 Item, no Todo Label
+    todo_recall = report["recall"]["todo"]
+    lost = todo_recall["labels"] - gate["recall"]["todo"]["typed_hits"] - sum(misses.values())
+    return {
+        "gate": {**_rule_lines(gate), "added_todos": gate["added_todos"],
+                 "date_flags": gate["unsupported_date_fields"]},
+        "relaxed": _rule_lines(relaxed),
+        "strict": _rule_lines(strict),
+        "gate_minus_strict_recall": gate["recall"]["todo"]["typed_hits"] - strict["recall"]["todo"]["typed_hits"],
+        "duplicates": {rule: dict(counts) for rule, counts in duplicates.items()},
+        "false_additions_per_minute": round(gate["added_todos_no_label"] / minutes, 3) if minutes else None,
+        "todos_shown": shown, "todos_shown_no_todo_label": shown_no_label,
+        "fragments": {"all": sum(fragments.values()), **fragments},
+        "memory_typed": {key: report["recall"]["memory"][key] for key in ("typed_hits", "labels")},
+        "memo_typed": {key: report["recall"]["memo"][key] for key in ("typed_hits", "labels")},
+        "spans": {"added_median": median(added_spans) if added_spans else None,
+                  "added_p90": quantiles(added_spans, n=10)[8] if len(added_spans) >= 2 else None,
+                  "false_addition_median": median(false_spans) if false_spans else None,
+                  "todo_label_median": median(label_spans) if label_spans else None},
+        "added_covering_2_todo_labels": multi,
+        "false_addition_classes": {"fragments": sum(fragments.values()), "child_places": child,
+                                   "isolated": isolated, "other": other},
+        "misses": {"todo_labels": todo_recall["labels"], "missed": todo_recall["labels"] - gate["recall"]["todo"][
+            "typed_hits"], "missed_by_class": sum(misses.values()), "covered_but_lost_in_one_to_one_match": lost,
+                   **{key: misses[key] for key in ("todo_overlaps_under_half", "non_todo_item_covers",
+                                                   "non_todo_item_overlaps", "no_item_near")}},
+    }
+
+
+def _drops(run: dict) -> dict:
+    """The Todos a run's checks dropped, summed over the test clips (older files lack some keys)."""
+    return {key: sum(run["saved"][rec_id]["items_run"]["dropped"].get(key, 0) for rec_id in run["test_ids"])
+            for key in DROP_KEYS}
+
+
+def lines(store, folders: list[Path], labels_path: Path, labels_sha256: str, *, pairs: bool = False) -> dict:
+    """Secondary lines of saved runs (Todo prompt round plan 2026-12-11): the baseline alone, each run and, with
+    pairs, each voted pair (1, 2), (3, 4) by the vote rule. Reads only; counts only, no text, no Record ids.
+
+    The gate rule matches as _score does: an Item covers a Label when they overlap by 50% of the Label Span. The
+    relaxed rule asks 50% of the shorter Span, the strict rule 50% of the longer Span. A false addition is an added
+    Todo that covers no Label (gate); each falls in one class, in this order: a fragment overlaps a Todo Label; a
+    child place touches no Label and overlaps a place of PLACES_FOLDER; an isolated one touches no Label and no
+    notes2 Item; any other touches a non-Todo Label or a notes2 Item. A miss is a Todo Label with no typed hit
+    (gate); missed_by_class leaves out the Labels a Todo covers but the one-to-one match gives to another Label."""
+    if not folders:
+        raise TrialError("The lines need at least one trial folder.")
+    if pairs:
+        runs = _paired_runs(store, folders, labels_path, labels_sha256)
+    else:
+        runs = [_load_trial(store, folder, labels_path, labels_sha256) for folder in folders]
+    places = _places(store, _state(store) / PLACES_FOLDER, labels_path, labels_sha256)
+    minutes = _minutes(runs[0])
+    empty = {rec_id: [] for rec_id in runs[0]["test_ids"]}
+    sets = [{"set": "notes2 alone", **_set_lines(runs[0], empty, minutes, places)}]
+    sets += [{"set": run["name"], "chat_failed_clips": len(run["chat_failed_clips"]), "drops": _drops(run),
+              **_set_lines(run, run["added"], minutes, places)} for run in runs]
+    if pairs:
+        sets += [{"set": "vote", "first": first["name"], "second": second["name"],
+                  **_set_lines(first, _vote_kept(first, second), minutes, places)}
+                 for first, second in zip(runs[::2], runs[1::2])]
+    return {"labels_sha256": labels_sha256, "clips": len(runs[0]["test_ids"]), "minutes": round(minutes, 2),
+            "sets": sets}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -548,6 +740,11 @@ def main(argv: list[str] | None = None) -> int:
     pairs.add_argument("labels_file", type=Path)
     pairs.add_argument("labels_sha256")
     pairs.add_argument("folders", nargs="+", help="trial folder names in time order: pairs (1, 2), (3, 4), ...")
+    counts = commands.add_parser("lines", help="secondary lines of saved trial folders (counts only)")
+    counts.add_argument("labels_file", type=Path)
+    counts.add_argument("labels_sha256")
+    counts.add_argument("folders", nargs="+", help="trial folder names (in time order with --pairs)")
+    counts.add_argument("--pairs", action="store_true", help="also each voted pair (1, 2), (3, 4), ...")
     args = parser.parse_args(argv)
     try:
         if not args.archive:
@@ -556,6 +753,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "run":
             return run(store, args.prompt, args.model, args.reasoning, args.name_list_sha256, args.folder,
                        test_only=args.test_only, zdr_confirmed=args.owner_confirmed_zdr_only)
+        if args.command == "lines":
+            print(json.dumps(lines(store, [_state(store) / name for name in args.folders], args.labels_file,
+                                   args.labels_sha256, pairs=args.pairs), indent=2))
+            return 0
         if args.command == "vote":
             print(json.dumps(vote(store, [_state(store) / name for name in args.folders], args.labels_file,
                                   args.labels_sha256), indent=2))
