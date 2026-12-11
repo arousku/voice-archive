@@ -714,7 +714,7 @@ Goal: one fixed set-up that meets all four marks on the 20 tuning clips. A pass 
 
 ### Amendment 2026-12-11 (aj): Span length and child-scene rules for the M4 separate Todo pass (Todo prompt round)
 
-Status: **PROPOSED**, waits for the owner's "approved". Source: owner grilling Q1-Q8 on 2026-12-11 (plan `docs/plans/2026-12-11-todo-prompt-round.md`, "Grilling answers"); owner "ok" to the rule text and its SHA-256 on 2026-12-11 (slice 2). It follows (ai), where the 2-of-2 vote failed on recall. Same host and model as (ah) arm 1: the ADR 0006 amendment of 2026-12-11 covers them; no new ADR 0006 amendment.
+Status: **APPROVED** by the owner on 2026-12-11 ("approved"). Not run yet. Source: owner grilling Q1-Q8 on 2026-12-11 (plan `docs/plans/2026-12-11-todo-prompt-round.md`, "Grilling answers"); owner "ok" to the rule text and its SHA-256 on 2026-12-11 (slice 2). It follows (ai), where the 2-of-2 vote failed on recall. Same host and model as (ah) arm 1: the ADR 0006 amendment of 2026-12-11 covers them; no new ADR 0006 amendment.
 
 Goal: one prompt change that meets all four marks of (ah) on the 20 tuning clips, with single runs. A pass opens the holdout amendment only; it switches nothing.
 

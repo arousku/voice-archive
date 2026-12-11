@@ -111,7 +111,7 @@ Nothing else changes: schema, Name list `e5d7332e…`, literal-Span rule, Items 
 
 1. **Secondary lines in code.** DONE 2026-12-11 (`lines` command; LOG). Move the scratch counts into `scripts/todo_pass_trial.py` (a `lines` command on one or more folders): relaxed and strict rules, duplicates, false additions per minute, Todos shown, fragments, Memory and Memo, Span median and p90, multi-Label covers, child-place proxy. Tests on synthetic data that can disagree. The scratch scripts sit in a job folder that is deleted with the job.
 2. **The prompt.** DONE 2026-12-11: `m4-todo-span-child`, SHA-256 `70aaae55…` (owner "ok" to the text). A new `PROMPTS` entry by two exact replaces with anchor-count guards; tests that the other prompts' SHA-256 values do not change. The owner checks the exact rule text before the SHA is fixed (Q5).
-3. **ADR 0005 amendment (aj)** (PROPOSED 2026-12-11) with the fixed prompt SHA, pass rule, width flag and cost; the owner's "approved"; then the send.
+3. **ADR 0005 amendment (aj)** (APPROVED 2026-12-11) with the fixed prompt SHA, pass rule, width flag and cost; the owner's "approved"; then the send.
 
 ## Cost
 
