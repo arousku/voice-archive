@@ -25,7 +25,7 @@ def set_local(archive: Archive, ids: list[str], off: bool = False) -> list[Outco
     """Set (or with off=True clear) processing.items_local on each Record.
 
     All Records are read and checked before any write. A `retry_cloud` Record that becomes `local` is `done`:
-    a local Record never keeps the retry flag.
+    a local Record never keeps the retry flag, nor the Todo-pass retry mark.
     """
     with writer_lock(archive):
         migrate.require_current_schema(archive, "local")
@@ -53,6 +53,7 @@ def set_local(archive: Archive, ids: list[str], off: bool = False) -> list[Outco
                 processing["items_local"] = True
                 if processing["items"] == "retry_cloud":
                     processing["items"] = "done"
+                processing.pop("todo_pass", None)  # a local Record gets no Todo pass (ADR 0008 H6)
                 status = "set"
             rec.validate_record(record)
             append_change(archive, {"at": _now(), "command": "local", "record": record["id"],
