@@ -113,6 +113,7 @@ During ordinary use, record the time from looking for a known moment to hearing 
 
 ## M6+ — Deferred enhancements, individually approved
 
+- Kodak USB-C phone import: plugging in the recorder starts the app's copy of new Originals to a location set up for sync. Plugging in is the only manual step in normal use. Allow up to an hour per batch. Prioritize reliable copies and visible failures.
 - Evidence-backed semantic relationships, portable accepted links and derived JSON Canvas views; generated canvases must not overwrite manually rearranged ones.
 - Reflective prompts and letters, user-authored goals/questions; optional grounded Q&A, no diagnosis, personality scoring or inferred failure from silence.
 - S24 as **secondary recorder** with automatic or manual encrypted transfer; UpCloud as optional temporary ciphertext relay; processing still on home PC; no remote AI assumed.
