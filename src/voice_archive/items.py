@@ -869,6 +869,7 @@ class _Run:
     cloud_down: bool = False
     pass_route: cloud_mod.CloudRoute | None = None  # set only with the cloud and the Todo pass both on
     pass_skip: frozenset[str] = frozenset()  # labelled clips: never in the Todo pass (ADR 0008 Q13, T1 Q2)
+    rerun: bool = False  # the Todo-pass re-run (T2): cloud notes2 only, no local fallback, the pass on every Record
 
 
 def run_items(archive: Archive, ids: list[str], again: bool, client, notice: Callable[[str], None] = print,
@@ -987,7 +988,7 @@ def _in_scope(record: dict, run: _Run) -> bool:
         return False
     if processing.get("todo_pass") == "retry" or "todo_pass" in (record.get("items_run") or {}):
         return True
-    return run.pass_route is not None and processing.get("items") == "pending"
+    return run.pass_route is not None and (processing.get("items") == "pending" or run.rerun)
 
 
 def pass_only_blocker(record: dict, pass_skip: frozenset[str] = frozenset()) -> str | None:
@@ -1000,7 +1001,8 @@ def pass_only_blocker(record: dict, pass_skip: frozenset[str] = frozenset()) -> 
         return "an Item has a decision; Items kept"
     if record["processing"].get("items_local") or record["id"] in pass_skip:
         return "not in the Todo pass"
-    if run.get("where") != "cloud":
+    no_model = run.get("text_quality") == "empty" and not entry["text"].strip()  # nothing to read (T2 Q14)
+    if run.get("where") != "cloud" and not no_model:
         return "Items are from the local model; retry mark kept"
     if run.get("transcription_id") != entry["id"]:
         return "a newer Transcription; run --again; retry mark kept"
@@ -1032,8 +1034,13 @@ def _merge_pass(baseline: list[dict], data: dict, entry: dict, list_words: list[
 _EMPTY = {"text_quality": "empty", "gist": "", "items": []}
 
 
-def _pass_only(archive: Archive, path, record: dict, run: _Run) -> Outcome:
-    """The retry of a failed pass on a `done` cloud Record: the pass chat only, added to the stored Items (Q3)."""
+def _pass_only(archive: Archive, path, record: dict, run: _Run, add_only: bool = False) -> Outcome:
+    """The pass chat only, added to the stored Items of a `done` cloud notes2 Record.
+
+    Two uses: the retry of a failed pass on a marked Record (T1 grilling Q3), and the add-only re-run (T2,
+    `add_only`) of a Record from before the switch, which has no mark and no pass result. Every stored Item
+    stays as it is. A failed add-only pass sets the retry mark (ADR 0008 Q10, T2 Q13); a failed retry keeps it.
+    """
     rec_id = record["id"]
     if run.pass_route is None:
         return Outcome(rec_id, "skipped", "Todo pass is off; retry mark kept")
@@ -1047,39 +1054,54 @@ def _pass_only(archive: Archive, path, record: dict, run: _Run) -> Outcome:
     entries = tuple(name_list.matching_entries(text, run.names)) if run.names and text.strip() else ()
     tokens = None
     data = _EMPTY
+    failed = False
     if text.strip():
         reply = _ask_cloud(run, rec_id, pass_messages(text, entries), run.pass_route, "Todo-pass")
-        if reply is None:
+        if reply is None and not add_only:
             return Outcome(rec_id, "pending", "Items kept", todo_pass="failed")
-        data, tokens = reply
+        if reply is None:
+            failed = True
+        else:
+            data, tokens = reply
     created_at = _now()
+    kept = "Record unchanged" if add_only else "retry mark kept"
     try:
         lock = lock_with_wait(archive, run.lock_wait, run.sleep, run.notice)
     except ArchiveError as exc:
-        return Outcome(rec_id, "pending", f"{exc}; Todo-pass answer dropped, retry mark kept")
+        return Outcome(rec_id, "pending", f"{exc}; Todo-pass answer dropped, {kept}")
     try:
         current = rec.load_record(path)
         why = pass_only_blocker(current, run.pass_skip)
-        if why is None and (current["processing"].get("items") != "done"
-                            or current["processing"].get("todo_pass") != "retry"
-                            or current.get("items_run") != record.get("items_run")):
+        if add_only:
+            same = rerun_group(current, run.pass_skip) == RERUN_ADD
+        else:
+            same = current["processing"].get("items") == "done" and current["processing"].get("todo_pass") == "retry"
+        if why is None and (not same or current.get("items_run") != record.get("items_run")):
             why = "Items run changed meanwhile; run again"
         if why:
             return Outcome(rec_id, "pending", f"{why} (changed meanwhile)")
-        merged, info = _merge_pass(current["derived_items"], data, entry, run.list_words, bool(entries),
-                                   run.pass_route, created_at)
-        current["derived_items"] = merged
-        current["items_run"]["todo_pass"] = info
-        del current["processing"]["todo_pass"]
+        change = {"at": created_at, "command": "items", "record": rec_id, "transcription": entry["id"]}
+        if failed:
+            current["processing"]["todo_pass"] = "retry"
+            change["todo_pass"] = "retry"
+        else:
+            merged, info = _merge_pass(current["derived_items"], data, entry, run.list_words, bool(entries),
+                                       run.pass_route, created_at)
+            current["derived_items"] = merged
+            current["items_run"]["todo_pass"] = info
+            current["processing"].pop("todo_pass", None)
+            change["todo_pass"] = {"added": info["added"], "dropped": info["dropped"]}
+        if add_only:
+            change["todo_rerun"] = RERUN_ADD
         rec.validate_record(current)
-        append_change(archive, {"at": created_at, "command": "items", "record": rec_id,
-                                "transcription": entry["id"], "todo_pass": {"added": info["added"],
-                                                                            "dropped": info["dropped"]}})
+        append_change(archive, change)
         atomic_write_bytes(path, dumps_json(current))
     except rec.RecordError as exc:
         return Outcome(rec_id, "error", f"{exc}; Todo-pass answer dropped")
     finally:
         lock.__exit__(None, None, None)
+    if failed:
+        return Outcome(rec_id, "pending", "Items kept", todo_pass="failed")
     run_info = current["items_run"]
     return Outcome(rec_id, "done", "todo pass only", run_info["model"], len(merged), run_info["dropped"], None,
                    run_info["where"], todo_pass="added", pass_added=info["added"], pass_dropped=info["dropped"],
@@ -1116,7 +1138,7 @@ def _one(archive: Archive, rec_id: str, run: _Run) -> Outcome:
         answer = None
         if try_cloud and not run.cloud_down:
             messages = build_messages(text, entries)
-            if run.cloud_only:
+            if run.cloud_only or run.rerun:
                 # Check changes made while preparing the request. The model runs outside the Archive lock.
                 try:
                     latest = rec.load_record(path)
@@ -1129,11 +1151,14 @@ def _one(archive: Archive, rec_id: str, run: _Run) -> Outcome:
             answer = _ask_cloud(run, rec_id, messages)
             if answer is not None:
                 if (previous_run.get("text_quality") == "good" and answer[0]["text_quality"] == "unclear"
-                        and (run.cloud_only or current_local)):
-                    return Outcome(rec_id, "pending", "cloud marked the Transcription unclear; existing local Items kept")
+                        and (run.cloud_only or run.rerun or current_local)):
+                    return Outcome(rec_id, "pending", "cloud marked the Transcription unclear; existing "
+                                   + ("Items kept" if run.rerun else "local Items kept"))
                 where, model, reasoning = "cloud", run.cloud.model, run.cloud.reasoning
                 temperature = cloud_mod.TEMPERATURE
         if answer is None:
+            if run.rerun:  # no local fallback in the re-run (T2 Q7): the Record stays as it was
+                return Outcome(rec_id, "pending", "cloud notes2 unavailable; existing Items kept")
             if run.cloud_only or (try_cloud and current_local):
                 return Outcome(rec_id, "pending", "cloud result unavailable; existing local Items kept")
             try:
@@ -1179,7 +1204,8 @@ def _one(archive: Archive, rec_id: str, run: _Run) -> Outcome:
             return Outcome(rec_id, "error" if run.cloud_only else "skipped", f"{why} (changed meanwhile)")
         if newest_transcription(current)["id"] != entry["id"]:
             return Outcome(rec_id, "pending", "a newer Transcription arrived meanwhile; run again", model)
-        if run.cloud_only and (current["processing"].get("items_local") or current.get("items_run") != previous_run):
+        if (run.cloud_only or run.rerun) and (current["processing"].get("items_local")
+                                              or current.get("items_run") != previous_run):
             return Outcome(rec_id, "pending", "Items run or local flag changed; existing Items kept")
         # A local answer while the switch is on gets the retry flag, unless the Record is `local` (ADR 0006 Q11).
         # An empty text needs no model, so it never waits for the cloud.
@@ -1202,6 +1228,8 @@ def _one(archive: Archive, rec_id: str, run: _Run) -> Outcome:
             change["todo_pass"] = {"added": pass_info["added"], "dropped": pass_info["dropped"]}
         elif mark:
             change["todo_pass"] = "retry"
+        if run.rerun:
+            change["todo_rerun"] = RERUN_FULL
         append_change(archive, change)
         atomic_write_bytes(path, dumps_json(current))
     except rec.RecordError as exc:
@@ -1213,6 +1241,118 @@ def _one(archive: Archive, rec_id: str, run: _Run) -> Outcome:
                    pass_added=pass_info["added"] if pass_info else 0,
                    pass_dropped=pass_info["dropped"] if pass_info else None, pass_tokens=pass_tokens)
 
+
+
+# ---- the Todo-pass re-run (ADR 0008 Q12-Q17, slice T2) ---------------------------------------------------------
+
+RERUN_ADD = "add-only"
+RERUN_FULL = "full re-run"
+# Every group, in print order. Only the first two send; each other group is skipped with its name as the reason.
+RERUN_GROUPS = (RERUN_ADD, RERUN_FULL, "no Items run", "labelled", "items_local", "decided", "in the pass",
+                "newer Transcription", "local notes2", "other prompt", "unreadable")
+
+
+def rerun_group(record: dict, pass_skip: frozenset[str]) -> str:
+    """The one re-run group of a Record (T2 grilling Q2, allow-list): the first rule that matches. Metadata only.
+
+    Add-only: a cloud `notes2` run (or an empty-text one) on the newest Transcription. Full re-run: a `notes` run
+    (ADR 0008 Q17).
+    Everything else is skipped, also a prompt the ADR does not name.
+    """
+    processing = record["processing"]
+    run = record.get("items_run")
+    entry = newest_transcription(record)
+    if not run or processing.get("items") not in ("done", "retry_cloud") or entry is None \
+            or processing.get("transcription") != "done":
+        return "no Items run"
+    if record["id"] in pass_skip:
+        return "labelled"
+    if processing.get("items_local"):
+        return "items_local"
+    if _decided(record):
+        return "decided"
+    if processing.get("todo_pass") == "retry" or "todo_pass" in run:
+        return "in the pass"
+    prompt = run.get("prompt")
+    if prompt == "notes2":
+        if run.get("transcription_id") != entry["id"]:
+            return "newer Transcription"
+        if run.get("text_quality") == "empty" and not entry["text"].strip() and processing.get("items") == "done":
+            return RERUN_ADD  # no model ran (stored as local): no send, an empty pass result (T2 Q14)
+        if run.get("where") != "cloud" or processing.get("items") != "done":
+            return "local notes2"
+        return RERUN_ADD
+    if prompt == "notes":
+        return RERUN_FULL
+    return "other prompt"
+
+
+def rerun_plan(archive: Archive, pass_skip: frozenset[str]) -> list[tuple[str, str]]:
+    """(id, group) for every Record file, in file order. Reads metadata only; writes nothing."""
+    plan = []
+    for path in rec.record_files(archive):
+        try:
+            record = rec.load_record(path)
+        except rec.RecordError:
+            plan.append((path.stem, "unreadable"))
+            continue
+        plan.append((record["id"], rerun_group(record, pass_skip)))
+    return plan
+
+
+def _no_local(payload: dict) -> dict:
+    raise ItemsError("the Todo-pass re-run has no local fallback")
+
+
+def run_todo_rerun(archive: Archive, plan: list[tuple[str, str]], cloud: cloud_mod.CloudRoute | None,
+                   notice: Callable[[str], None] = print, lock_wait: float = LOCK_WAIT_SECONDS,
+                   sleep: Callable[[float], None] = time.sleep, *, name_list_sha256: str | None = None,
+                   pass_skip: frozenset[str] = frozenset()) -> list[Outcome]:
+    """The Todo-pass re-run (ADR 0008 Q12-Q17, T2) on the add-only and full re-run Records of `plan`.
+
+    Add-only: the pass chat only; every stored Item stays. Full re-run: cloud notes2, then the pass; no local
+    fallback. Each Record is checked again before its send and under the lock. After a run-wide cloud failure the
+    rest of the Records are "not sent" and stay untouched. Needs the cloud route; the prompt guard runs first.
+    """
+    if cloud is None:
+        raise ArchiveError("the Todo-pass re-run needs cloud = true and todo_pass = true; nothing was sent")
+    todo_pass_mod.check_prompt()  # before the first send
+    pass_route = cloud_mod.todo_pass_route(cloud)
+    migrate.require_current_schema(archive, "items")
+    names = name_list.load(archive.root, notice=notice)
+    if name_list_sha256 is not None and (names is None or names.sha256 != name_list_sha256):
+        raise ArchiveError("Name list is missing or differs from the gate digest")
+    run = _Run(True, _no_local, notice, DEFAULT_MODEL, names, names.words() if names else None, lock_wait, sleep,
+               cloud, pass_route=pass_route, pass_skip=pass_skip, rerun=True)
+    outcomes = []
+    for rec_id, group in plan:
+        if group not in (RERUN_ADD, RERUN_FULL):
+            continue
+        try:
+            outcome = _rerun_one(archive, rec_id, group, run)
+        except OSError as exc:
+            outcome = Outcome(rec_id, "error", f"write failed: {exc}")
+        outcomes.append(outcome)
+        notice(outcome_line(outcome))
+    return outcomes
+
+
+def _rerun_one(archive: Archive, rec_id: str, group: str, run: _Run) -> Outcome:
+    if run.cloud_down:
+        return Outcome(rec_id, "not sent", "cloud down in this run; Record unchanged")
+    path = rec.find_record_path(archive, rec_id)
+    if path is None:
+        return Outcome(rec_id, "error", "no such Record")
+    try:
+        record = rec.load_record(path)
+    except rec.RecordError as exc:
+        return Outcome(rec_id, "error", str(exc))
+    now = rerun_group(record, run.pass_skip)
+    if now != group:
+        return Outcome(rec_id, "pending", f"now {now}; Record unchanged (changed meanwhile)")
+    if group == RERUN_ADD:
+        return _pass_only(archive, path, record, run, add_only=True)
+    return _one(archive, rec_id, run)
 
 def _clock(seconds: float) -> str:
     whole = int(seconds)

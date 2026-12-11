@@ -429,6 +429,10 @@ def cmd_items(args: argparse.Namespace) -> int:
 
     The cloud is used only when items.toml says `cloud = true`; no flag turns it on (plan Q3).
     """
+    if args.todo_rerun:
+        return _todo_rerun(args)
+    if args.dry_run:
+        raise arch.ArchiveError("--dry-run works only with --todo-rerun")
     if args.pending == bool(args.again):
         raise arch.ArchiveError("use exactly one of --pending or --again")
     if args.again and bool(args.ids) == args.all:
@@ -500,6 +504,70 @@ def cmd_items(args: argparse.Namespace) -> int:
         print(f"{pass_failed} Todo pass failed: retry mark set; run va items --pending again later")
     print(backup_log.status_line(archive, backup.configured_repo()))
     return 1 if counts.get("pending") or counts.get("error") or pass_failed else 0
+
+
+def _group_counts(plan: list[tuple[str, str]]) -> str:
+    counts = {group: 0 for group in items.RERUN_GROUPS}
+    for _, group in plan:
+        counts[group] += 1
+    sends = ", ".join(f"{group} {counts[group]}" for group in items.RERUN_GROUPS[:2])
+    skips = ", ".join(f"{group} {counts[group]}" for group in items.RERUN_GROUPS[2:])
+    return f"{len(plan)} Record(s): {sends}; skipped: {skips}"
+
+
+def _todo_rerun(args: argparse.Namespace) -> int:
+    """The Todo-pass re-run (ADR 0008 Q12-Q17, slice T2): `va items --todo-rerun [--dry-run]`. Ids and counts only.
+
+    The dry run needs no switch, sends nothing and writes nothing. The run needs cloud = true and todo_pass = true.
+    """
+    if args.pending or args.again or args.ids or args.all or args.limit is not None \
+            or args.keep_unread_before is not None or args.cloud_only:
+        raise arch.ArchiveError("--todo-rerun takes no Record ids and no --pending, --again, --all, --limit, "
+                                "--keep-unread-before or --cloud-only")
+    archive = arch.open_archive(_require_root(args))
+    migrate.require_current_schema(archive, "items")
+    config = cloud.load_config()
+    todo_pass.check_prompt()  # before any send; also in the dry run
+    skip = _todo_pass_skip(archive)
+    plan = items.rerun_plan(archive, skip)
+    unreadable = sum(1 for _, group in plan if group == "unreadable")
+    if args.dry_run:
+        print("Todo-pass re-run, dry run: nothing sent, nothing written")
+        print(f"items.toml: cloud = {str(config.cloud).lower()}, todo_pass = {str(config.todo_pass).lower()}")
+        for rec_id, group in plan:
+            print(f"{rec_id}  {group}")
+        print(_group_counts(plan))
+        return 1 if unreadable else 0
+    if not (config.cloud and config.todo_pass):
+        raise arch.ArchiveError("--todo-rerun needs cloud = true and todo_pass = true in items.toml; nothing was sent")
+    route = cloud.route(config)  # key and send-log checks before any send (exit 2)
+    if backup_log.last_good_backup(archive.root, backup.configured_repo()) is None:
+        print(backup.NOT_PROTECTED)
+    print(_group_counts(plan))
+    sending = sum(1 for _, group in plan if group in items.RERUN_GROUPS[:2])
+    print(f"{sending} Record(s) to send: cloud {route.model} (reasoning {route.reasoning}) for notes2; "
+          f"Todo pass {todo_pass.MODEL} (reasoning {todo_pass.REASONING}); no local fallback; "
+          f"each send is logged in {route.log_path}", flush=True)
+    try:
+        outcomes = items.run_todo_rerun(archive, plan, route, notice=lambda line: print(line, flush=True),
+                                        name_list_sha256=args.name_list_sha256,
+                                        pass_skip=skip)
+    except KeyboardInterrupt:
+        print("interrupted: the current Record is left as it was")
+        print(backup_log.status_line(archive, backup.configured_repo()))
+        return 130
+    counts: dict[str, int] = {}
+    for item in outcomes:
+        counts[item.status] = counts.get(item.status, 0) + 1
+    pass_failed = sum(1 for item in outcomes if item.todo_pass == "failed")
+    print(", ".join(f"{n} {status}" for status, n in sorted(counts.items())) or "nothing to do")
+    if pass_failed:
+        print(f"{pass_failed} Todo pass failed: retry mark set; run va items --pending later")
+    if counts.get("not sent"):
+        print(f"{counts['not sent']} not sent: run va items --todo-rerun again")
+    print(backup_log.status_line(archive, backup.configured_repo()))
+    failed = counts.get("pending") or counts.get("error") or counts.get("not sent") or pass_failed or unreadable
+    return 1 if failed else 0
 
 
 def cmd_local(args: argparse.Namespace) -> int:
@@ -717,6 +785,10 @@ def build_parser() -> argparse.ArgumentParser:
     itm.add_argument("--keep-unread-before", type=_date, metavar="DATE",
                      help="with --pending: keep older unread Records available for a holdout")
     itm.add_argument("--name-list-sha256", metavar="H", help="require the Name list with this SHA-256 before Items run")
+    itm.add_argument("--todo-rerun", action="store_true",
+                     help="the one Todo-pass re-run of Records with Items (ADR 0008): add-only on cloud notes2, "
+                          "notes2 and the pass on notes; needs cloud = true and todo_pass = true")
+    itm.add_argument("--dry-run", action="store_true", help="with --todo-rerun: print ids and groups, send nothing")
     itm.set_defaults(func=cmd_items)
 
     dec = sub.add_parser("decide", help="accept, edit, dismiss or reopen one Item (ADR 0007); prints no text")
