@@ -1,6 +1,6 @@
 # Extraction quality round: topics, Summary lines and Items (plan, 2026-12-11)
 
-Status: **DRAFT.** Docs only. No send, no prompt change, no Label change, no Archive write, no text read. The owner grilling comes before any ADR amendment. Follows the closed LLM trial round (`docs/plans/2026-12-11-llm-trial-round.md`, ADR 0005 (ah)). The fresh holdout (Round 2) stays sealed. Tuning clips only.
+Status: **GRILLED 2026-12-11** (owner "yes" to Q1-Q9 and to the summary; answers at the end). Next: ADR 0005 (ai), PROPOSED. Docs only so far: no send, no prompt change, no Label change, no Archive write. One owner-approved bounded text read (Q6). The owner grilling comes before any ADR amendment. Follows the closed LLM trial round (`docs/plans/2026-12-11-llm-trial-round.md`, ADR 0005 (ah)). The fresh holdout (Round 2) stays sealed. Tuning clips only.
 
 ## Goal and scope
 
@@ -41,7 +41,7 @@ Method. A scratch script replays the 11 saved `m4-todo-vague` folders and the ol
 
 - Concentration: 2 long clips hold 147 of the 319 (46%). The 8 clips with no Todo Label add about 12 false additions per run.
 - Stability: clusters by overlap across the 11 runs. 56 false additions (18%) occur in 1 run only. 161 (50%) occur in 6-11 runs. Voting cannot remove the stable half.
-- 11 clusters occur in 8 or more runs and in 4 or more of the 5 model arms. They are the strongest label-question signal (every model returns a Todo there; no Label).
+- 11 clusters occur in 8 or more runs; 10 of them also in 4 or more of the 5 model arms (C65: 3 arms; corrected in the grilling). They were taken as the strongest label-question signal; the Q6 read found only 1 Label question among them (answers below).
 - `unsure`: 88 of 319 false additions, 31 of 261 added hits.
 
 **Misses (Todo Labels not hit by a Todo), 11 runs x 31 Labels = 341.** About 262 hits (the simple count; the scorer's one-to-one match gives 258). Misses: type 50 (a baseline Memo or Memory covers the Label, no Todo does), none 17, Todo overlaps under 50%: 12. 16 Labels are hit in all 11 runs; 2 are never hit.
@@ -63,7 +63,8 @@ Scored with the existing scorer on the saved runs. Means per arm (GLM-5.3 = 4 ru
 | Cross-model 2-of-3 (GLM + Opus + Gemma) | 22.8 [22-23] / 57.8% / 13.5 [9-18]; 22 of 24 pass | - | works; 3 sends, two outside hosts |
 | Widen Span to the sentence | 23.2 / 55.8% / 17.5 | 26.0 / 58.3% / 18.0 | small gain |
 | Widen to the sentence + overlap dedup | 22.0 / 54.5% / 17.5 | 25.3 / 56.6% / 17.0 (PASS) | small gain |
-| Widen to an overlapping baseline Item | 25.2 / 59.7% / 14.2 (PASS) | 28.0 / 62.8% / 14.0 (PASS) | **a re-type in disguise**: about 24 added Todos per GLM run copy a baseline Memo or Memory Span |
+| Widen to an overlapping baseline Item | 25.2 / 59.7% / 14.2 (PASS) | 28.0 / 62.8% / 14.0 (PASS) | **a re-type in disguise**: about 24 added Todos per GLM run copy a baseline Memo or Memory Span; both Items stay |
+| Re-type, exact (drop the added Todo, re-type the overlapping baseline Memo; grilling Q7) | 21.2 [20-22] / 47.4% / 15.2; 1 of 4 runs pass | 24.0 / 51.0% / 15.3; 3 of 3 pass | **rejected for GLM**: one long re-typed Memo hits only one Todo Label. Memo+Memory: GLM 21.2 / 48.8% / 13.2 |
 | Sentence widening + GLM 2-of-2 | 21.4 [20-22] / 58.9% / 11.0; 7 of 12 pass | - | recall falls |
 | Drop `unsure` added Todos | 21.2 / 55.4% / 15.2 | 19.7 / 60.4% / 9.0 | recall falls |
 | Per-clip cap (2, 3, 4, 6, or 1 per 500 characters + 1) | 10-15 / ~52% / 8-16 | 11-17 / ~52% / 12-17 | **rejected**: the dense clip loses its Todos |
@@ -107,7 +108,7 @@ All effects are hypotheses from the offline replay. Order: no send first, Privat
 1. **Owner decisions on the measures (Step 4).** No send, no cost. It may change what "pass" means. Any new rule is fixed before the next run.
 2. **Bounded local read** of the 11 stable clusters and the 5 Labels with most type misses (owner approval in chat; ids and classes only out). No send. Splits "isolated" into model, ASR and label question. Decides between a prompt change and a Label review.
 3. **GLM-5.3 self-consistency 2-of-2, fixed rule** (Privatemode, no new host). Expected R about 22, P about 58%, FA about 12; 9 of 12 offline pairs pass. Cost: 2 fresh runs, 40 chats, under EUR 0.10. Risk: recall sits at the mark.
-4. **Memo-to-Todo re-type rule** (post-processing): when an added Todo overlaps a baseline Memo, re-type that Memo instead of adding a Todo. Offline proxy: GLM-5.3 25.2 / 59.7% / 14.2. No send. Needs the vague-Todo decision first (step 4).
+4. **Memo-to-Todo re-type rule** (post-processing): when an added Todo overlaps a baseline Memo, re-type that Memo instead of adding a Todo. ~~Offline proxy: GLM-5.3 25.2 / 59.7% / 14.2~~ (that number was the widen rule, which keeps both Items). The exact rule gives GLM-5.3 21.2 / 47.4% / 15.2 (grilling Q7): **dropped for GLM**.
 5. **Sentence widening of added Spans** (post-processing). Small gain (GLM FA 19.0 to 17.5). No send. Cheap to combine with 3 or 4.
 6. **Cross-model 2-of-3 vote** (GLM-5.3 + Opus 5.5 + Gemma 4 31B). 22 of 24 offline combinations pass. Cost: 3 sends per clip, two on OpenRouter ZDR (ADR 0006 amendment). Below 3 on privacy cost.
 7. **Verify pass with a verifier of another family** (for example GLM-5.3 extracts, Gemma 4 31B keeps or drops each added Todo). Research: best precision evidence, with a recall cost. Cost: +1 send per clip, an outside host unless the verifier is on Privatemode.
@@ -126,3 +127,17 @@ Dropped: per-clip caps, drop `unsure`, soft-word filters, dropping added Todos o
 ## Open questions for the grilling
 
 Q1 the output mapping; Q2 the match rule; Q3 vague Todos in the automatic list; Q4 false additions as a rate or as Todos shown; Q5 fragments; Q6 the bounded read; Q7 the first send experiment; Q8 a Gist measure; Q9 Memory recall work. One question at a time, each with a recommendation.
+
+## Grilling answers (owner, 2026-12-11)
+
+The owner said "yes" to each recommendation and to the final summary. One question at a time.
+
+- **Q1 Mapping.** Topics = Gist, summaries = Summary line, Items = Item. Priority: Todo, then Memory, then Summary line, then Gist. A prose summary of a whole Record is out of scope (a new feature, its own ADR).
+- **Q2 Match rule.** The gate keeps the (u) Q4 rule (50% of the Label Span). `va score` adds secondary lines: the relaxed rule (50% of the shorter Span) and a duplicate count (several Items on one Label). Reason: with the current marks the relaxed rule passes every set-up, also the old prompt; a gate change after this data would follow the result.
+- **Q3 Vague Todos.** They stay in the gate and in the automatic Todo list. An explicit-only gate has 9 Labels, under the Q17 floor of 10, so it could not pass on tuning. A "maybe" lane comes only after the round, with its own ADR, if vague Todos turn out to be the main review work.
+- **Q4 False additions.** The gate keeps "17 or fewer" on the 20 tuning clips. Secondary lines: false additions per recorded minute, Todos shown, and Todos shown with no Todo Label. The holdout amendment states the mark as a rate: 17 / 131.6 min = 0.129 per minute (tuning minutes from the last Whisper segment end per clip; `audio.duration_seconds` is empty).
+- **Q5 Fragments.** A secondary line counts added Todos that overlap a Todo Label by less than 50%. No gate change. Sentence widening stays a later post-processing idea.
+- **Q6 Bounded read.** Done in the session (Opus 5.5), tuning clips only; text not stored. The 11 stable clusters: span boundary (inside a Todo Label, model Span shorter) 4; model (present action or play with a child) 4; ASR (garbled code-switched text) 2; Label question 1 (two Label Spans of 6 and 18 characters miss the intention). The 5 type-miss Labels: span boundary 3 (the Label holds a context sentence or a garbled lead-in, or the model splits two sentences); vague Todo against Memo 2. Reading: a Label review is not the main lever; Span length and child-scene talk are.
+- **Q7 First send.** One pass route: GLM-5.3 `low` on Privatemode, 2 fresh runs, a 2-of-2 vote, the four (ah) marks on the voted set. Everything else is a secondary line. The exact re-type rule failed offline for GLM (Step 2 table). On a fail, the next round is a prompt plan for Span length and child-scene talk, before any new host.
+- **Q8 Gist.** No measure in this round. The gap is recorded.
+- **Q9 Memory.** Offline, no text. Of the 16 missed Memory Labels, 15 have no Item near them and 1 is covered by a Memo. 14 of the 15 sit in 4 long clips (991-8 524 characters) that the baseline `notes2` model marked `unclear` as a whole (no Items). These 4 have the lowest Whisper confidence of the long clips: median segment logprob -0.38 to -0.54, against -0.13 to -0.31 for long clips marked good. The cause is ASR quality plus a whole-clip refusal, not type or Span length. In the GLM-5.3 runs, an added Todo sits on a baseline Memory 1-3 times per run, and no Memory typed hit is lost. Memory work goes to a later round (hypothesis to test then: a long text is never `unclear` as a whole).

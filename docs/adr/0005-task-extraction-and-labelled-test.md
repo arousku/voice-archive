@@ -694,3 +694,20 @@ Goal: find a model that, with the scope prompt, meets all four marks on the 20 t
 - **One set-up per arm.** No prompt or setting change after the first send of an arm.
 - **Cost (estimate).** One run is about 28 500 input and 3 200 output tokens plus reasoning. Per 1M tokens: GLM-5.3 €1.55 / €5.74; Gemma 4 31B (Bedrock) $0.14 / $0.40; Claude Opus 5.5 $4 / $20; GPT-6.1 Sol $2 / $10. All 12 runs: under about $2.
 - **After.** A pass: the holdout amendment for the sealed Round 2 clips, with the same arm and the same rule shape, before any adoption ADR. No pass after arm 4: the round ends and goes to the owner.
+
+### Amendment 2026-12-11 (ai): GLM-5.3 2-of-2 vote for the M4 separate Todo pass (extraction quality round)
+
+Status: **PROPOSED** (needs the owner's "approved"). Source: owner grilling Q1-Q9 on 2026-12-11 (plan `docs/plans/2026-12-11-extraction-quality-round.md`, "Grilling answers"; LOG). It follows (ah), where no arm passed. Offline evidence (hypothesis, chosen after the runs): on the 4 saved GLM-5.3 runs, a 2-of-2 vote gives recall 22.2 [21-23], precision 58.2%, false additions 12.4 [8-17], and 9 of 12 ordered run pairs pass.
+
+Goal: one fixed set-up that meets all four marks on the 20 tuning clips. A pass opens the holdout amendment only; it switches nothing.
+
+- **Set-up.** As (ah) arm 1: Privatemode `glm-5.3`, reasoning `low`, temperature 0.2, attestation, prompt `m4-todo-vague` (SHA-256 `4f1d8156…`), Name list `e5d7332e…`, literal-Span rule, Items checks, merge and scorer unchanged.
+- **Runs.** 2 fresh runs, each in its own trial folder (`run --test-only`, 20 former test clips, 20 chats per run). Run 1 is the first run made; its folder goes to the LOG before run 2 starts. At most 50 chat requests in all. Round 2 (holdout) is not touched.
+- **Vote rule, fixed now.** k = 2, n = 2. An added Todo of run 1 is kept when run 2 has an added Todo in the same clip whose Span shares at least one character with it (positions as the scorer finds them). Kept Items keep the Span, Summary line and fields of run 1. Baseline Items stay as they are. New code in `scripts/todo_pass_trial.py` (a `vote` step on two folders), with tests on synthetic data, in its own slice before the send.
+- **Pass rule, fixed now (all four, on the voted set).** All-Todo recall (typed) 22/31 or more; precision 50% or more over all Items of the voted set; false additions (kept added Todos with no Label) 17 or fewer; date flags 0. Labels `labels/test.jsonl`, SHA-256 `832ac8f58d2c6d84f32af9b0d9a1f756022e9df40b01b69377ebca8c9252fb06`. Counts and ids only.
+- **Secondary lines (no effect on the verdict; grilling Q2, Q4, Q5, Q9).** Each run alone; hits under the relaxed rule (50% of the shorter Span) and a duplicate count; false additions per recorded minute; Todos shown and Todos shown with no Todo Label; fragments (added Todos that overlap a Todo Label by less than 50%); Memory and Memo typed hits. The match rule of (u) Q4 stays the gate rule.
+- **Chat failures.** As (af) and (ah) arm 1: a kept baseline is re-sent once; a verdict needs `chat_failed_clips` empty in both runs; an attestation stop resumes on the same folder.
+- **One set-up.** No prompt, setting or vote-rule change after the first send. No third run and no second pair to pass.
+- **Cost (estimate).** About 57 000 input and 6 400 output tokens plus reasoning: well under EUR 0.10.
+- **After.** A pass: the holdout amendment for the sealed Round 2 clips, with the same set-up and vote, and the false-addition mark as a rate: 17 / 131.6 tuning minutes = 0.129 per recorded minute (grilling Q4). A fail: the round ends; the next round is a prompt plan for Span length and child-scene talk (grilling Q6, Q7), before any new host.
+- **Not in this amendment.** No Gist measure (grilling Q8). No Memory work (grilling Q9: 14 of 22 Memory Labels sit in 4 long clips that `notes2` marks `unclear` as a whole). No Label change (grilling Q6: 1 Label question in 16 places read).
