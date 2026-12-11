@@ -1,6 +1,6 @@
 # LLM trial round for the M4 Todo pass (plan, 2026-12-11)
 
-Status: **DRAFT**, grilled 2026-12-11 (owner accepted Q1-Q10, "yes"). Step 0 done 2026-12-11 (text read locally, nothing sent); step 0b done 2026-12-11 (ebd44c3); no run under this plan yet. Each step below needs the owner's go; a send needs an approved amendment (Records).
+Status: **DRAFT**, grilled 2026-12-11 (owner accepted Q1-Q10, "yes"). Step 0 done 2026-12-11 (text read locally, nothing sent); step 0b done 2026-12-11 (ebd44c3); step 0c done 2026-12-11 (skip rule fires); no run under this plan yet. Each step below needs the owner's go; a send needs an approved amendment (Records).
 
 ## Goal
 
@@ -46,9 +46,13 @@ Owner approved a local read under the step 0 rules (text read locally, nothing s
 
 - **Skip rule, fixed before the read (Q7).** If fewer than 4 of the 13 are class "model", recall cannot reach 22 by a model alone: no model arm runs, and the round goes back to the owner after step 0d.
 
+**Result (2026-12-11, LOG; owner grilling Q1-Q3 of 2026-12-11): skip rule fires, no model arm runs.** No text read: the classes come from the Labels and the replay only, so the approved read was not used. New class **prompt scope**: a vague Todo, which the explicit-only prompt excludes; it does not count as "model". 13 misses: prompt scope 11 (all vague), type 1 (the step 0 model miss: the redo Span holds the 648a Span, and a non-Todo Item now covers it), unread 1 (explicit, new in the redo, no covering Item; counted as "model", worst case). Model at most 1 of 13. 18 false additions: 16 keep their step 0 class; 2 are label questions (they hit 648a Labels that the redo dropped). Table `<State root>/m4-todo-only-hmk5miv0/step0c-classes.tsv` (mode 600).
+
 ## Step 0d: one prompt arm for child talk (Q3, Q8)
 
-One new rule in the separate-pass prompt: an action done now, with or for the child, is not a Todo. Written from made-up examples only, fixed before any run. Run on GLM-5.3-Flash, reasoning `none` (no new model), the rest as "Fixed for every arm". Scored like an arm (pass = the four marks).
+One new rule in the separate-pass prompt: an action done now, with or for the child, is not a Todo. Written from made-up examples only, fixed before any run. Run on GLM-5.3-Flash, reasoning `none` (no new model), the rest as "Fixed for every arm". Scored like an arm (pass = the four marks). It sends the 20 former test clips only (`--test-only`, added in the step 0d slice; owner grilling Q5).
+
+- **A pass is unlikely (recorded before the run, owner grilling Q4).** The prompt asks for explicit Todos only, and 11 of the 13 misses are vague; the expected recall is at most about 20/31. Step 0d mainly tests whether the child-talk rule cuts false additions. A scope rule ("also return vague Todos") goes back to the owner as its own decision after step 0d.
 
 - **Win rule (Q8).** The new prompt wins when it gives fewer than 18 false additions and all-Todo recall 18/31 or more. The model arms then use the new prompt; otherwise the old prompt `a75c2813…`. The two prompts are never mixed across model arms.
 - A pass here goes to the holdout amendment, as for any arm (Q9).
