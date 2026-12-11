@@ -551,9 +551,12 @@ def cmd_reading(args: argparse.Namespace) -> int:
 
 
 def cmd_sample(args: argparse.Namespace) -> int:
-    """Picks the 30 clips of the labelled test from Record metadata; prints counts and ids only."""
+    """Picks the 30 clips of the labelled test (--test-only: the 19 Round 2 clips) from Record metadata; prints
+    counts and ids only."""
     archive = arch.open_archive(_require_root(args))
-    plan = sampling.build_plan(archive, args.seed)
+    if args.seed is None:
+        args.seed = sampling.ROUND_2_SEED if args.test_only else sampling.ROUND_1_SEED
+    plan = sampling.build_plan(archive, args.seed, test_only=args.test_only)
     for line in sampling.report_lines(plan):
         print(line)
     if args.dry_run:
@@ -743,10 +746,14 @@ def build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--clean", action="store_true", help="delete the reading folder and its audio copies")
     rd.set_defaults(func=cmd_reading)
 
-    sm = sub.add_parser("sample", help="pick the 30 clips of the labelled test from Record metadata and freeze "
+    sm = sub.add_parser("sample", help="pick the 30 clips (19 with --test-only) of the labelled test from Record "
+                                       "metadata and freeze "
                                        "them in <Archive root>/labels/sample.jsonl (counts and ids only)")
     _archive_arg(sm)
-    sm.add_argument("--seed", type=int, default=0, help="seed (default 0; same seed, same clips)")
+    sm.add_argument("--seed", type=int, default=None,
+                    help="seed (default 0, or 2 with --test-only; same seed, same clips)")
+    sm.add_argument("--test-only", action="store_true",
+                    help="Round 2 (ADR 0005 (ak)): 19 test clips only, short 4, medium 3, long 12, seed 2 only")
     sm.add_argument("--dry-run", action="store_true", help="show the choice and the counts, write nothing")
     sm.add_argument("--force", action="store_true",
                     help="replace an existing sample.jsonl (refused while other label files exist)")

@@ -219,6 +219,95 @@ class PoolTests(SampleBase):
         self.assertIn("cannot fill the short group: need 7, found 6", err)
 
 
+class TestOnlyTests(SampleBase):
+    """Round 2 (ADR 0005 (ak) H1, build-chain step 2): 19 test clips, short 4, medium 3, long 12, seed 2 only.
+    Numbers written by hand from the ADR; the seeded order is computed here with hashlib, not by `sampling`."""
+
+    def test_the_test_only_quotas_and_seed_are_the_owner_numbers(self):
+        self.assertEqual({name: sampling.TEST_ONLY_QUOTAS[name] for name in ("short", "medium", "long")},
+                         {"short": (0, 4), "medium": (0, 3), "long": (0, 12)})
+        self.assertEqual(sampling.ROUND_2_SEED, 2)
+        self.assertEqual(sampling.QUOTAS, {"short": (2, 5), "medium": (2, 3), "long": (6, 12)})  # round 1 kept
+
+    def test_all_four_short_clips_and_the_seeded_medium_and_long_clips_go_to_test(self):
+        self.fill(short=4, medium=9, long=20)
+        ids = {}
+        for path in records.record_files(self.archive):
+            r = json.loads(path.read_text(encoding="utf-8"))
+            ids.setdefault(sampling.length_group(r["audio"]["duration_seconds"]), []).append(r["id"])
+        def seeded(name, n):
+            return sorted(ids[name], key=lambda i: hashlib.sha256(f"2:{i}".encode()).hexdigest())[:n]
+        # The file order would give other clips: the fixture tells the seeded order from the file order.
+        self.assertNotEqual(set(seeded("long", 12)), set(ids["long"][:12]))
+        self.assertNotEqual(set(seeded("medium", 3)), set(ids["medium"][:3]))
+        code, out, err = self.sample("--test-only")
+        self.assertEqual((code, err), (0, ""))
+        lines = self.lines()
+        self.assertEqual(len(lines), 19)
+        self.assertEqual({x["group"] for x in lines}, {"test"})
+        self.assertEqual({x["seed"] for x in lines}, {2})
+        by_group = lambda name: sorted(x["id"] for x in lines if x["length_group"] == name)  # noqa: E731
+        self.assertEqual(by_group("short"), sorted(ids["short"]))
+        self.assertEqual(by_group("medium"), sorted(seeded("medium", 3)))
+        self.assertEqual(by_group("long"), sorted(seeded("long", 12)))
+        self.assertIn("development: short 0, medium 0, long 0", out)
+        self.assertIn("test: short 4, medium 3, long 12", out)
+        self.assertNotIn(MARKER, out)
+
+    def test_three_short_clips_stop_the_run_and_nothing_is_borrowed(self):
+        self.fill(short=3, medium=30, long=20)
+        before = self.snapshot(self.root)
+        code, _, err = self.sample("--test-only")
+        self.assertEqual(code, 2)
+        self.assertIn("cannot fill the short group: need 4, found 3", err)
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.snapshot(self.root), before)
+
+    def test_a_long_group_of_eleven_stops_the_run(self):
+        self.fill(short=10, medium=10, long=11)
+        code, _, err = self.sample("--test-only", "--dry-run")
+        self.assertEqual(code, 2)
+        self.assertIn("cannot fill the long group: need 12, found 11", err)
+
+    def test_only_the_fixed_round_2_seed_is_accepted(self):
+        self.fill()
+        before = self.snapshot(self.root)
+        for seed in ("0", "1", "3"):
+            code, _, err = self.sample("--test-only", "--seed", seed)
+            self.assertEqual(code, 2)
+            self.assertIn("fixed Round 2 seed 2", err)
+        self.assertEqual(self.snapshot(self.root), before)
+        with self.assertRaises(ArchiveError):
+            sampling.build_plan(self.archive, 0, test_only=True)
+        self.assertEqual(self.sample("--test-only", "--seed", "2")[0], 0)
+        first = self.target.read_bytes()
+        self.assertEqual(self.sample("--test-only", "--force")[0], 0)
+        self.assertEqual(self.target.read_bytes(), first)
+
+    def test_the_default_run_keeps_seed_0_and_thirty_clips(self):
+        self.fill()
+        self.assertEqual(self.sample()[0], 0)
+        lines = self.lines()
+        self.assertEqual((len(lines), {x["seed"] for x in lines}), (30, {0}))
+        self.assertEqual(sum(x["group"] == "development" for x in lines), 10)
+
+    def test_the_pool_rule_leaves_out_listed_ids_and_read_records(self):
+        # 6 short clips: one in excluded.txt, one with an Items run; exactly the other 4 must be chosen.
+        short = [self.add(2.0 + i) for i in range(5)]
+        read = self.add(9.0, items=True)
+        self.exclude(short[0])
+        self.fill(short=0)
+        before = self.snapshot(self.root)
+        code, out, _ = self.sample("--test-only", "--dry-run")
+        self.assertEqual(code, 0)
+        self.assertIn("Dry run: nothing written.", out)
+        self.assertIn("chosen: 19 clips", out)
+        self.assertEqual(self.snapshot(self.root), before)
+        chosen = {row.split()[0] for row in out.splitlines() if row.startswith("rec-") and " short " in row}
+        self.assertEqual(chosen, set(short[1:]))
+        self.assertNotIn(read, out)
+
+
 class NoCapTests(SampleBase):
     def test_long_walk_clips_are_not_capped(self):
         # 18 walk clips of 1800 s: 9 hours of long audio. The old 2-hour cap would refuse; now all fit.

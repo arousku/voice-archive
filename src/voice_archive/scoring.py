@@ -162,7 +162,10 @@ def _extraction_mark(engine: str, clip_count: int, explicit: dict, todos: dict, 
 
 
 def _count_clip(clip: labels.ValidatedClip, engine: str, report: dict, todos: dict,
-                recorded_lags: list[float], imported_lags: list[float], tasks: list[dict] | None) -> None:
+                recorded_lags: list[float], imported_lags: list[float], tasks: list[dict] | None, *,
+                covers=None) -> None:
+    """Count one clip. `covers` replaces the match rule for a trial's secondary lines only; the gate uses _covers."""
+    covers = covers or _covers
     record = clip.record
     rec_id = record["id"]
     entry = record["transcriptions"][-1]
@@ -195,7 +198,7 @@ def _count_clip(clip: labels.ValidatedClip, engine: str, report: dict, todos: di
         item_id = {"record_id": rec_id, "item_id": item["id"]}
         hit = []
         for number, (label, span) in enumerate(zip(clip.labels, label_ranges, strict=True)):
-            if _covers(position, span):
+            if covers(position, span):
                 hit.append(label)
                 covered.add(number)
                 if label["type"] == item["type"]:

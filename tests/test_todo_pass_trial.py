@@ -105,6 +105,32 @@ class Pieces(ArchiveTestCase):
         self.assertNotIn("{", rule)
         self.assertNotIn("}", rule)
 
+    def test_span_child_prompt_is_the_vague_prompt_with_two_replaces(self):
+        old, new = trial.PROMPTS["m4-todo-vague"], trial.PROMPTS["m4-todo-span-child"]
+        # The older prompts keep their digests (the trial folders and the LOG name them).
+        for name, digest in (("m4-todo-only", PROMPT_SHA256), ("m4-todo-only-child", CHILD_SHA256),
+                             ("m4-todo-vague", VAGUE_SHA256)):
+            self.assertEqual(hashlib.sha256(trial.PROMPTS[name].encode("utf-8")).hexdigest(), digest)
+        self.assertNotEqual(hashlib.sha256(new.encode("utf-8")).hexdigest(), VAGUE_SHA256)
+        self.assertNotIn("identifies the individual action", new)
+        # Undo rule C: the inserted paragraph sits between the vague rule and the question sentence.
+        end, question = 'keep the soft word (for example "maybe").\n', "A question that only asks for information"
+        head, tail = new.split(end)
+        scene, rest = tail.split(question)
+        self.assertTrue(scene.startswith("An action done now, with or for a child, is not a Todo, also when"))
+        self.assertIn('"maybe we build a tower now"', scene)
+        self.assertTrue(scene.endswith('such as "tomorrow I take the child to the pool".\n'))
+        # Undo rule S: the old clause comes back in its place.
+        span_start, span_end = "that holds the whole Todo:", "Never join two different Todos in one span."
+        before, after = rest.split(span_start)
+        rule, after = after.split(span_end)
+        self.assertIn("A list entry is the exception: its\nspan is the entry alone.", rule)
+        undone = head + end + question + before + "that identifies the individual action or list entry." + after
+        self.assertEqual(undone, old)
+        for text in (scene, rule):
+            self.assertNotIn("{", text)
+            self.assertNotIn("}", text)
+
     def test_messages_are_built_as_items_builds_them(self):
         text = f"{MARKER} will paint the fence."
         for entries in ((), NAMES.entries):
@@ -287,8 +313,10 @@ class OpenRouterRoute(ArchiveTestCase):
         self.assertEqual(answer, {"provider": "Google"})
 
 
-class RunAndReplay(LabelsBase):
-    """A 10 + 20 clip tuning cohort, a fake helper, then the offline replay on hand-written Labels."""
+class TrialBase(LabelsBase):
+    """A sample of DEV development clips and 3 + HELLO test clips, a fake helper and hand-written Labels."""
+
+    DEV, HELLO = 10, 17  # the Round 1 Tuning clips: 10 + 20
 
     T0 = f"{MARKER} said: buy milk. Paint the fence. We played cards. Nice weather."
     T1 = f"{MARKER} will call the plumber. Call the plumber!"
@@ -300,9 +328,9 @@ class RunAndReplay(LabelsBase):
         path = name_list.path_in(self.root)
         path.write_bytes(NAME_FILE)
         os.chmod(path, 0o600)
-        self.dev = [self.add((f"{MARKER} dev {n}.",)) for n in range(10)]
+        self.dev = [self.add((f"{MARKER} dev {n}.",)) for n in range(self.DEV)]
         self.test = [self.add((text,)) for text in (self.T0, self.T1, self.T2)]
-        self.test += [self.add((f"{MARKER} hello {n}.",)) for n in range(17)]
+        self.test += [self.add((f"{MARKER} hello {n}.",)) for n in range(self.HELLO)]
         self.store(self.test[0], [saved(1, "We played cards.", "memory"), saved(2, "Paint the fence", "memo")])
         self.store(self.test[1], [saved(1, "call the plumber")])
         self.store(self.test[2], [saved(1, "sweep the floor")])
@@ -357,6 +385,57 @@ class RunAndReplay(LabelsBase):
     def trial_folder(self):
         [folder] = [path for path in self.state.iterdir() if path.name.startswith("m4-todo-only-")]  # one per test
         return folder
+
+    # ADR 0005 (ai): a 2-of-2 vote within pairs of saved runs, scored like replay.
+    def run_named(self, answers, stamp):
+        self.helper.answers[self.T0] = answer(*(said(span) for span in answers))
+        code, out = self.run_trial(test_only=True, variant="m4-todo-vague")
+        self.assertEqual(code, 0)
+        name = out.split("Trial folder ", 1)[1].split(".", 1)[0]
+        for path in (self.state / name).glob("rec-*.json"):
+            saved_clip = json.loads(path.read_text())
+            saved_clip["items_run"]["created_at"] = stamp
+            path.write_text(json.dumps(saved_clip))
+        self.helper.errors.clear()
+        return name
+
+    def vote(self, *names):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = trial.main(["--archive", str(self.root), "vote", str(self.labels_file), self.labels_sha, *names])
+        self.assertNotIn(MARKER, out.getvalue() + err.getvalue())
+        return code, json.loads(out.getvalue()) if code == 0 else err.getvalue()
+
+    # Todo prompt round plan 2026-12-11, slice 1: the secondary lines. Values written by hand from the offsets.
+    # T0 (after "said: "): buy milk 6-14, Paint the fence 16-31, We played cards. 33-49, Nice weather 50-62.
+    # T1 (after the marker): call the plumber 5-21. Spans do not nest: check_items merges a Todo inside another.
+    def lines(self, *names, pairs=False):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = trial.main(["--archive", str(self.root), "lines", str(self.labels_file), self.labels_sha, *names,
+                               *(["--pairs"] if pairs else [])])
+        self.assertNotIn(MARKER, out.getvalue() + err.getvalue())
+        return code, json.loads(out.getvalue()) if code == 0 else err.getvalue()
+
+    def places_and_run(self):
+        """A places run (12:00; "Nice weather" classed "model") and a run under test (12:10)."""
+        self.helper.errors.clear()
+        self.helper.answers[f"{MARKER} hello 0."] = answer(said("hello 0"))
+        places = self.run_named(("Nice weather",), "2026-03-05T12:00:00+02:00")
+        (self.state / places).rename(self.state / trial.PLACES_FOLDER)
+        folder = self.state / trial.PLACES_FOLDER
+        [place] = [item["id"] for item in json.loads((folder / f"{self.test[0]}.json").read_text())["derived_items"]
+                   if item["span"] == "Nice weather"]
+        (folder / trial.PLACES_FILE).write_text(f"add\t{self.test[0]}\t{place}\tmodel\n"
+                                                f"add\t{self.test[3]}\tit-1\tlabel\n")
+        self.helper.answers[self.T1] = answer(said("ll call"), said("the plumber. Call"))
+        run = self.run_named(("said: buy milk. Paint", "fence", "Nice weather", "cards. Nice", "buy cheese"),
+                             "2026-03-05T12:10:00+02:00")
+        return trial.PLACES_FOLDER, run
+
+
+class RunAndReplay(TrialBase):
+    """The 10 + 20 Tuning clips, then the offline replay on hand-written Labels."""
 
     def test_run_resumes_after_attestation_then_replay_counts_by_hand(self):
         before = self.snapshot(self.root)
@@ -505,27 +584,6 @@ class RunAndReplay(LabelsBase):
         self.assertEqual(code, 2)
         self.assertIn("SHA-256 differs", err)
 
-
-    # ADR 0005 (ai): a 2-of-2 vote within pairs of saved runs, scored like replay.
-    def run_named(self, answers, stamp):
-        self.helper.answers[self.T0] = answer(*(said(span) for span in answers))
-        code, out = self.run_trial(test_only=True, variant="m4-todo-vague")
-        self.assertEqual(code, 0)
-        name = out.split("Trial folder ", 1)[1].split(".", 1)[0]
-        for path in (self.state / name).glob("rec-*.json"):
-            saved_clip = json.loads(path.read_text())
-            saved_clip["items_run"]["created_at"] = stamp
-            path.write_text(json.dumps(saved_clip))
-        self.helper.errors.clear()
-        return name
-
-    def vote(self, *names):
-        out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = trial.main(["--archive", str(self.root), "vote", str(self.labels_file), self.labels_sha, *names])
-        self.assertNotIn(MARKER, out.getvalue() + err.getvalue())
-        return code, json.loads(out.getvalue()) if code == 0 else err.getvalue()
-
     def four_runs(self):
         return [self.run_named(("buy milk", "Paint the fence", "Nice weather"), "2026-03-05T12:00:00+02:00"),
                 self.run_named(("milk. Paint",), "2026-03-05T12:10:00+02:00"),
@@ -576,3 +634,204 @@ class RunAndReplay(LabelsBase):
         code, err = self.vote(names[0], names[1])
         self.assertEqual(code, 2)
         self.assertIn("same set-up", err)
+
+    def test_lines_count_each_rule_and_class_by_hand(self):
+        places, name = self.places_and_run()
+        before = self.snapshot(self.root)
+        code, report = self.lines(name)
+        self.assertEqual(code, 0)
+        self.assertEqual(self.snapshot(self.root), before)
+        self.assertEqual((report["clips"], report["minutes"], report["recorded_seconds"]), (20, round(20 / 60, 2), 20.0))
+        alone, run = report["sets"]
+        self.assertEqual(alone["set"], "notes2 alone")
+        self.assertNotIn("drops", alone)
+        self.assertEqual(alone["gate"], {"recall": 2, "span_recall": 3, "precision": {"hits": 4, "items": 4},
+                                         "false_additions": 0, "added_todos": 0, "date_flags": 0})
+        self.assertEqual((alone["todos_shown"], alone["todos_shown_no_todo_label"]), (2, 0))
+        self.assertEqual(alone["misses"], {"todo_labels": 4, "missed": 2, "missed_by_class": 2,
+                                           "covered_but_lost_in_one_to_one_match": 0, "todo_overlaps_under_half": 0,
+                                           "non_todo_item_covers": 1, "non_todo_item_overlaps": 0, "no_item_near": 1})
+        self.assertEqual((run["set"], run["chat_failed_clips"]), (name, 0))
+        # "buy cheese" is not in the text: the literal-Span rule drops it.
+        self.assertEqual(run["drops"], {"non_todo_or_inexact": 1, "todo_questions": 0})
+        # Added: T0 A 0-21 (covers "buy milk"), B "fence" 26-31, C 50-62 (the place), D "cards. Nice" 43-54;
+        # T1 G "ll call" 2-9, H "the plumber. Call" 9-27 (covers its Label, as the baseline Todo does);
+        # E "hello 0" in a clip with no Label and no Item.
+        self.assertEqual(run["gate"], {"recall": 3, "span_recall": 4, "precision": {"hits": 6, "items": 11},
+                                       "false_additions": 5, "added_todos": 7, "date_flags": 0})
+        # Relaxed (50% of the shorter Span): B, G (Todo Labels) and D (the memory Label) become hits.
+        self.assertEqual(run["relaxed"], {"recall": 4, "span_recall": 4, "precision": {"hits": 9, "items": 11},
+                                          "false_additions": 2})
+        # Strict (50% of the longer Span): A is too wide for "buy milk"; H, the memo and the baseline still hit.
+        self.assertEqual(run["strict"], {"recall": 2, "span_recall": 3, "precision": {"hits": 5, "items": 11},
+                                         "false_additions": 6})
+        self.assertEqual(run["gate_minus_strict_recall"], 1)
+        self.assertEqual(run["duplicates"], {"gate": {"labels": 1, "extra": 1}, "relaxed": {"labels": 1, "extra": 2}})
+        self.assertEqual(run["false_additions_per_minute"], round(5 / (20 / 60), 3))
+        self.assertEqual((run["todos_shown"], run["todos_shown_no_todo_label"]), (9, 5))
+        self.assertEqual(run["fragments"], {"all": 2, "on_covered_label": 1, "on_uncovered_label": 1})
+        self.assertEqual(run["false_addition_classes"], {"fragments": 2, "child_places": 1, "isolated": 1, "other": 1})
+        self.assertEqual((run["memory_typed"], run["memo_typed"]),
+                         ({"typed_hits": 1, "labels": 1}, {"typed_hits": 0, "labels": 0}))
+        # Added lengths 5, 7, 7, 11, 12, 17, 21; false additions 5, 7, 7, 11, 12; Todo Labels 8, 15, 15, 16.
+        # p90 by statistics.quantiles (exclusive): (17 * -2 + 21 * 12) / 10.
+        self.assertEqual(run["spans"], {"added_median": 11, "added_p90": 21.8, "false_addition_median": 7,
+                                        "todo_label_median": 15.0})
+        self.assertEqual(run["added_covering_2_todo_labels"], 0)
+        self.assertEqual(run["misses"], {"todo_labels": 4, "missed": 1, "missed_by_class": 1,
+                                         "covered_but_lost_in_one_to_one_match": 0, "todo_overlaps_under_half": 1,
+                                         "non_todo_item_covers": 0, "non_todo_item_overlaps": 0, "no_item_near": 0})
+
+    def test_lines_vote_pairs_and_refuse_a_class_file_with_no_place(self):
+        places, name = self.places_and_run()
+        code, report = self.lines(places, name, pairs=True)
+        self.assertEqual(code, 0)
+        voted = report["sets"][-1]
+        self.assertEqual((voted["set"], voted["first"], voted["second"]), ("vote", places, name))
+        self.assertNotIn("drops", voted)
+        # Both Todos of the places run have support in the run under test: "Nice weather" and "hello 0".
+        self.assertEqual((voted["gate"]["added_todos"], voted["gate"]["false_additions"]), (2, 2))
+        self.assertEqual(voted["false_addition_classes"],
+                         {"fragments": 0, "child_places": 1, "isolated": 1, "other": 0})
+        self.assertIn("even number", self.lines(name, pairs=True)[1])
+        (self.state / places / trial.PLACES_FILE).write_text(f"add\t{self.test[0]}\tit-99\tmodel\n")
+        code, err = self.lines(name)
+        self.assertEqual(code, 2)
+        self.assertIn("class file", err)
+
+
+class HoldoutClips(TrialBase):
+    """A test-only Round 2 sample (ADR 0005 (ak)): 0 development and 19 test clips (3 + 16). Sizes by hand."""
+
+    DEV, HELLO = 0, 16
+
+    def test_a_test_only_run_sends_and_saves_the_19_clips(self):
+        self.assertEqual(len(self.test), 19)
+        before = self.snapshot(self.root)
+        code, out = self.run_trial(test_only=True)
+        self.assertEqual(code, 0)
+        self.assertIn("0 saved, 19 pending.", out)
+        self.assertEqual(self.snapshot(self.root), before)
+        self.assertEqual(len(self.helper.payloads), 20)  # 19 clips, T1 twice (attestation failure, then resume)
+        folder = self.trial_folder()
+        self.assertEqual(sorted(path.stem for path in folder.glob("rec-*.json")), sorted(self.test))
+        manifest = json.loads((folder / "manifest.json").read_text())
+        self.assertEqual((manifest["clips"], manifest["groups"]), ("test", {"development": [], "test": self.test}))
+
+    def test_a_full_run_on_a_test_only_sample_is_refused_before_any_send(self):
+        with self.assertRaisesRegex(trial.TrialError, "needs --test-only"):
+            self.run_trial()
+        self.assertEqual((self.helper.payloads, self.verified), ([], 0))
+        self.assertEqual(list(self.state.iterdir()), [])
+
+    def segments(self, rec_id, ends):
+        """Give the newest Transcription of a Record these segment ends (Whisper order: the last end is the latest)."""
+        path = records.find_record_path(self.archive, rec_id)
+        record = records.load_record(path)
+        record["transcriptions"][-1]["segments"] = [
+            {"start": 0.0, "end": end, "text": "x", "avg_logprob": -0.3, "no_speech_prob": 0.01} for end in ends]
+        path.write_text(json.dumps(record), encoding="utf-8")
+
+    def round_2_labels(self):
+        """The same hand-written Labels, moved to a path that is not labels/test.jsonl, with a new digest."""
+        body = self.labels_file.read_bytes()
+        self.labels_file.unlink()
+        self.labels_file = self.labels_dir / "round-2" / "test-draft.jsonl"
+        self.labels_file.parent.mkdir(mode=0o700)
+        self.labels_file.write_bytes(body)
+        os.chmod(self.labels_file, 0o600)
+        self.labels_sha = hashlib.sha256(body).hexdigest()
+
+    def test_replay_scores_the_19_clips_on_labels_at_any_path_by_hand(self):
+        self.segments(self.test[3], (2.5, 7.25))  # 7.25 s
+        self.segments(self.test[4], ())  # no segment: 0 s
+        self.round_2_labels()
+        self.assertEqual(self.run_trial(test_only=True)[0], 0)
+        code, report = self.replay(self.trial_folder())
+        self.assertEqual(code, 0, report)
+        self.assertEqual((report["clips"], report["labels_sha256"]), (19, self.labels_sha))
+        self.assertEqual(report["recorded_seconds"], 24.25)  # 17 clips of 1.0 s, 7.25 s and 0 s
+        # T0: "buy milk" and "Paint the fence" added and hit, "Nice weather" added with no Label; T1 hit by the
+        # baseline; T2 keeps its baseline after the offline chat.
+        self.assertEqual(report["recall"], {"explicit_todo": {"labels": 3, "span_hits": 3, "typed_hits": 3},
+                                            "todo": {"labels": 4, "span_hits": 4, "typed_hits": 4}})
+        self.assertEqual(report["precision"], {"hits": 6, "items": 7})
+        self.assertEqual((report["added_todos"], report["added_todos_no_label"]), (3, 1))
+        self.assertEqual(report["chat_failed_clips"], [self.test[2]])
+
+    def test_replay_refuses_labels_of_other_clips_and_a_folder_of_another_sample(self):
+        self.assertEqual(self.run_trial(test_only=True)[0], 0)
+        folder = self.trial_folder()
+        # Round-1 Labels: lines for clips that are not in this sample, with their own correct digest.
+        other = [self.add((f"{MARKER} round one {n}.",)) for n in range(19)]
+        body = self.write("test", [line(rec_id, []) for rec_id in other])
+        self.labels_sha = hashlib.sha256(body).hexdigest()
+        code, err = self.replay(folder)
+        self.assertEqual(code, 2)
+        self.assertIn("The Labels file has 19 problems and 19 missing clips.", err)
+        # The trial folder of one sample is refused after the sample changes (step 3 writes a new one).
+        self.sample([], other)
+        code, err = self.replay(folder)
+        self.assertEqual(code, 2)
+        self.assertIn("test clips differ", err)
+
+    def test_another_test_only_size_is_refused(self):
+        for test in (self.test[:18], self.test + [self.add((f"{MARKER} extra.",))]):
+            self.sample([], test)
+            with self.assertRaisesRegex(trial.TrialError, "approved size"):
+                self.run_trial(test_only=True)
+        self.assertEqual(self.helper.payloads, [])
+
+    def test_a_mixed_sample_of_another_size_is_refused(self):
+        self.sample(self.test[:1], self.test[1:])  # 1 + 18: neither the Tuning clips nor a test-only sample
+        with self.assertRaisesRegex(trial.TrialError, "approved size"):
+            self.run_trial(test_only=True)
+        self.assertEqual(self.helper.payloads, [])
+
+    # Slice 4: the child-place proxy. Hand values as in test_lines_count_each_rule_and_class_by_hand (same T0, T1
+    # spans): false additions B "fence", G "ll call" (fragments), C "Nice weather" (the place), D "cards. Nice"
+    # (other), E "hello 0" (isolated).
+    def pin_places_to_other_clips(self):
+        """The class folder pins the test clips of another sample, as the round-1 folder does after step 3."""
+        path = self.state / trial.PLACES_FOLDER / "manifest.json"
+        manifest = json.loads(path.read_text())
+        manifest["groups"]["test"] = [self.add((f"{MARKER} round one {n}.",)) for n in range(20)]
+        path.write_text(json.dumps(manifest))
+
+    def test_lines_show_the_child_places_absent_on_clips_other_than_the_tuning_clips(self):
+        places, name = self.places_and_run()
+        self.pin_places_to_other_clips()
+        (self.state / places / trial.PLACES_FILE).write_text("broken\n")  # never read for other clips
+        before = self.snapshot(self.root)
+        code, report = self.lines(name)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(self.snapshot(self.root), before)
+        self.assertEqual((report["clips"], report["recorded_seconds"]), (19, 19.0))
+        alone, run = report["sets"]
+        self.assertIsNone(alone["false_addition_classes"]["child_places"])
+        self.assertEqual(run["false_addition_classes"],
+                         {"fragments": 2, "child_places": None, "isolated": 2, "other": 1})
+        self.assertEqual(run["gate"]["false_additions"], 5)
+        self.assertEqual(run["false_additions_per_minute"], round(5 / (19 / 60), 3))
+
+    def test_lines_keep_the_child_places_on_the_clips_of_the_class_folder(self):
+        places, name = self.places_and_run()
+        code, report = self.lines(name)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["sets"][1]["false_addition_classes"],
+                         {"fragments": 2, "child_places": 1, "isolated": 1, "other": 1})
+        # On the same clips a broken class file still stops the lines: it never turns into an absent line.
+        (self.state / places / trial.PLACES_FILE).write_text(f"add\t{self.test[0]}\tit-99\tmodel\n")
+        code, err = self.lines(name)
+        self.assertEqual(code, 2)
+        self.assertIn("class file", err)
+
+    def test_lines_stop_when_the_class_folder_of_these_clips_cannot_load(self):
+        places, name = self.places_and_run()
+        path = self.state / places / "manifest.json"
+        manifest = json.loads(path.read_text())
+        manifest["prompt_sha256"] = "0" * 64  # same clips, another fault: it must stop, not show an absent line
+        path.write_text(json.dumps(manifest))
+        code, err = self.lines(name)
+        self.assertEqual(code, 2)
+        self.assertIn("prompt differs", err)
