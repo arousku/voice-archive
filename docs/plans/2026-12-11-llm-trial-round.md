@@ -114,3 +114,5 @@ PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive /home/arttu
 ```
 
 Arms 2-4: `--model google/gemma-4-31b-it` / `anthropic/claude-opus-5.5` / `openai/gpt-6.1-sol`, plus `--owner-confirmed-zdr-only` after the owner's ZDR-only confirmation and the same-day ZDR list re-check.
+
+**Arm 1 result (2026-12-11, LOG): FAIL.** Privatemode GLM-5.3 `low`, 3 runs (`m4-todo-vague-lzwvouja`, `-hfy8lwky`, `-_j2rkqiw`): mean all-Todo recall 23.0/31 (met), pooled precision 135/246 = 54.9% (met), mean false additions 18.0 (16, 22, 16; mark 17 or fewer), date flags 0, no failed chat. Next: arm 2, after the owner's ZDR-only confirmation and the same-day ZDR list re-check.
