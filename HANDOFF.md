@@ -3,7 +3,7 @@
 Milestone: M5 real-use pilot started 2026-12-06. First review 2027-01-05. See the M5 checklist in the implementation plan.
 On Windows, double-click `scripts/Voice Archive.cmd` to use the existing workflow in one window.
 
-**High-priority follow-up — M4 Actions Inbox.** The separate Todo pass needs fewer false additions (LLM trial round, item 0). Keep the fresh holdout sealed until a set-up passes on tuning. See the M4 plan and LOG.
+**High-priority follow-up — M4 Actions Inbox.** The separate Todo pass needs fewer false additions (LLM trial round, item 0). The (ak) holdout passed; ADR 0008 (PROPOSED) waits for the owner (item 0).
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
