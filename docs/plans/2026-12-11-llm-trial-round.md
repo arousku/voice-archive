@@ -97,3 +97,10 @@ Replaces the step 0c skip rule and the step 1 tiers above.
 - **Model arms (Q8-Q13, Q11c).** At most 4, reasoning `low` (a model with no setting runs at its default), stop at the first pass, in this order: Privatemode GLM-5.3; OpenRouter ZDR `google/gemma-4-31b-it` pinned to Amazon Bedrock; OpenRouter ZDR Claude Opus 5.5 pinned to Google Vertex; OpenRouter ZDR GPT-6.1 pinned to Azure. Local models and gpt-oss-120b are dropped (smaller or weaker; gpt-oss-120b was weakest in the 2026-12-01 test). Finnish evidence: EuroEval (research note); Gemma 4 31B ranks first in Finnish, the newest Claude and GPT are not listed, GLM is weak.
 - **OpenRouter safeguards (Q13).** The owner switches on "ZDR only" for both model groups and confirms before the send; each request carries `provider.zdr: true`, a pinned `order`, `allow_fallbacks: false`, `require_parameters: true`; the script refuses a send without them (fake-client test); key in the State root, mode 600; payload check (no Record id, no date).
 - **After a pass (Q9).** The sealed holdout under its own amendment, then an adoption decision.
+
+**Scope prompt (2026-12-11):** `m4-todo-vague`, SHA-256 `4f1d8156…`, rule text in ADR 0005 (ag) (owner rule-text grilling Q1-Q5). (ag) PROPOSED. Run commands after "approved" (control first):
+
+```
+PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive /home/arttu/voice-archive-data run --name-list-sha256 e5d7332e139104e73108d9518bfd8fa7e71eb9de66f8182579f5a5c3c0e922eb --prompt m4-todo-only --test-only
+PYTHONPATH=src .venv/bin/python scripts/todo_pass_trial.py --archive /home/arttu/voice-archive-data run --name-list-sha256 e5d7332e139104e73108d9518bfd8fa7e71eb9de66f8182579f5a5c3c0e922eb --prompt m4-todo-vague --test-only
+```

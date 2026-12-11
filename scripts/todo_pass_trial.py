@@ -66,7 +66,21 @@ such as "tomorrow I take the child to the pool".
 if TODO_ONLY.count(_CHILD_ANCHOR) != 1:
     raise RuntimeError("The child-talk anchor is not in TODO_ONLY exactly once.")
 TODO_ONLY_CHILD = TODO_ONLY.replace(_CHILD_ANCHOR, _CHILD_ANCHOR + _CHILD_RULE)
-PROMPTS = {"m4-todo-only": TODO_ONLY, "m4-todo-only-child": TODO_ONLY_CHILD}  # the name goes into items_run.prompt
+# After step 0d (plan "After step 0d", ADR 0005 (ag)): vague Todos too, by two exact replaces; made-up examples only.
+_SCOPE_OLD = "return only explicit Todos."
+_VAGUE_RULE = """An action already happening is not a Todo at all. A vague Todo is a later action said with a soft word, such
+as should, would like, could or maybe (in Finnish for example "pitäisi", "voisi", "ehkä", "varmaan",
+"ajattelin että"), or said as a question. A list of things to buy, bring or get, with no verb, is also vague:
+one Todo per entry. Examples: "we should fix the gate", "maybe I'll call grandma next week", "should we buy
+new boots?", "milk, bread, batteries". Return vague Todos as well. If no later action is said at all, it is
+not a Todo. In the summary of a vague Todo, keep the soft word (for example "maybe").
+"""
+if TODO_ONLY.count(_SCOPE_OLD) != 1:
+    raise RuntimeError("The scope sentence is not in TODO_ONLY exactly once.")
+TODO_VAGUE = TODO_ONLY.replace(_SCOPE_OLD, "return explicit and vague Todos.").replace(
+    _CHILD_ANCHOR, _CHILD_ANCHOR + _VAGUE_RULE)
+PROMPTS = {"m4-todo-only": TODO_ONLY, "m4-todo-only-child": TODO_ONLY_CHILD,
+           "m4-todo-vague": TODO_VAGUE}  # the name goes into items_run.prompt
 SCHEMA = items.SCHEMAS["notes2"]
 MODELS = ("glm-5.3-flash",)  # ADR 0006 names only this model: add one only after its ADR 0006 amendment
 ATTESTATION_RETRIES = 4

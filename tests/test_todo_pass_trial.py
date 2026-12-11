@@ -25,6 +25,7 @@ spec.loader.exec_module(trial)
 
 PROMPT_SHA256 = "a75c2813c676c6c2ebbd9c6cfede87f00e3671d3d6495333fa01fad2a13b753b"  # LOG 2026-12-05
 CHILD_SHA256 = "c773f71d0c6f550df598cac75a05c661da374b9d2dddf53522bae559090160d3"  # ADR 0005 (af)
+VAGUE_SHA256 = "4f1d815647c939400a99e819dcb7ab60be4b06513ed5e122adc4dfcca4468964"  # ADR 0005 (ag)
 NAME_FILE = f"{MARKER}: a neighbour\n".encode()
 NAMES = name_list.NameList((name_list.Entry(MARKER, "a neighbour"),), hashlib.sha256(NAME_FILE).hexdigest())
 RUN = "2026-03-05T12:05:00+02:00"
@@ -86,6 +87,21 @@ class Pieces(ArchiveTestCase):
         rule = new[len(head + anchor):len(new) - len(tail)]
         self.assertTrue(rule.startswith("An action done now, with or for a child, is not an explicit Todo."))
         self.assertIn("later plan with or for the child", rule)
+        self.assertNotIn("{", rule)
+        self.assertNotIn("}", rule)
+
+    def test_vague_prompt_is_the_old_prompt_with_two_replaces(self):
+        old, new = trial.PROMPTS["m4-todo-only"], trial.PROMPTS["m4-todo-vague"]
+        self.assertEqual(hashlib.sha256(new.encode("utf-8")).hexdigest(), VAGUE_SHA256)
+        self.assertNotIn("return only explicit Todos.", new)
+        anchor = "or a vague possibility is not an explicit Todo.\n"
+        head, tail = new.split(anchor)
+        self.assertEqual(head.replace("return explicit and vague Todos.", "return only explicit Todos.") + anchor,
+                         old.split(anchor)[0] + anchor)
+        rule, rest = tail.split("A question that only asks for information")
+        self.assertEqual("A question that only asks for information" + rest, old.split(anchor)[1])
+        self.assertTrue(rule.startswith("An action already happening is not a Todo at all."))
+        self.assertTrue(rule.endswith('keep the soft word (for example "maybe").\n'))
         self.assertNotIn("{", rule)
         self.assertNotIn("}", rule)
 

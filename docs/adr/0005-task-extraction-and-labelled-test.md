@@ -653,3 +653,23 @@ Goal: test whether one prompt rule for child talk cuts false additions without l
 - **One run.** No prompt edit after the first send. Chat failures, as the script handles them: an offline or timeout error after a good attestation keeps that clip's baseline (0 added Todos), saves the file and is listed in `chat_failed_clips`; an attestation failure triggers an attestation-only check, and the run resumes by itself (at most 4 times); any other chat error stops the run (exit 4), and it resumes by hand on the same folder (`--folder`).
 - **Failed chats (added by the agent after the grilling, fixed before the run).** A kept baseline adds no Todos, so it lowers the false-addition count. A verdict (pass or win) needs `chat_failed_clips` empty. A failed clip is re-sent once: its file is removed and the run resumes on the same folder. If it fails again, the counts are reported with no verdict, and the owner decides.
 - **After.** A pass: the holdout amendment for the sealed Round 2 clips (plan Q9), before any adoption. No pass: the result goes to the owner, with the scope question (a rule that also returns vague Todos) as its own decision.
+
+### Amendment 2026-12-11 (ag): vague-Todo scope prompt and a control run (LLM trial round, after step 0d)
+
+Status: **PROPOSED**, waits for the owner's "approved". Source: (af) FAIL; owner grilling Q1-Q15 after step 0d and the rule-text grilling Q1-Q5 (2026-12-11, all accepted; plan section "After step 0d"). 11 of the 13 Todos missed on the redo Labels are vague (step 0c), and the explicit-only prompt excludes them, so no model can reach recall 22 with it.
+
+Goal: test whether a prompt that also returns vague Todos raises recall; measure run-to-run noise with a control run. A pass opens the holdout amendment only; it switches nothing.
+
+- **Scope arm.** Prompt `m4-todo-vague`, SHA-256 `4f1d815647c939400a99e819dcb7ab60be4b06513ed5e122adc4dfcca4468964`: the committed `m4-todo-only` (`a75c2813c676c6c2ebbd9c6cfede87f00e3671d3d6495333fa01fad2a13b753b`, unchanged) with two exact replaces. The child-talk rule of (af) is not in it. (1) "return only explicit Todos." becomes "return explicit and vague Todos." (2) After the line "An idea, a conditional wish, an action already happening, or a vague possibility is not an explicit Todo.":
+
+  > An action already happening is not a Todo at all. A vague Todo is a later action said with a soft word, such as should, would like, could or maybe (in Finnish for example "pitäisi", "voisi", "ehkä", "varmaan", "ajattelin että"), or said as a question. A list of things to buy, bring or get, with no verb, is also vague: one Todo per entry. Examples: "we should fix the gate", "maybe I'll call grandma next week", "should we buy new boots?", "milk, bread, batteries". Return vague Todos as well. If no later action is said at all, it is not a Todo. In the summary of a vague Todo, keep the soft word (for example "maybe").
+
+  Made-up examples; the Finnish words come from the labelling guide's vague row and softener list. Schema and the `unsure` rule do not change.
+- **Control arm.** The old prompt `m4-todo-only` (`a75c2813…`), once more. Reported only: no pass and no win count on it.
+- **Both arms.** Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2, attestation, Name list `e5d7332e…`, the pipeline of the plan ("Fixed for every arm"), `scripts/todo_pass_trial.py run --test-only`: the 20 former test clips of round 1, 40 chats, text only (ADR 0006 Q2: no Record id, date or time). The ADR 0006 gaps apply. Round 2 (holdout) is not touched. Control first, then scope.
+- **Scoring.** `replay` on `labels/test.jsonl`, SHA-256 `832ac8f58d2c6d84f32af9b0d9a1f756022e9df40b01b69377ebca8c9252fb06`. Counts and ids only.
+- **Pass rule (scope arm, all four marks, unchanged).** All-Todo recall 22/31 or more; precision 50% or more; false additions (added Todos with no Label) 17 or fewer; date flags 0.
+- **Win rule (Q6).** The scope prompt wins when its all-Todo recall (typed) is at least the control run's + 2. Then the model arms of (ah) use it; else they use `a75c2813…`. False additions do not count for the win.
+- **Chat failures.** As (af): an offline or timeout error after a good attestation keeps the baseline and is listed; a verdict needs `chat_failed_clips` empty; a failed clip is re-sent once (file removed, resume on the same folder); a second failure gives counts with no verdict, and the owner decides. Attestation stops resume on the same folder.
+- **One run per arm.** No prompt edit after the first send.
+- **After.** A pass: the holdout amendment for the sealed Round 2 clips. Either way: ADR 0005 (ah) for at most 4 model arms and the ADR 0006 zero-retention amendment, each with the owner's "approved" (plan).
