@@ -676,7 +676,7 @@ Goal: test whether a prompt that also returns vague Todos raises recall; measure
 
 ### Amendment 2026-12-11 (ah): model arms for the M4 separate Todo pass (LLM trial round)
 
-Status: **PROPOSED**, waits for the owner's "approved". Needs the ADR 0006 amendment of 2026-12-11 ("Trial models and the zero-retention bar") APPROVED too. Source: owner grilling Q1-Q15 after step 0d (plan "After step 0d"); (ag) result (the scope prompt wins); owner "yes" to 3 runs per arm after a side-agent note on noise (the same set-up gave 18/31 on 2026-12-05 and 13/31 in the (ag) control).
+Status: **APPROVED** by the owner on 2026-12-11 ("approved"). Not run yet. Needs the ADR 0006 amendment of 2026-12-11 ("Trial models and the zero-retention bar") APPROVED too. Source: owner grilling Q1-Q15 after step 0d (plan "After step 0d"); (ag) result (the scope prompt wins); owner "yes" to 3 runs per arm after a side-agent note on noise (the same set-up gave 18/31 on 2026-12-05 and 13/31 in the (ag) control).
 
 Goal: find a model that, with the scope prompt, meets all four marks on the 20 tuning clips. A pass opens the holdout amendment only; it switches nothing.
 

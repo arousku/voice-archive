@@ -39,7 +39,7 @@ The owner can explicitly rerun one unreviewed local result with cloud enabled. A
 
 ## 2026-12-11 — Trial models and the zero-retention bar (LLM trial round)
 
-Status: **PROPOSED**, waits for the owner's "approved". For the trial of ADR 0005 (ah) only; the product default (`glm-5.3-flash` on Privatemode) and `va items` do not change. Source: owner, 2026-12-11 ("anything with zero retention is okay"); owner grilling Q2, Q13, Q14 (plan "After step 0d"); research `docs/research/zdr-llm-2026-12-11.md`.
+Status: **APPROVED** by the owner on 2026-12-11 ("approved"). For the trial of ADR 0005 (ah) only; the product default (`glm-5.3-flash` on Privatemode) and `va items` do not change. Source: owner, 2026-12-11 ("anything with zero retention is okay"); owner grilling Q2, Q13, Q14 (plan "After step 0d"); research `docs/research/zdr-llm-2026-12-11.md`.
 
 - **Privatemode `glm-5.3`.** Allowed for the trial, under this ADR's terms (Q2-Q10 as for `glm-5.3-flash`).
 - **The bar (strict zero retention).** The provider's own terms, or a setting switched on before the send, say prompts and outputs are not stored after the request and not used for training. Any abuse-monitoring storage, of any length, fails. Account metadata (key, token counts, IP address, times) may be kept. Anthropic, OpenAI, Gemini and Mistral direct fail it for a private account (research).
