@@ -1,6 +1,6 @@
 # Todo prompt round: Span length and child-scene talk (plan, 2026-12-11)
 
-Status: **RUN 2026-12-11: PASS on the four marks, WIDTH FLAG SET** (ADR 0005 (aj); LOG; "Result" at the end). The owner decides the next step; no holdout amendment yet. GRILLED 2026-12-11 (owner "yes" to Q1-Q8 and to the summary; answers below). No text was read for the run, no Label change, no Archive write. Follows the closed extraction quality round (`docs/plans/2026-12-11-extraction-quality-round.md`; ADR 0005 (ai) FAIL on recall). Grilling Q7 of that round names this round: a prompt plan for Span length and child-scene talk, before any new host. Tuning clips only (20 former test clips, Labels `832ac8f5…`). The fresh holdout (Round 2) stays sealed.
+Status: **RUN 2026-12-11: PASS on the four marks, WIDTH FLAG SET** (ADR 0005 (aj); LOG; "Result" at the end). Owner "approved" option (a): ADR 0005 (ak) holdout amendment DRAFT (open H1, H2). GRILLED 2026-12-11 (owner "yes" to Q1-Q8 and to the summary; answers below). No text was read for the run, no Label change, no Archive write. Follows the closed extraction quality round (`docs/plans/2026-12-11-extraction-quality-round.md`; ADR 0005 (ai) FAIL on recall). Grilling Q7 of that round names this round: a prompt plan for Span length and child-scene talk, before any new host. Tuning clips only (20 former test clips, Labels `832ac8f5…`). The fresh holdout (Round 2) stays sealed.
 
 ## Goal
 
