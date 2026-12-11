@@ -517,7 +517,7 @@ def replay(store, folder: Path, labels_path: Path, labels_sha256: str) -> dict:
     """Score the saved test clips with the scorer's own match code. Reads only; counts and ids only."""
     loaded = _load_trial(store, folder, labels_path, labels_sha256)
     return {"variant": loaded["variant"], "model": loaded["model"], "reasoning": loaded["reasoning"],
-            "labels_sha256": labels_sha256, "clips": len(loaded["test_ids"]),
+            "labels_sha256": labels_sha256, "clips": len(loaded["test_ids"]), "recorded_seconds": _seconds(loaded),
             **_score(loaded, loaded["added"]), "chat_failed_clips": loaded["chat_failed_clips"]}
 
 
@@ -593,11 +593,16 @@ def _covers_strict(item_range: tuple[int, int], label_range: tuple[int, int]) ->
     return overlap > 0 and 2 * overlap >= max(item_range[1] - item_range[0], label_range[1] - label_range[0])
 
 
-def _minutes(loaded: dict) -> float:
-    """Recorded minutes of the test clips: the end of the last Whisper segment of the newest Transcription."""
+def _seconds(loaded: dict) -> float:
+    """Recorded seconds of the test clips: the end of the last Whisper segment of the newest Transcription, summed
+    (ADR 0005 (ak)). Not rounded: the holdout mark 0.129 false additions per minute is checked on this value."""
     return sum((segments[-1]["end"] if segments else 0.0)
                for segments in (loaded["clips"][rec_id].record["transcriptions"][-1]["segments"]
-                                for rec_id in loaded["test_ids"])) / 60
+                                for rec_id in loaded["test_ids"]))
+
+
+def _minutes(loaded: dict) -> float:
+    return _seconds(loaded) / 60
 
 
 def _places(store, folder: Path, labels_path: Path, labels_sha256: str) -> dict:
@@ -737,7 +742,7 @@ def lines(store, folders: list[Path], labels_path: Path, labels_sha256: str, *, 
                   **_set_lines(first, _vote_kept(first, second), minutes, places)}
                  for first, second in zip(runs[::2], runs[1::2])]
     return {"labels_sha256": labels_sha256, "clips": len(runs[0]["test_ids"]), "minutes": round(minutes, 2),
-            "sets": sets}
+            "recorded_seconds": _seconds(runs[0]), "sets": sets}
 
 
 def main(argv: list[str] | None = None) -> int:

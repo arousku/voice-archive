@@ -641,7 +641,7 @@ class RunAndReplay(TrialBase):
         code, report = self.lines(name)
         self.assertEqual(code, 0)
         self.assertEqual(self.snapshot(self.root), before)
-        self.assertEqual((report["clips"], report["minutes"]), (20, round(20 / 60, 2)))
+        self.assertEqual((report["clips"], report["minutes"], report["recorded_seconds"]), (20, round(20 / 60, 2), 20.0))
         alone, run = report["sets"]
         self.assertEqual(alone["set"], "notes2 alone")
         self.assertNotIn("drops", alone)
@@ -723,6 +723,57 @@ class HoldoutCohort(TrialBase):
             self.run_trial()
         self.assertEqual((self.helper.payloads, self.verified), ([], 0))
         self.assertEqual(list(self.state.iterdir()), [])
+
+    def segments(self, rec_id, ends):
+        """Give the newest Transcription of a Record these segment ends (Whisper order: the last end is the latest)."""
+        path = records.find_record_path(self.archive, rec_id)
+        record = records.load_record(path)
+        record["transcriptions"][-1]["segments"] = [
+            {"start": 0.0, "end": end, "text": "x", "avg_logprob": -0.3, "no_speech_prob": 0.01} for end in ends]
+        path.write_text(json.dumps(record), encoding="utf-8")
+
+    def round_2_labels(self):
+        """The same hand-written Labels, moved to a path that is not labels/test.jsonl, with a new digest."""
+        body = self.labels_file.read_bytes()
+        self.labels_file.unlink()
+        self.labels_file = self.labels_dir / "round-2" / "test-draft.jsonl"
+        self.labels_file.parent.mkdir(mode=0o700)
+        self.labels_file.write_bytes(body)
+        os.chmod(self.labels_file, 0o600)
+        self.labels_sha = hashlib.sha256(body).hexdigest()
+
+    def test_replay_scores_the_19_clips_on_labels_at_any_path_by_hand(self):
+        self.segments(self.test[3], (2.5, 7.25))  # 7.25 s
+        self.segments(self.test[4], ())  # no segment: 0 s
+        self.round_2_labels()
+        self.assertEqual(self.run_trial(test_only=True)[0], 0)
+        code, report = self.replay(self.trial_folder())
+        self.assertEqual(code, 0, report)
+        self.assertEqual((report["clips"], report["labels_sha256"]), (19, self.labels_sha))
+        self.assertEqual(report["recorded_seconds"], 24.25)  # 17 clips of 1.0 s, 7.25 s and 0 s
+        # T0: "buy milk" and "Paint the fence" added and hit, "Nice weather" added with no Label; T1 hit by the
+        # baseline; T2 keeps its baseline after the offline chat.
+        self.assertEqual(report["recall"], {"explicit_todo": {"labels": 3, "span_hits": 3, "typed_hits": 3},
+                                            "todo": {"labels": 4, "span_hits": 4, "typed_hits": 4}})
+        self.assertEqual(report["precision"], {"hits": 6, "items": 7})
+        self.assertEqual((report["added_todos"], report["added_todos_no_label"]), (3, 1))
+        self.assertEqual(report["chat_failed_clips"], [self.test[2]])
+
+    def test_replay_refuses_labels_of_other_clips_and_a_folder_of_another_cohort(self):
+        self.assertEqual(self.run_trial(test_only=True)[0], 0)
+        folder = self.trial_folder()
+        # Round-1 Labels: lines for clips that are not in this sample, with their own correct digest.
+        other = [self.add((f"{MARKER} round one {n}.",)) for n in range(19)]
+        body = self.write("test", [line(rec_id, []) for rec_id in other])
+        self.labels_sha = hashlib.sha256(body).hexdigest()
+        code, err = self.replay(folder)
+        self.assertEqual(code, 2)
+        self.assertIn("The Labels file has 19 problems and 19 missing clips.", err)
+        # The trial folder of one sample is refused after the sample changes (step 3 writes a new one).
+        self.sample([], other)
+        code, err = self.replay(folder)
+        self.assertEqual(code, 2)
+        self.assertIn("test clips differ", err)
 
     def test_another_test_only_size_is_refused(self):
         for test in (self.test[:18], self.test + [self.add((f"{MARKER} extra.",))]):
