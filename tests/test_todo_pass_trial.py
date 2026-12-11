@@ -105,6 +105,32 @@ class Pieces(ArchiveTestCase):
         self.assertNotIn("{", rule)
         self.assertNotIn("}", rule)
 
+    def test_span_child_prompt_is_the_vague_prompt_with_two_replaces(self):
+        old, new = trial.PROMPTS["m4-todo-vague"], trial.PROMPTS["m4-todo-span-child"]
+        # The older prompts keep their digests (the trial folders and the LOG name them).
+        for name, digest in (("m4-todo-only", PROMPT_SHA256), ("m4-todo-only-child", CHILD_SHA256),
+                             ("m4-todo-vague", VAGUE_SHA256)):
+            self.assertEqual(hashlib.sha256(trial.PROMPTS[name].encode("utf-8")).hexdigest(), digest)
+        self.assertNotEqual(hashlib.sha256(new.encode("utf-8")).hexdigest(), VAGUE_SHA256)
+        self.assertNotIn("identifies the individual action", new)
+        # Undo rule C: the inserted paragraph sits between the vague rule and the question sentence.
+        end, question = 'keep the soft word (for example "maybe").\n', "A question that only asks for information"
+        head, tail = new.split(end)
+        scene, rest = tail.split(question)
+        self.assertTrue(scene.startswith("An action done now, with or for a child, is not a Todo, also when"))
+        self.assertIn('"maybe we build a tower now"', scene)
+        self.assertTrue(scene.endswith('such as "tomorrow I take the child to the pool".\n'))
+        # Undo rule S: the old clause comes back in its place.
+        span_start, span_end = "that holds the whole Todo:", "Never join two different Todos in one span."
+        before, after = rest.split(span_start)
+        rule, after = after.split(span_end)
+        self.assertIn("A list entry is the exception: its\nspan is the entry alone.", rule)
+        undone = head + end + question + before + "that identifies the individual action or list entry." + after
+        self.assertEqual(undone, old)
+        for text in (scene, rule):
+            self.assertNotIn("{", text)
+            self.assertNotIn("}", text)
+
     def test_messages_are_built_as_items_builds_them(self):
         text = f"{MARKER} will paint the fence."
         for entries in ((), NAMES.entries):

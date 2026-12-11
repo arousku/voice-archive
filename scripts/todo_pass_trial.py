@@ -86,8 +86,23 @@ if TODO_ONLY.count(_SCOPE_OLD) != 1:
     raise RuntimeError("The scope sentence is not in TODO_ONLY exactly once.")
 TODO_VAGUE = TODO_ONLY.replace(_SCOPE_OLD, "return explicit and vague Todos.").replace(
     _CHILD_ANCHOR, _CHILD_ANCHOR + _VAGUE_RULE)
+# Todo prompt round (plan 2026-12-11, grilling Q5): rule S (Span length) and rule C (child-scene talk) on
+# m4-todo-vague, by two exact replaces; made-up examples only. No Transcription text was read to write them.
+_SPAN_OLD = "that identifies the individual action or list entry."
+_SPAN_RULE = """that holds the whole Todo: the action, what or whom it is about, and any soft word. This is usually one
+full sentence, sometimes two. Do not stop in the middle of a sentence. A list entry is the exception: its
+span is the entry alone. Never join two different Todos in one span."""
+_VAGUE_END = 'keep the soft word (for example "maybe").\n'
+_SCENE_RULE = """An action done now, with or for a child, is not a Todo, also when it is said with a soft word. This includes
+play, pretend play and an instruction to the child for this moment, such as "now we put your shoes on",
+"let's build a tower", "maybe we build a tower now" or "give me the red block". A later plan with or for the
+child stays a Todo, also when its verb is in the present tense, such as "tomorrow I take the child to the pool".
+"""
+if TODO_VAGUE.count(_SPAN_OLD) != 1 or TODO_VAGUE.count(_VAGUE_END) != 1:
+    raise RuntimeError("The Span or the vague-rule anchor is not in TODO_VAGUE exactly once.")
+TODO_SPAN_CHILD = TODO_VAGUE.replace(_SPAN_OLD, _SPAN_RULE).replace(_VAGUE_END, _VAGUE_END + _SCENE_RULE)
 PROMPTS = {"m4-todo-only": TODO_ONLY, "m4-todo-only-child": TODO_ONLY_CHILD,
-           "m4-todo-vague": TODO_VAGUE}  # the name goes into items_run.prompt
+           "m4-todo-vague": TODO_VAGUE, "m4-todo-span-child": TODO_SPAN_CHILD}  # the name goes into items_run.prompt
 SCHEMA = items.SCHEMAS["notes2"]
 # A model here is only sent after its ADR 0006 amendment is APPROVED (glm-5.3 and OPENROUTER: ADR 0005 (ah)).
 PRIVATEMODE_MODELS = ("glm-5.3-flash", "glm-5.3")
