@@ -161,6 +161,7 @@ ADR 0005 (aj) send: 4 runs `m4-todo-span-child-5w76rqpy`, `-b3m0p3xd`, `-pj_yslj
 | Relaxed minus gate recall | 4.0 (3-5) | 4.4 |
 | Precision gate / strict (pooled) | 60.1% / 127 of 293 (43.3%) | 53.2% / 266 of 665 (40.0%) |
 | False additions | 10.25 (8-13) | 19.9 |
+| False additions, strict rule | 12.5 (9-15) | 20.9 (17-25) |
 | Added Todos | 29.25 (27-31) | about 39 |
 | Rule S: span miss class | 4.0 (3-5) | 4.4 |
 | Rule S: fragments | 4.0 (3-5) | 4.6 |
@@ -176,5 +177,5 @@ ADR 0005 (aj) send: 4 runs `m4-todo-span-child-5w76rqpy`, `-b3m0p3xd`, `-pj_yslj
 - Voted pairs (secondary): (1, 2) 23/31, 43 of 70, 8 false additions; (3, 4) 23/31, 43 of 69, 7. Memory 6/22 and Memo 1/3 typed in every set (unchanged). Duplicates 2, 2, 0, 2.
 - Reading (hypothesis; one combined arm, so the rules cannot be separated):
   - Rule S. Spans grew (median +7 to +15 characters, p90 up). The span miss class and fragments hardly moved. The gate recall gain over the control (+1.4) about equals the rise of the gate-minus-strict gap (+1.25); strict recall is the same as the control. So the recall gain is mostly width, which the flag was set to catch.
-  - Rule C. No false addition at the child places in any run, and the isolated class fell by about half. The false-addition cut is not width: false additions fall under the strict rule too (mean 12.5), and strict precision rose (40.0% to 43.3%).
+  - Rule C. No false addition at the child places in any run, and the isolated class fell by about half. The false-addition cut is not width: under the strict rule false additions fall from 20.9 (control, computed after the run with `lines` on the 8 control folders) to 12.5, and strict precision rose (40.0% to 43.3%).
 - Against the expected result (hypothesis before the send: recall about 24.8, false additions about 16.4): recall lower, false additions much lower.
