@@ -656,7 +656,7 @@ Goal: test whether one prompt rule for child talk cuts false additions without l
 
 ### Amendment 2026-12-11 (ag): vague-Todo scope prompt and a control run (LLM trial round, after step 0d)
 
-Status: **APPROVED** by the owner on 2026-12-11 ("approved"). Source: (af) FAIL; owner grilling Q1-Q15 after step 0d and the rule-text grilling Q1-Q5 (2026-12-11, all accepted; plan section "After step 0d"). 11 of the 13 Todos missed on the redo Labels are vague (step 0c), and the explicit-only prompt excludes them, so no model can reach recall 22 with it.
+Status: **APPROVED** by the owner on 2026-12-11 ("approved"). **RUN 2026-12-11: scope arm FAIL, WINS** (LOG): scope 22/31, precision 43/91 (47.3%), 29 of 47 added Todos with no Label, date flags 0; control 13/31, 35/77, 23 of 33. Source: (af) FAIL; owner grilling Q1-Q15 after step 0d and the rule-text grilling Q1-Q5 (2026-12-11, all accepted; plan section "After step 0d"). 11 of the 13 Todos missed on the redo Labels are vague (step 0c), and the explicit-only prompt excludes them, so no model can reach recall 22 with it.
 
 Goal: test whether a prompt that also returns vague Todos raises recall; measure run-to-run noise with a control run. A pass opens the holdout amendment only; it switches nothing.
 
