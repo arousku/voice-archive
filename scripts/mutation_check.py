@@ -194,21 +194,57 @@ MUTANTS = [
     ("review-no-change-log", "review.py", "    append_change(archive, change)\n", "    pass\n", False),
     ("cli-decide-refusal-ok", "cli.py", '        print(f"refused: {exc}", file=sys.stderr)\n        return 1', '        print(f"refused: {exc}", file=sys.stderr)\n        return 0', False),
     ("show-agent-as-owner", "items.py", "{decision.upper()} by the {item.get('decided_by', 'owner')}", "{decision.upper()} by the {'owner'}", False),
+    # ADR 0008 T3: a silent false Event time or a false zero at the M4 gate.
+    ("due-take-model-value", "items.py", 'phrase = spoken_window(item["span"])', 'phrase = item.get("due") or spoken_window(item["span"])', False),
+    ("due-allow-unsure", "items.py", '        if item["type"] == "todo" and not item["unsure"]:', '        if item["type"] == "todo":', False),
+    ("due-allow-non-todo", "items.py", '        if item["type"] == "todo" and not item["unsure"]:', '        if not item["unsure"]:', False),
+    ("due-skip-summary-reference-check", "items.py", 'if summary is not None and references(summary) - references(item["span"]):', "if False:", False),
+    ("due-allow-changed-phrase", "due.py", 'or not phrase or phrase != spoken_window(item["span"])):', "or not phrase):", False),
+    ("due-allow-unchecked-clock", "due.py", 'times.get("recorded_at_status") == "clock-checked" and times.get("recorded_at_conflict") is False', 'times.get("recorded_at_conflict") is False', False),
+    ("due-allow-conflicting-clock", "due.py", 'times.get("recorded_at_status") == "clock-checked" and times.get("recorded_at_conflict") is False', 'times.get("recorded_at_status") == "clock-checked"', False),
+    ("due-allow-offset-free-clock", "due.py", "return stamp if stamp.utcoffset() is not None else None", 'return stamp if stamp.utcoffset() is not None else datetime.fromisoformat(value + "+00:00")', False),
+    ("due-use-imported-time", "due.py", 'start = _trusted_start(record["time"])', 'start = _aware(record["sources"][0]["imported_at"])', False),
+    ("due-omit-computed-basis", "due.py", 'f" ({day.isoformat()}, computed from Recorded time)"', 'f" ({day.isoformat()})"', False),
+    ("due-resolve-same-weekday", "due.py", "return start.date() + timedelta(days=days) if days else None", "return start.date() + timedelta(days=days)", False),
+    ("due-resolve-on-weekday", "scoring_dates.py", 'window_relation(phrase) in ("before", "by")', 'window_relation(phrase) in ("before", "by", "on")', False),
+    ("due-resolve-slash-date", "scoring_dates.py", 'if kind == "date" and parts[2] is not None:\n        return key', 'if kind in ("date", "slash_date") and parts[2] is not None:\n        return ("date", *parts)', False),
+    ("due-end-before-at-midnight-next-day", "due.py", 'cutoff = day if window_relation(phrase) == "before" else day + timedelta(days=1)', "cutoff = day + timedelta(days=1)", False),
+    ("due-end-by-at-midnight-same-day", "due.py", 'cutoff = day if window_relation(phrase) == "before" else day + timedelta(days=1)', "cutoff = day", False),
+    ("due-use-import-offset", "due.py", "tzinfo=start.tzinfo)", "tzinfo=imported.tzinfo)", False),
+    ("due-carry-offset-across-change", "due.py", "first < cutoff < last and imported >=", "imported >=", False),
+    ("due-invent-window-for-vague-span", "scoring_dates.py", "    if len(matches) != 1 or _UNSURE_SCOPE.search(span):", '    if not matches:\n        return "by Friday"\n    if len(matches) != 1 or _UNSURE_SCOPE.search(span):', False),
+    ("due-allow-conditional-span", "scoring_dates.py", "if len(matches) != 1 or _UNSURE_SCOPE.search(span):", "if len(matches) != 1:", False),
+    ("due-allow-approximate-span", "scoring_dates.py", 'in ("after", "opening", "approximate"):', 'in ("after", "opening"):', False),
+    ("due-score-ignore-relation", "scoring_dates.py", "        found.add(current)\n", "", False),
+    ("due-score-join-separate-date-and-time", "scoring_dates.py", "if previous is not None and _ADJACENT.fullmatch(text, end, hit.start()):", "if False:", False),
+    ("due-score-ignore-summary", "scoring_dates.py", "return int(bool(summary - support)) + int(", "return int(", False),
+    ("due-score-ignore-field", "scoring_dates.py", " + int(due is not None and (not due_refs or bool(due_refs - support)))", "", False),
+    ("due-score-accept-unrecognized-field", "scoring_dates.py", "(not due_refs or bool(due_refs - support))", "bool(due_refs - support)", False),
 ]
 
 
-def run_tests(tree: Path) -> set[str]:
-    """Return the ids of the failing tests in `tree` (empty set = the suite passes)."""
+def run_tests(tree: Path) -> dict[str, str]:
+    """Return failing tests and their failure kinds (empty dict = the suite passes)."""
     env = dict(os.environ, PYTHONPATH=str(tree / "src"), PYTHONDONTWRITEBYTECODE="1",
                VOICE_ARCHIVE_SKIP_REAL_RESTIC="1",  # slow; the fake-runner tests catch the same mutants
                VOICE_ARCHIVE_SKIP_REAL_ASR="1")  # slow; the fake-WhisperModel tests catch the fw-* mutants
+    env.pop("VOICE_ARCHIVE_ROOT", None)
+    env["VOICE_ARCHIVE_STATE"] = str(tree.with_name(tree.name + "-state"))
     proc = subprocess.run(
         [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."],
         cwd=tree, env=env, capture_output=True, text=True, timeout=300,
     )
-    failing = set(re.findall(r"^(?:FAIL|ERROR): (.+)$", proc.stderr, re.M))
+    failing = {}
+    for kind, test, traceback in re.findall(
+        r"^(FAIL|ERROR): ([^\n]+)\n-+\n(.*?)(?=^[=-]{70}\n|\Z)", proc.stderr, re.M | re.S,
+    ):
+        if "unittest.loader._FailedTest" in test or re.search(
+            r"^(?:SyntaxError|IndentationError|TabError|ImportError|ModuleNotFoundError):", traceback, re.M,
+        ):
+            kind = "IMPORT OR SYNTAX"
+        failing[test] = kind
     if proc.returncode != 0 and not failing:
-        failing = {"<suite did not run>"}
+        failing["<suite did not run>"] = "SUITE START"
     return failing
 
 
@@ -230,25 +266,35 @@ def main() -> int:
     survivors = []
     with tempfile.TemporaryDirectory(prefix="mutation-") as tmp:
         base = Path(tmp) / "base"
-        for name in ("src", "tests", "examples", "docs", "scripts", "node"):  # docs: test_docs_size reads RECOVERY.md
-            shutil.copytree(ROOT / name, base / name, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))
-        shutil.copy(ROOT / "HANDOFF.md", base / "HANDOFF.md")
+        ignore = shutil.ignore_patterns(".git", ".venv", ".claude", "node_modules")
+        shutil.copytree(ROOT, base, ignore=ignore, symlinks=True)
         baseline = run_tests(base)  # a worktree has no .venv: its few launcher failures are tolerated, not hidden
-        if baseline:
-            print(f"baseline: {len(baseline)} test(s) already fail; a mutant counts as killed only by a new failure")
+        print(f"baseline: {len(baseline)} failure(s); only new failures count")
+        for failure in sorted(baseline):
+            print(f"  {baseline[failure]}: {failure}")
+        if any(kind in ("IMPORT OR SYNTAX", "SUITE START") for kind in baseline.values()):
+            print("Baseline could not load the full suite.")
+            return 2
         for mutant_id, filename, old, new, expected_survivor in mutants:
             tree = Path(tmp) / mutant_id
-            shutil.copytree(base, tree)
+            shutil.copytree(base, tree, symlinks=True)
             target = tree / PKG / filename
             text = target.read_text()
             if text.count(old) != 1:
                 print(f"BAD MUTANT {mutant_id}: pattern found {text.count(old)} times")
                 return 2
             target.write_text(text.replace(old, new))
-            killed = bool(run_tests(tree) - baseline)
-            note = "" if killed else ("  (expected: tests cannot see it)" if expected_survivor else "  <-- GAP")
-            print(f"{'killed  ' if killed else 'SURVIVED'} {mutant_id}{note}")
-            if not killed and not expected_survivor:
+            failures = run_tests(tree)
+            new_failures = failures.keys() - baseline.keys()
+            test_failures = {failure for failure in new_failures if failures[failure] in ("FAIL", "ERROR")}
+            note = "" if test_failures else ("  (expected: tests cannot see it)" if expected_survivor else "  <-- GAP")
+            print(f"{'killed  ' if test_failures else 'SURVIVED'} {mutant_id}{note}")
+            if test_failures:
+                test = min(test_failures, key=lambda failure: (failures[failure] != "FAIL", failure))
+                print(f"  killing test ({failures[test]}): {test}")
+            for failure in sorted(new_failures - test_failures):
+                print(f"  {failures[failure]}: {failure}")
+            if not test_failures and not expected_survivor:
                 survivors.append(mutant_id)
             shutil.rmtree(tree)
     print(f"\n{len(mutants)} mutants, {len(survivors)} unexpected survivor(s)")

@@ -7,7 +7,7 @@ On Windows, double-click `scripts/Voice Archive.cmd` to use the existing workflo
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-0. **Todo pass (ADR 0008)**: `todo-adopt` merged (PR #22). T1 (Todo pass in `va items`, switch `todo_pass` off) merged in PR #23 (7b76fe7). T2 (`va items --todo-rerun [--dry-run]`) merged in PR #24 (97d3f5f). Next: T3 (synthetic date fixtures) after its own approval. The real T2 dry run and run are owner steps (ADR 0008 slice 5). Check the dry run's `labelled` count: well under 40 means a Round is missing from the skip set; stop before the run. Before the switch first goes on: the ADR 0006 Q10 re-read for `glm-5.3`, the H8 Holdout-pool decision, a backup. Holdout (Round 2) used: a set-up change needs a new Holdout.
+0. **Todo pass (ADR 0008)**: T1 and T2 merged (PR #23 and #24). T3 synthetic Event time fixtures built locally on `todo-pass-t3`. Next: T4 import lags, after owner approval. The T2 dry run and run are owner steps. If the dry run's `labelled` count is well under 40, stop and check for a missing Round. Before switch-on, re-read ADR 0006 Q10 for `glm-5.3`, decide H8 and take a backup. A set-up change needs a new Holdout.
 1. **Summary lines tab** (plan `docs/plans/2026-12-06-summary-lines.md`): L1 `va list --lines` done (0f85da9). L2 tab done; PR #15 open (all 21 commits since #14). Owner Windows smoke test pending (plan L2 checklist).
 2. `va review` (ADR 0007 APPROVED): R1, A1, A2, R3 merged (LOG 2026-12-04). R2 page parked.
 3. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
@@ -20,6 +20,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 - Backup, language, Correction and WER decisions: docs/LOG.md, ADR 0003-0005.
 
 ## Open gaps
+- The M4 synthetic gate stays open (docs/02). “Might” can set an Event time, and “half past noon” can pass for “noon”. Ranges can drop without an ambiguity marker. An unchecked clock suppresses the late-import marker even for a full spoken date.
 - Todo pass, before switch-on: the GUI "Suggest Items" confirm names Privatemode but not the second model (`glm-5.3`); `va score` task lines label each Todo with the run model (labelled clips only, which get no pass).
 - Guide: settle the past-tense must-verb form (explicit or vague) before any future Round of labels (review note, LOG 2026-12-11).
 - After step 3, `replay`/`lines`/`vote` refuse the round-1 trial folders (the sample changed); their numbers stay in the LOG.

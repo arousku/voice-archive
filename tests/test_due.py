@@ -1,6 +1,8 @@
+import json
 import unittest
 
 from voice_archive.due import event_time_line
+from voice_archive.items import build_result, parse_answer
 from voice_archive.scoring_dates import spoken_window
 
 
@@ -70,3 +72,77 @@ class EventTimeTests(unittest.TestCase):
         self.assertIsNone(self.show(span, "on Friday", type="memo"))
         self.assertIsNone(self.show(span, "on Friday", decision="dismissed"))
         self.assertIsNone(self.show(span, "on Friday", unsure=True))
+
+    def test_computed_friday_requires_a_checked_clock_with_an_offset(self):
+        span = "Return the books by Friday."
+        phrase = "by Friday"
+        line = '  Event time (as said): "by Friday"'
+        self.record["sources"][0]["imported_at"] = "2026-11-19T13:00:00+00:00"
+        self.record["time"]["file_mtime_raw"] = "2026-11-21T07:00:00+00:00"
+        self.assertEqual(self.show(span, phrase), line + " (2026-11-20, computed from Recorded time)")
+        checked = self.record["time"].copy()
+        for fault in (
+            {"recorded_at_status": "unverified"},
+            {"recorded_at_conflict": True},
+            {"recorded_at_candidate": "2026-11-18T16:00:00"},
+        ):
+            with self.subTest(fault=fault):
+                self.record["time"] = {**checked, **fault}
+                self.assertEqual(self.show(span, phrase), line + " (Recorded time untrusted)")
+
+    def test_relative_day_uses_the_recorded_local_day(self):
+        self.record["time"]["recorded_at_candidate"] = "2026-11-19T00:30:00+02:00"
+        self.record["sources"][0]["imported_at"] = "2026-11-21T12:00:00+00:00"
+        self.assertEqual(
+            self.show("Palauta kirjat huomenna.", "huomenna"),
+            '  Event time (as said): "huomenna" (2026-11-20, computed from Recorded time)'
+            ' (window passed before import)',
+        )
+
+    def test_absolute_spoken_date_survives_without_checked_recorded_time(self):
+        self.record["time"]["recorded_at_status"] = "unverified"
+        self.assertEqual(self.show("File by 20 November 2026.", "by 20 November 2026"),
+                         '  Event time (as said): "by 20 November 2026"')
+
+
+class EventTimeBuildTests(unittest.TestCase):
+    def build(self, span, summary, **changes):
+        answer = {"text_quality": "good", "gist": "", "items": [
+            {"type": "todo", "other_name": "", "span": span, "summary": summary, "unsure": False, **changes},
+        ]}
+        stored, _, drops = build_result(parse_answer(json.dumps(answer)), {"text": span, "segments": []}, None)
+        [item] = stored
+        self.assertEqual(item["span"], span)
+        return item, drops["summary_lines"]
+
+    def test_model_due_field_cannot_replace_the_spoken_phrase(self):
+        item, dropped = self.build("Palauta kirjat ennen perjantaita.", "Return the books before Friday.",
+                                   due="by 2026-11-20")
+        self.assertEqual(item.get("due"), "ennen perjantaita")
+        self.assertEqual(dropped, 0)
+
+    def test_date_faults_drop_the_summary_and_keep_the_todo(self):
+        for span, summary, due in (
+            ("Return the books by Friday.", "Return the books by November 20, 2026.", "by Friday"),
+            ("File by 12 June 2026 and submit by 13 July 2026.", "File by 13 June 2026.", None),
+            ("Palauta kirjat ennen perjantaita.", "Return the books after Friday.", "ennen perjantaita"),
+            ("Call on Friday at 2 or on Saturday at 3.", "Call on Friday at 3.", None),
+        ):
+            with self.subTest(summary=summary):
+                item, dropped = self.build(span, summary)
+                self.assertEqual(item["type"], "todo")
+                self.assertIsNone(item["summary"])
+                self.assertEqual(item.get("due"), due)
+                self.assertEqual(dropped, 1)
+
+    def test_vague_or_uncertain_todo_has_no_due_field(self):
+        for span, summary, changes in (
+            ("Return the books sometime later.", "Return the books by Friday.", {"due": "by Friday"}),
+            ("Maybe return the books by Friday.", "Maybe return the books by Friday.", {}),
+            ("Return the books around Friday.", "Return the books around Friday.", {}),
+            ("Return the books by Friday.", "Return the books by Friday.", {"unsure": True}),
+            ("Return the books by Friday.", "Return the books by Friday.", {"type": "memo"}),
+        ):
+            with self.subTest(span=span, changes=changes):
+                item, _ = self.build(span, summary, **changes)
+                self.assertNotIn("due", item)
