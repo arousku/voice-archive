@@ -1,6 +1,6 @@
 # Extraction quality round: topics, Summary lines and Items (plan, 2026-12-11)
 
-Status: **GRILLED 2026-12-11** (owner "yes" to Q1-Q9 and to the summary; answers at the end). Next: ADR 0005 (ai), PROPOSED. Docs only so far: no send, no prompt change, no Label change, no Archive write. One owner-approved bounded text read (Q6). The owner grilling comes before any ADR amendment. Follows the closed LLM trial round (`docs/plans/2026-12-11-llm-trial-round.md`, ADR 0005 (ah)). The fresh holdout (Round 2) stays sealed. Tuning clips only.
+Status: **GRILLED 2026-12-11** (owner "yes" to Q1-Q10 and to the summary; answers at the end). ADR 0005 (ai) APPROVED 2026-12-11. Docs only so far: no send, no prompt change, no Label change, no Archive write. One owner-approved bounded text read (Q6). The owner grilling comes before any ADR amendment. Follows the closed LLM trial round (`docs/plans/2026-12-11-llm-trial-round.md`, ADR 0005 (ah)). The fresh holdout (Round 2) stays sealed. Tuning clips only.
 
 ## Goal and scope
 
