@@ -753,3 +753,15 @@ Goal: one holdout trial of the (aj) set-up on unseen clips. A pass opens an adop
 - **One trial.** No fifth run. No change after the first send.
 - **Cost (estimate).** Sends: about 20 baseline chats and 80 trial chats plus re-sends, under EUR 0.30. Agent work: 1-2 code slices, a reading run, a review, the run and the report. Owner time: H1-H2, this approval, the Archive-write approval, the reading-run approval, the freeze.
 - **After.** A pass with no width flag: an adoption decision (its own ADR). A flagged pass: to the owner first. A fail: the M4 Todo pass work stops until the pilot review on 2027-01-05.
+
+### Amendment 2026-12-12 (al): readable passages in partly unclear text
+
+The owner approved a paired, text-only comparison through Privatemode in chat. Test three corrected clips from the (aa) Tuning clips. Exclude Round 2 and Records marked local. Prefer Records previously marked Unclear, then the lowest median segment log probability.
+
+Use the production `notes2` schema and checks in both arms. Use Privatemode `glm-5.3-flash`, reasoning `none`, temperature 0.2 and attestation. Append one rule to the model instructions in the trial arm: "If some passages have clear meaning, set text_quality to good. Write the Gist and Items from those readable passages only. Leave out unclear details and never fill gaps by guessing."
+
+Send only the newest Transcription, the prompt, the schema and matching Name list entries. The Correction stays local for judging. Make one request per arm per clip, up to six, with no retries. Keep trial text and answers in private files in the State root.
+
+Judge Gist topic coverage, Summary line claims supported by their Spans, and Items caught, missed or added incorrectly. Use the Correction to identify errors inherited from the Transcription. Report this as a small paired trial. No Archive writes, product change, Todo pass, Holdout run or lag measurement.
+
+Result: six replies with successful attestation. The three eligible clips selected by the rule were short. Two Gists and two valid Memos were unchanged. One revised Summary line removed a mistranslation. The only Unclear clip gained one Gist and one unsure Memory with a Summary line. The Gist and Memory carried forward a Transcription error and missed the actual anecdote. All lines passed the code checks. Keep `notes2` as the default. The four long Unclear Records from the Memory diagnosis remain untested.
