@@ -20,7 +20,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 - Backup, language, Correction and WER decisions: docs/LOG.md, ADR 0003-0005.
 
 ## Open gaps
-- Long Unclear Records: local passage trial caught 10 of 12 readable Memory Labels but added unsupported Memories. No fallback adopted.
+- Long Unclear Records: passage trial caught 10 of 12 readable Memory Labels but added unsupported Memories. Proposed offline replay in the extraction-quality plan needs separate text review approval.
 - The M4 synthetic gate stays open (docs/02). “Might” can set an Event time, and “half past noon” can pass for “noon”. Ranges can drop without an ambiguity marker. An unchecked clock suppresses the late-import marker even for a full spoken date.
 - Todo pass, before switch-on: the GUI "Suggest Items" confirm names Privatemode but not the second model (`glm-5.3`); `va score` task lines label each Todo with the run model (labelled clips only, which get no pass).
 - Guide: settle the past-tense must-verb form (explicit or vague) before any future Round of labels (review note, LOG 2026-12-11).

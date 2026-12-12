@@ -142,3 +142,21 @@ The owner said "yes" to each recommendation and to the final summary. One questi
 - **Q8 Gist.** No measure in this round. The gap is recorded.
 - **Q9 Memory.** Offline, no text. Of the 16 missed Memory Labels, 15 have no Item near them and 1 is covered by a Memo. 14 of the 15 sit in 4 long clips (991-8 524 characters) that the baseline `notes2` model marked `unclear` as a whole (no Items). These 4 have the lowest Whisper confidence of the long clips: median segment logprob -0.38 to -0.54, against -0.13 to -0.31 for long clips marked good. The cause is ASR quality plus a whole-clip refusal, not type or Span length. In the GLM-5.3 runs, an added Todo sits on a baseline Memory 1-3 times per run, and no Memory typed hit is lost. Memory work goes to a later round (hypothesis to test then: a long text is never `unclear` as a whole).
 - **Q10 Pairs (asked after the summary).** 2 of the 4 saved single GLM-5.3 runs already meet all four marks, so one voted pair is one noisy draw. 4 runs, 2 disjoint voted pairs, verdict on the mean (as (ah)). Offline: 10 of 12 combinations pass; recall 21.5-23.0, false additions 11.5-13.5.
+
+## Memory follow-up — proposed offline replay
+
+The owner agreed to this design on 2026-12-12. The replay needs separate approval for one bounded local text review.
+
+The local passage trial kept 51 Items, including 49 Memories, and matched 10 of 12 readable Memory Labels. The review found at least 12 unsupported Memories and 14 unsupported Summary lines among 42 shown. On the two Records with usable replies from both arms, passages matched 6 of 7 readable Labels and whole-Record extraction matched 1 of 7. Two whole-Record replies hit the output limit. See [the trial log](../LOG.md).
+
+Use the saved passage Items and their existing merge from the same four Round 1 Tuning clips. The replay is manual and offline. Use the matching Transcriptions to check Span provenance. Judge support from each Item's own Span before opening the frozen Labels for scoring.
+
+1. Keep a Memory if its Span supports at least one readable, specific account of something that already happened. Present tense can belong to a past account if the Span establishes the time. A question, plan, or live play needs evidence in the Span that it describes a past occurrence. Keep a readable account even if other parts of its Span are garbled.
+2. Keep the original Span. Show the Summary line only if the Span supports every claim in it. If the line has an unsupported claim, hide the line and show the Span.
+3. Apply the existing one-to-one match rule at 50% of the Label Span. Compare the same ten readable Labels individually. Record any supported account lost, including accounts with no Label.
+
+Count unsupported Memory Items and unsupported Summary lines before and after the replay. Count lines removed with an Item and lines hidden on a kept Memory separately. Count duplicate Items separately. Report the cases involving questionable Transcription, present talk treated as past, and claims the Span does not support. A readable Transcription can still contain an ASR error. This review checks support in text.
+
+Advance only if both unsupported counts fall, the same ten readable Labels still match, and every distinct supported account survives. Every fully supported Summary line on a kept Memory must also survive. Four of the ten matched Memories already rely on their Spans for display. Check for losses where a brief or code-switched Span makes the past context difficult to read. A pass establishes feasibility on these four clips and can justify a separate test.
+
+Scope is limited to the Memory Items and their Summary lines. Use the recorded Whisper large-v3 baseline and keep `notes2` as the product default. The frozen Labels and Todo-pass checks still apply. The four T3 findings remain open. The real Holdout lag measurement and phone autosync are parked.
