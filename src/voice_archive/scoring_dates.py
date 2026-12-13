@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 
 # Order is shared by the languages. Finnish and Czech forms include common case endings.
 _WEEKDAYS = (
@@ -54,6 +55,10 @@ _NUMBERS = {
 }
 
 
+# "half past noon" is its own clock time, never a support for "noon". Midnight is hour 0.
+_NAMED_HOURS = {"noon": 12, "midnight": 0}
+
+
 def _alternatives(patterns: tuple[str, ...]) -> str:
     return "(?:" + "|".join(patterns) + ")"
 
@@ -79,7 +84,7 @@ _PATTERNS = (
     ("time", r"([0-2]?\d):([0-5]\d)(?:\s*([ap])\.?m\.?)?"),
     ("time_pm", r"(1[0-2]|[1-9])\s*([ap])\.?m\.?"),
     ("time_dot", r"(?:klo\.?|kello|at) ([0-2]?\d)\.([0-5]\d)"),
-    ("time_fraction", rf"(quarter|half) (past|to) ({_NUMBER})"),
+    ("time_fraction", rf"(quarter|half)[ -](past|to)[ -]({_NUMBER}|noon|midnight)"),
     ("time_word", rf"(?:at|klo\.?|kello|v|ve) ({_alternatives((r'[0-2]?\d', *_NUMBERS))})"
                   r"(?![:.]\d|\s*[ap]\.?m\b)"),
     ("window", rf"in ({_NUMBER}) ({_UNIT})"),
@@ -136,8 +141,12 @@ def _key(kind: str, parts: tuple) -> tuple:
     if kind == "time_fraction":
         fraction, direction, number = parts
         minutes = 15 if fraction.lower() == "quarter" else 30
+        to = direction.lower() == "to"
+        named = _NAMED_HOURS.get(number.lower())
+        if named is not None:
+            return _clock((named - 1) % 24, 60 - minutes) if to else _clock(named, minutes)
         hour = _int(number)
-        return _clock((hour - 1) % 12 or 12, 60 - minutes) if direction.lower() == "to" else _clock(hour, minutes)
+        return _clock((hour - 1) % 12 or 12, 60 - minutes) if to else _clock(hour, minutes)
     if kind == "time_word":
         return _clock(_int(parts[0]), 0)
     if kind in ("window", "window_later"):
@@ -231,15 +240,67 @@ _UNSURE_SCOPE = re.compile(
     r"ei|en|et|emme|ette|eivät|ehkä|jos|joka|jotka|jonka|johon|mitä|mikä|että|kun|jolloin|"
     r"možná|pokud|kdo|který|která|které|co|že|když)\b|n['’]t\b", re.I
 )
+# A Todo with a soft word gets no Event time (owner, 2026-12-13). The forms are listed: a wider stem would also
+# hide firm wording (pitää, varmasti, voissa, the month May). Not soft on purpose: can, voin, můžu, want, haluan,
+# past-tense must, must, need to, täytyy, pitää, musím. Known limit: "saattaa" can also mean "to escort".
+# Finnish clitics, also the spoken ones (-ki, -kaa, voisiksä).
+_CLITICS = r"(?:ko|kö|han|hän|pa|pä|kin|kaan|kään|ki|kaa|kää|ks|ksä|ksää|s|sä|sää|mä|mää)*"
+# Conditional endings, in both vowel harmonies. None at all is the spoken short form (pitäis, vois).
+_ENDINGS = r"(?:i(?:n|t|mme|mmä|mma|tte|vat|vät)?)?"
+_SOFT = re.compile("|".join((
+    r"\b(?:might|could|should|would|probably|oughta)\b",
+    r"['’]d\b",
+    r"\bought to\b",
+    r"\bhop(?:e|es|ed|ing) to\b",
+    r"\b(?-i:may|MAY)\b",  # May with one capital is the month
+    # Finnish conditionals. The "i" before the ending can drop in speech (pitäs, saattas).
+    rf"\b(?:pitäi?s|vois|saattai?s|haluai?s|haluis|kannattai?s|tahtoi?s|taitai?s){_ENDINGS}{_CLITICS}\b",
+    rf"\b(?:pidettäi?s|voitai?s|saatettai?s|haluttai?s|kannatettai?s|tahdottai?s|taidettai?s)(?:i(?:in)?)?{_CLITICS}\b",
+    # saattaa: may, might
+    rf"\b(?:saatan|saatat|saattaa|saatamme|saatatte|saattavat|saatetaan){_CLITICS}\b",
+    rf"\b(?:saatoin|saatoit|saattoi|saatoimme|saatoitte|saattoivat|saatettiin){_CLITICS}\b",
+    rf"\b(?:saattanut|saattaneet|saattanee|saattanevat){_CLITICS}\b",
+    # taitaa: probably
+    rf"\b(?:taidan|taidat|taitaa|taidamme|taidatte|taitavat|taidetaan){_CLITICS}\b",
+    rf"\b(?:taisin|taisit|taisi|taisimme|taisitte|taisivat|taidettiin|tainnut|tainneet){_CLITICS}\b",
+    rf"\b(?:varmaan|varmaa|luultavasti|vaikka){_CLITICS}\b",
+    r"\b(?-i:kai)(?:han|pa|keti)?\b",  # Kai with a capital is a name
+    rf"\b(?:ehkä|jos){_CLITICS}\b",  # ehkäpä, ehkäs, jospa: the older unsure check reads whole words only
+    rf"\b(?:olisi?|oisi?){_CLITICS}(?: \w+)? hyvä\w*",
+    # Czech: every conditional with these forms of "by", and some words for "probably".
+    r"\b(?:kdy)?(?:bych|bychom|bychme|bys|bysem|bysme|byste)\b",
+    r"\b(?:bylo by|by bylo) dobr[éý]\b",
+    r"\b(?:snad|asi|nejspíše?)\b",
+)), re.I)
+# The third person "by" counts only with one of these participles, in any order and at any distance. An English
+# "by" before an English time is not the Czech word.
+_ENGLISH_AFTER_BY = (
+    r"(?:the )?(?:day after tomorrow|end|today|tonight|tomorrow|next|this|noon|midnight|half|quarter|christmas|"
+    r"easter|midsummer|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|"
+    r"june|july|august|september|october|november|december|"
+    r"\d{1,2}(?:st|nd|rd|th)|\d{1,2}(?::\d\d)? ?[ap]\.?m|"
+    r"\d{1,2} (?:january|february|march|april|may|june|july|august|september|october|november|december))"
+)
+_CZECH_CONDITIONAL = (
+    re.compile(r"\b(?:(?:ne)?(?:mohl|měl|chtěl)[aoiy]?|(?:ne)?moh|rád[aiyo]?)\b", re.I),
+    re.compile(rf"\b(?:kdy)?by\b(?! {_ENGLISH_AFTER_BY}\b)", re.I),
+)
 _FUTURE_DAY = {r"today|tänään|dnes": 0, r"tomorrow|huomenna|zítra": 1,
                r"(?:the )?day after tomorrow|ylihuomenna|pozítří": 2}
+
+
+def _soft_wording(span: str) -> bool:
+    return bool(_SOFT.search(span)) or all(part.search(span) for part in _CZECH_CONDITIONAL)
 
 
 def spoken_window(span: str) -> str | None:
     """Keep one recognized window at the end of an explicit time phrase."""
     span = " ".join(span.split())
     matches = list(_TEMPORAL.finditer(span))
-    if len(matches) != 1 or _UNSURE_SCOPE.search(span):
+    checked = unicodedata.normalize("NFC", span)  # decomposed ä or ě must not hide a word from the checks
+    if len(matches) != 1 or _UNSURE_SCOPE.search(checked):
+        return None
+    if _soft_wording(checked):
         return None
     [hit] = matches
     before, after = span[:hit.start()], span[hit.end():]

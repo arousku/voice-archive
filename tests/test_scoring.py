@@ -413,6 +413,12 @@ class DateFaults(unittest.TestCase):
             ("lauantaina", "Saturday morning", None, 1),
             ("lauantaina aamulla", "Saturday morning", None, 0),
             ("kello 9", "at quarter past nine", None, 1),
+            ("keskipäivällä", "at half past noon", None, 1),
+            ("at half past noon", "at noon", None, 1),
+            ("keskiyöllä", "at quarter to midnight", None, 1),
+            ("keskipäivällä", "at half-past noon", None, 1),
+            ("keskiyöllä", "at quarter-to midnight", None, 1),
+            ("at half past noon", "at half-past noon", None, 0),
         ):
             with self.subTest(span=span, summary=summary, due=due):
                 self.assertEqual(unsupported_fields({"span": span, "summary": summary, "due": due}, []), expected)
