@@ -369,7 +369,8 @@ def run_tests(tree: Path) -> dict[str, str]:
     )
     failing = {}
     for kind, test, traceback in re.findall(
-        r"^(FAIL|ERROR): ([^\n]+)\n-+\n(.*?)(?=^[=-]{70}\n|\Z)", proc.stderr, re.M | re.S,
+        # a test with a docstring has its first line between the test name and the dashes
+        r"^(FAIL|ERROR): ([^\n]+)\n(?:(?!-{70})[^\n]*\n)?-{70}\n(.*?)(?=^[=-]{70}\n|\Z)", proc.stderr, re.M | re.S,
     ):
         if "unittest.loader._FailedTest" in test or re.search(
             r"^(?:SyntaxError|IndentationError|TabError|ImportError|ModuleNotFoundError):", traceback, re.M,
