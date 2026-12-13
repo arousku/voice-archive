@@ -162,7 +162,7 @@ Exit 1 reports a failed extraction mark or a flagged date or time in cloud mode.
 
 ### Items (ADR 0006)
 
-`va show` displays Event time for new Todos with one recognized fixed window at the end of the Span. Examples include `perjantaina` and `before Friday`. The display keeps the words as said beside any computed day. Relative days need a Clock check and a Recorded time without conflicts. Weekdays without a deadline phrase, ambiguous numeric dates, and compound windows have limited support. The late flag uses the first Import occurrence and the recorder's checked offset within its time-change window. The Items guard drops a Summary line with a recognized time expression that the Span cannot support.
+`va show` displays Event time for new Todos with one recognized fixed window at the end of the Span. Examples include `perjantaina` and `before Friday`. The display keeps the words as said beside any computed day. Relative days need a Clock check and a Recorded time without conflicts. A Todo whose Span has a soft word (might, could, should, would like; pitäisi, voisi, saattaa; měl bych and similar) gets no Event time. Weekdays without a deadline phrase, ambiguous numeric dates, and compound windows have limited support. The late flag uses the first Import occurrence and the recorder's checked offset within its time-change window. The Items guard drops a Summary line with a recognized time expression that the Span cannot support.
 
 ```bash
 voice-archive items --pending [--limit N]      # Records with a Transcription and no Items yet

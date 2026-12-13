@@ -628,7 +628,7 @@ Add-Action $toolbar 'Transcribe pending' {
     Start-Va 'Transcribe pending' @('transcribe', '--pending') ${function:Show-ResultAndRefresh}
 }
 Add-Action $toolbar 'Suggest Items...' {
-    $prompt = 'Process all pending recordings outside the reserved holdout? If cloud is enabled, eligible machine Transcriptions go to Privatemode.'
+    $prompt = 'Process all pending recordings outside the reserved holdout? If cloud is enabled, eligible machine Transcriptions go to Privatemode. If the Todo pass is also on, they go there a second time, to the model glm-5.3, to find more Todos.'
     if ([Windows.Forms.MessageBox]::Show($form, $prompt, 'Suggest Items', 'YesNo', 'Question', 'Button2') -eq 'Yes') {
         Start-Va 'Suggest Items' @('items', '--pending', '--keep-unread-before', $pilotStart) ${function:Show-ResultAndRefresh} -TrackItems
     }

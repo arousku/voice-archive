@@ -1,9 +1,10 @@
 import json
+import unicodedata
 import unittest
 
 from voice_archive.due import event_time_line
 from voice_archive.items import build_result, parse_answer
-from voice_archive.scoring_dates import spoken_window
+from voice_archive.scoring_dates import references, spoken_window
 
 
 class EventTimeTests(unittest.TestCase):
@@ -103,6 +104,112 @@ class EventTimeTests(unittest.TestCase):
         self.record["time"]["recorded_at_status"] = "unverified"
         self.assertEqual(self.show("File by 20 November 2026.", "by 20 November 2026"),
                          '  Event time (as said): "by 20 November 2026"')
+
+
+# Each span ends in a fixed window, so only the soft word can stop its Event time. Made-up sentences.
+SOFT_SPANS = (
+    "I might return the books by Friday.", "I may return the books by Friday.",
+    "We could return the books tomorrow.", "You should return the books by Friday.",
+    "I would like to return the books by Friday.", "I'd like to return the books by Friday.",
+    "I’d really like to return the books by Friday.",
+    "Minun pitäisi palauttaa kirjat huomenna.", "Pitäisin kokouksen huomenna.",
+    "Pitäisikö palauttaa kirjat huomenna.", "Pitäis palauttaa kirjat huomenna.",
+    "Kirjat pitäs palauttaa huomenna.", "Kokous pidettäisiin huomenna.",
+    "Voisin palauttaa kirjat huomenna.", "Voisitko palauttaa kirjat huomenna.",
+    "Voisimme palauttaa kirjat huomenna.", "Ne vois palauttaa huomenna.",
+    "Voisiks palauttaa kirjat huomenna.", "Voitaisiin palauttaa kirjat huomenna.",
+    "Voitais palauttaa kirjat huomenna.",
+    "Saatan palauttaa kirjat huomenna.", "Saatat palauttaa kirjat huomenna.",
+    "Hän saattaa palauttaa kirjat huomenna.", "Saatamme palauttaa kirjat huomenna.",
+    "Saatetaan palauttaa kirjat huomenna.", "Saattaisin palauttaa kirjat huomenna.",
+    "Saattais olla hyvä palauttaa kirjat huomenna.", "Saatoin luvata palauttaa kirjat huomenna.",
+    "Olen saattanut luvata palauttaa ne huomenna.", "Saatettaisiin palauttaa kirjat huomenna.",
+    "Varmaan palautan kirjat huomenna.", "Varmaankin palautan kirjat huomenna.",
+    "Haluaisin palauttaa kirjat huomenna.", "Haluaisimme palauttaa kirjat huomenna.",
+    "Haluisitsä palauttaa kirjat huomenna.", "Haluttaisiin palauttaa kirjat huomenna.",
+    "Mohl bych vrátit knihy do pátku.", "Mohla bys vrátit knihy do pátku.",
+    "Měl bych vrátit knihy do pátku.", "Měli bychom vrátit knihy do pátku.",
+    "Chtěla bych vrátit knihy do pátku.", "Chtěli byste vrátit knihy do pátku.",
+    "Já bych ty knihy měla vrátit do pátku.", "Neměl bych ty knihy vrátit do pátku.",
+    "Rád bych vrátil knihy do pátku.", "Ráda bych vrátila knihy do pátku.",
+    "Kdybych mohl, vrátím knihy do pátku.", "Moh by to vrátit do pátku.",
+    "Měli bysme vrátit knihy do pátku.",
+    unicodedata.normalize("NFD", "Minun pitäisi palauttaa kirjat huomenna."),
+)
+# Firm wording keeps its Event time. Several words look like a soft word and are not one.
+FIRM_SPANS = (
+    ("I must return the books by Friday.", "by Friday"),
+    ("I need to return the books by Friday.", "by Friday"),
+    ("Return the books by Friday.", "by Friday"),
+    ("Return the May issue by Friday.", None),  # two windows: the month and the day
+    ("Return the books by 5 May 2027.", "by 5 May 2027"),
+    ("Buy the mayonnaise by Friday.", "by Friday"),
+    ("Täytyy palauttaa kirjat huomenna.", "huomenna"),
+    ("Minun pitää palauttaa kirjat huomenna.", "huomenna"),
+    ("Kirjat pitää viedä, palauta ne huomenna.", "huomenna"),
+    ("Palauta kirjat varmasti huomenna.", "huomenna"),
+    ("Osta voisarvia huomenna.", "huomenna"),
+    ("Paista lettuja voissa huomenna.", "huomenna"),
+    ("Voit palauttaa ne, vie ne huomenna.", "huomenna"),
+    ("Haluan palauttaa kirjat huomenna.", "huomenna"),
+    ("Musím vrátit knihy do pátku.", "do pátku"),
+    ("Vrať knihy do pátku.", "do pátku"),
+    ("Petr chtěl knihy zpátky, vrať je do pátku.", "do pátku"),
+    ("Měl jsem je doma, vrať je do pátku.", "do pátku"),
+    ("Kup chleba, ať by nechyběl, do pátku.", "do pátku"),
+)
+
+
+class SoftWordTests(unittest.TestCase):
+    def test_soft_wording_has_no_event_time(self):
+        for span in SOFT_SPANS:
+            with self.subTest(span=span):
+                self.assertIsNone(spoken_window(span))
+
+    def test_firm_wording_keeps_its_event_time(self):
+        for span, phrase in FIRM_SPANS:
+            with self.subTest(span=span):
+                self.assertEqual(spoken_window(span), phrase)
+
+    def test_stored_due_of_a_soft_todo_is_not_shown(self):
+        record = {"time": {}, "sources": [{"imported_at": "2026-11-18T21:59:00+00:00"}]}
+        for span, phrase in (("I might return the books by Friday.", "by Friday"),
+                             ("Pitäis palauttaa kirjat huomenna.", "huomenna"),
+                             ("Měl bych vrátit knihy do pátku.", "do pátku")):
+            with self.subTest(span=span):
+                item = {"type": "todo", "unsure": False, "span": span, "due": phrase}
+                self.assertIsNone(event_time_line(item, record))
+
+
+class NoonFractionTests(unittest.TestCase):
+    def test_a_fraction_of_noon_or_midnight_is_its_own_time(self):
+        for plain, fraction in (("noon", "half past noon"), ("noon", "half to noon"),
+                                ("noon", "quarter past noon"), ("noon", "quarter to noon"),
+                                ("midnight", "half past midnight"), ("midnight", "half to midnight"),
+                                ("midnight", "quarter past midnight"), ("midnight", "quarter to midnight")):
+            for span, summary in ((plain, fraction), (fraction, plain)):
+                with self.subTest(span=span, summary=summary):
+                    self.assert_line(f"Call the library at {span}.", f"Call the library at {summary}.", dropped=1)
+            with self.subTest(same=fraction):
+                self.assert_line(f"Call the library at {fraction}.", f"Call the library at {fraction}.", dropped=0)
+
+    def test_noon_and_midnight_fractions_have_their_clock_values(self):
+        for spoken, written in (("half past noon", "12:30"), ("quarter to noon", "11:45"),
+                                ("half past midnight", "00:30"), ("quarter to midnight", "23:45")):
+            with self.subTest(spoken=spoken):
+                # The number guard would drop a digit line first, so compare the references themselves.
+                self.assertEqual(references(f"Call at {spoken}."), references(f"Call at {written}."))
+
+    def test_plain_noon_still_supports_noon(self):
+        self.assert_line("Soita kirjastoon keskipäivällä.", "Call the library at noon.", dropped=0)
+        self.assert_line("Soita kirjastoon keskipäivällä.", "Call the library at half past noon.", dropped=1)
+
+    def assert_line(self, span, summary, dropped):
+        answer = {"text_quality": "good", "gist": "", "items": [
+            {"type": "todo", "other_name": "", "span": span, "summary": summary, "unsure": False}]}
+        [item], _, drops = build_result(parse_answer(json.dumps(answer)), {"text": span, "segments": []}, None)
+        self.assertEqual(drops["summary_lines"], dropped)
+        self.assertEqual(item["summary"], None if dropped else summary)
 
 
 class EventTimeBuildTests(unittest.TestCase):
