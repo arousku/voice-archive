@@ -7,12 +7,11 @@ On Windows, double-click `scripts/Voice Archive.cmd` to use the existing workflo
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
-0. M4 Event time fixes: on `arousku/m4-event-time-fixes`, not pushed; waits for an independent review.
-1. **Todo pass (ADR 0008)**: T1-T3 merged (PRs #23-#25), T4 lag report merged. Open, each needs approval: Holdout lag measurement, re-score of the saved (ak) runs (0 date flags), end-of-M4 review. T2 dry run and run are owner steps (`labelled` well under 40: stop, check for a missing Round). Before switch-on: ADR 0006 Q10 re-read for `glm-5.3`, backup.
+1. **M4**: end review done, four findings fixed (LOG 2026-12-13). `todo_pass = true` since 2026-12-13; re-run done. Open: the owner judges the M4 gate at the 2027-01-05 pilot review (friction included) and closes the trial work with a LOG line (ADR 0008 H7).
 2. `va review` (ADR 0007 APPROVED): R1, A1, A2, R3 merged (LOG 2026-12-04). R2 page parked.
 3. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
 4. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
-5. Pilot backup baseline: 2026-12-04 22:30 EET, Snapshot d3e1b80d. Latest: Snapshot a52e2dbe (2026-12-11, after the (ak) baseline). Restore-test passed 2026-12-11 on a52e2dbe (0 added, changed or missing; LOG). `cloud` remains true by owner request.
+5. Pilot backup baseline: 2026-12-04 22:30 EET, Snapshot d3e1b80d. Latest: Snapshot a8cae33f (2026-12-13, after the Todo-pass re-run). Last restore-test: 2026-12-11, on a52e2dbe, passed (LOG). `cloud` remains true by owner request.
 6. PR #10-#12 merged (834f470): restore-test log, ADR 0005 (t), `--pending` skip, C3 closed as designed.
 
 ## Decisions
@@ -21,8 +20,9 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 
 ## Open gaps
 - Long Unclear Records: passage trial caught 10 of 12 readable Memory Labels but added unsupported Memories. Proposed offline replay in the extraction-quality plan needs separate text review approval.
-- Event time known limits (docs/02): ranges, unchecked clock, `saattaa` as "to escort". Stored Summary lines are not re-checked for noon.
-- Todo pass, before switch-on: `va score` task lines label each Todo with the run model (labelled clips only, which get no pass).
+- Event time known limits (docs/02): ranges, unchecked clock, `saattaa` as "to escort", one-hour doubt past a clock change. Stored Summary lines are not re-checked for noon.
+- Todo pass: `va score` task lines label each Todo with the run model (labelled clips only, which get no pass).
+- `va score` on the 19-clip Holdout gives `pass: null` and can exit 0. That is not a pass (M4_END_REVIEW F5).
 - Guide: settle the past-tense must-verb form (explicit or vague) before any future Round of labels (review note, LOG 2026-12-11).
 - After step 3, `replay`/`lines`/`vote` refuse the round-1 trial folders (the sample changed); their numbers stay in the LOG.
 - Removal slice: align AGENTS.md "Keep original audio authoritative" with ADR 0002.

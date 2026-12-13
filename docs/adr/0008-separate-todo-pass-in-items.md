@@ -65,7 +65,7 @@ Update docs/02 M4 status and gate, README (`va items`), docs/03 (`items.toml`, t
 
 Source: issue #26 and its closed tickets.
 
-**Q9, for two fixes only.** The soft-word rule for Event times and the noon and midnight fraction rule (docs/02, Q7 findings 1 and 2) change the frozen checks. They need no new Holdout, provided a later re-score of the saved (ak) runs still shows 0 date flags. The re-score reads real data and needs its own approval. It is not done. Every other change to the set-up still needs a new Holdout.
+**Q9, for two fixes only.** The soft-word rule for Event times and the noon and midnight fraction rule (docs/02, Q7 findings 1 and 2) change the frozen checks. They need no new Holdout, provided a later re-score of the saved (ak) runs still shows 0 date flags. The re-score reads real data and needs its own approval. Done 2026-12-13 on `ceeeb6f`: the four saved (ak) runs show 0 date flags in each, and the other counts equal those of 2026-12-11. The re-score covers the date fields (the noon and midnight rule), not the Event time lines (the soft-word rule). Every other change to the set-up still needs a new Holdout.
 
 **H8.** There is no Holdout pool code and no standing hold on new Records. When a change to the frozen set-up is planned, the owner stops "Suggest Items" until enough new Records are unread. The GUI hold `--keep-unread-before 2026-12-06` stays unchanged.
 

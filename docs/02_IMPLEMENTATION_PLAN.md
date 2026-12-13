@@ -80,7 +80,9 @@ Deliver:
 
 **Close rule (owner, 2026-12-13).** M4 closes on its gate alone, including the two import lags. The `tasks.md` export, `.ics`, `sync` and the handoff states move to after the pilot review. They are not part of the M4 close.
 
-**Still open.** The Holdout lag measurement and a re-score of the saved (ak) runs with 0 date flags (ADR 0008 amendment 2026-12-13). Each reads real data and needs separate owner approval. The owner's judgement of the review friction at the pilot review (Todos per week, false-addition share, yes or no) is open. The end-of-M4 review in a fresh session with a larger model is also open.
+**Still open.** The owner judges the M4 gate at the pilot review on 2027-01-05. This includes the review friction (Todos per week, false-addition share, yes or no). The LOG line that closes the trial work (ADR 0008 H7) is also open.
+
+**Done 2026-12-13 (counts in [LOG.md](LOG.md)).** The four saved (ak) runs, re-scored, show 0 date flags in each. The re-score covers the date fields, not the Event time lines. Import lags on 19 Records: from recording to import, median 821746 s (9.5 d) and maximum 1073177 s (12.4 d). From import to Items, median about 2221300 s (25.7 d) and maximum about 3342300 s (38.7 d). The clips were held back for the test, so this second lag is not the normal delay. The end-of-M4 review is done ([M4_END_REVIEW.md](M4_END_REVIEW.md)), with no blocker, and its four findings are fixed.
 
 **Goal:** Surface candidates without creating false obligations or missing deadlines silently.
 
@@ -104,6 +106,7 @@ Deliver:
 2. Fixed. A quarter or half past or to noon or midnight is not noon or midnight. A Summary line that changes one into the other is dropped. `va score` uses the same check.
 3. Known limit. A multi-day range is dropped without an ambiguity marker.
 4. Known limit. A full spoken date shows as said with an unchecked clock, without a late-import marker.
+5. Known limit. A deadline past the next clock change can be in doubt by one hour. An import in that hour shows "may have passed". The rule takes the two Finnish offsets (+02:00 and +03:00).
 
 **Not soft, on purpose.** These keep the Event time: can, voin, můžu, want, haluan, past-tense must (piti, musel jsem), must, need to, täytyy, pitää, musím.
 
