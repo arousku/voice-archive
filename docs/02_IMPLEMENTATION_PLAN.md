@@ -80,7 +80,7 @@ Deliver:
 
 **Close rule (owner, 2026-12-13).** M4 closes on its gate alone, including the two import lags. The `tasks.md` export, `.ics`, `sync` and the handoff states move to after the pilot review. They are not part of the M4 close.
 
-**Still open.** The Holdout lag measurement and a re-score of the saved (ak) runs with 0 date flags (ADR 0008 amendment 2026-12-13). Each reads real data and needs separate owner approval.
+**Still open.** The Holdout lag measurement and a re-score of the saved (ak) runs with 0 date flags (ADR 0008 amendment 2026-12-13). Each reads real data and needs separate owner approval. The owner's judgement of the review friction at the pilot review (Todos per week, false-addition share, yes or no) is open. The end-of-M4 review in a fresh session with a larger model is also open.
 
 **Goal:** Surface candidates without creating false obligations or missing deadlines silently.
 
@@ -97,12 +97,28 @@ Deliver:
 
 **Q7 synthetic findings (owner decisions, 2026-12-13).**
 
-1. Fixed. A Todo with a soft word gets no Event time. This covers English might, may, could, should and would like; Finnish pitäisi, voisi, saattaa, varmaan and haluaisi; and the Czech conditional (could, should, would like), with `rád bych`. It also covers the spoken short forms. A stored `due` on such a Todo is no longer shown.
+1. Fixed. A Todo with a soft word gets no Event time. A stored `due` on such a Todo is no longer shown. The fixed list:
+   - English: might, may (also `MAY`; `May` is the month), could, should, would, `'d`, probably, ought to, oughta, hope to.
+   - Finnish: the conditionals of pitää, voida, saattaa, haluta, kannattaa, tahtoa and taitaa, with the spoken short forms; saattaa and taitaa (all listed forms); varmaan, varmaa, luultavasti, vaikka, kai, ehkä and jos with their endings, `olisi hyvä`.
+   - Czech: every conditional with bych, bys, bychom, byste or bysme (also kdybych); by with mohl, měl, chtěl or rád; bylo by dobré; snad, asi, nejspíš, nejspíše.
 2. Fixed. A quarter or half past or to noon or midnight is not noon or midnight. A Summary line that changes one into the other is dropped. `va score` uses the same check.
 3. Known limit. A multi-day range is dropped without an ambiguity marker.
 4. Known limit. A full spoken date shows as said with an unchecked clock, without a late-import marker.
 
-Other known limits: `saattaa` also means "to escort", so a firm `Pitää saattaa lapsi kouluun huomenna` shows no Event time. The soft words are a fixed list, and the check reads only the Span. A soft word anywhere in the Span hides the Event time, also in another clause: `Petr by chtěl knihy zpátky, vrať je do pátku.` shows none. The noon rule acts when Items are built and in `va score`; a stored Summary line is not checked again.
+**Not soft, on purpose.** These keep the Event time: can, voin, můžu, want, haluan, past-tense must (piti, musel jsem), must, need to, täytyy, pitää, musím.
+
+**Other known limits of the soft words.**
+
+- `saattaa` also means "to escort", so a firm `Pitää saattaa lapsi kouluun huomenna` shows no Event time.
+- `varmaa` can also mean "certain" (`Varmaa on`), and `vaikka` can mean "even if". Both hide the Event time.
+- `'d` can also mean "had", and `would` can be past habit. Both hide the Event time.
+- The check reads only the Span. A soft word anywhere in the Span hides the Event time, also in another clause: `Petr by chtěl knihy zpátky, vrať je do pátku.` shows none.
+- An English "by" before an English time word or date is not the Czech `by`. Another English "by" beside a Czech participle hides the Event time. A Czech `by` before an English time word does not count.
+- A Czech third-person `by` with another participle (`Petr by zavolal`) and the `aby` forms keep the Event time.
+- A capitalised `Kai` is a name, also when it starts a sentence and means "probably".
+- `olisi hyvä` allows one word between. Words outside the list, for example `todennäköisesti`, keep the Event time.
+
+**Known limits of the noon rule.** "A quarter of noon" and "ten past noon" still count as noon. The same applies to midnight. The rule acts when Items are built and in `va score`; a stored Summary line is not checked again.
 
 **Q8 import lag evidence.** For the adopted gate, use the four saved (ak) runs from the 2026-12-11 Holdout PASS entry. Report each run over the same 19 Round 2 Holdout Records. The `lags` command in `scripts/todo_pass_trial.py` takes one saved folder name in the State root. It checks the test IDs against the trial manifest and uses the first Import occurrence and the saved run's `items_run.created_at`. Recorded time uses the stored Clock check offset. Missing, conflicting or unverified Recorded time affects only the first lag. The command parses the sample, manifest, selected Sidecars and saved runs locally. Output contains only counts, median and maximum in seconds, and the number left out of the first lag. Neither lag has a pass mark. [LOG.md](LOG.md)
 

@@ -22,7 +22,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 ## Open gaps
 - Long Unclear Records: passage trial caught 10 of 12 readable Memory Labels but added unsupported Memories. Proposed offline replay in the extraction-quality plan needs separate text review approval.
 - Event time known limits (docs/02): ranges, unchecked clock, `saattaa` as "to escort". Stored Summary lines are not re-checked for noon.
-- Todo pass, before switch-on: the GUI "Rerun in cloud" confirm omits `glm-5.3`; `va score` task lines label each Todo with the run model (labelled clips only, which get no pass).
+- Todo pass, before switch-on: `va score` task lines label each Todo with the run model (labelled clips only, which get no pass).
 - Guide: settle the past-tense must-verb form (explicit or vague) before any future Round of labels (review note, LOG 2026-12-11).
 - After step 3, `replay`/`lines`/`vote` refuse the round-1 trial folders (the sample changed); their numbers stay in the LOG.
 - Removal slice: align AGENTS.md "Keep original audio authoritative" with ADR 0002.

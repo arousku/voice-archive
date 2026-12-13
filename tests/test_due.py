@@ -135,6 +135,47 @@ SOFT_SPANS = (
     "Kdybych mohl, vrátím knihy do pátku.", "Moh by to vrátit do pátku.",
     "Měli bysme vrátit knihy do pátku.",
     unicodedata.normalize("NFD", "Minun pitäisi palauttaa kirjat huomenna."),
+    # Back vowels, front vowels and the spoken short forms.
+    "He pitäisivät kokouksen huomenna.", "He pitäsivät kokouksen huomenna.",
+    "Voisiksä palauttaa kirjat huomenna.", "Voisiksää palauttaa kirjat huomenna.",
+    "Voisimma palauttaa kirjat huomenna.", "Saattas olla hyvä idea lähteä huomenna.",
+    "Saattasin palauttaa kirjat huomenna.", "Kokous pidettäs huomenna.",
+    "Voitas palauttaa kirjat huomenna.", "Ne saatettas palauttaa huomenna.",
+    "Ne haluttas palauttaa huomenna.", "Haluasin palauttaa kirjat huomenna.",
+    "Pitäisiki palauttaa kirjat huomenna.", "Varmaanki palautan kirjat huomenna.",
+    "Varmaa palautan kirjat huomenna.", "Pitäisköhän palauttaa kirjat huomenna.",
+    # English.
+    "I would return the books by Friday.", "I'd return the books by Friday.",
+    "I’d love to return the books by Friday.", "I would prefer to return the books by Friday.",
+    "I would want to return the books by Friday.", "I ought to return the books by Friday.",
+    "I oughta return the books by Friday.", "I will probably return the books by Friday.",
+    "I hope to return the books by Friday.", "I am hoping to return the books by Friday.",
+    "I MAY RETURN THE BOOKS BY FRIDAY.",
+    # Finnish.
+    "Kannattaisi palauttaa kirjat huomenna.", "Kannattais palauttaa kirjat huomenna.",
+    "Vaikka palautan kirjat huomenna.", "Vaikkapa palautan kirjat huomenna.",
+    "Taidan palauttaa kirjat huomenna.", "Hän taitaa palauttaa kirjat huomenna.",
+    "Taidamme palauttaa kirjat huomenna.", "Taisin luvata palauttaa kirjat huomenna.",
+    "Taitaisi olla paras lähteä huomenna.", "Olen tainnut luvata palauttaa ne huomenna.",
+    "Minä kai palautan kirjat huomenna.", "Minä kaipa palautan kirjat huomenna.",
+    "Palautan luultavasti kirjat huomenna.",
+    "Olisi hyvä palauttaa kirjat huomenna.", "Olis hyvä palauttaa kirjat huomenna.",
+    "Ois tosi hyvä palauttaa kirjat huomenna.", "Olisiko hyvä palauttaa kirjat huomenna.",
+    "Tahtoisin palauttaa kirjat huomenna.", "Tahtoisimme palauttaa kirjat huomenna.",
+    "Tahtois palauttaa kirjat huomenna.",
+    # Czech: any conditional, also without a listed participle.
+    "Vrátil bych knihy do pátku.", "Vrátila bys knihy do pátku.", "Vrátili bychom knihy do pátku.",
+    "Vrátili byste knihy do pátku.", "Šli bysme pro knihy do pátku.",
+    "Bylo by dobré vrátit knihy do pátku.", "Snad vrátím knihy do pátku.", "Asi vrátím knihy do pátku.",
+    "Nejspíš vrátím knihy do pátku.", "Nejspíše vrátím knihy do pátku.",
+    # Czech third person: "by" and a participle, in any order.
+    "Měl by zavolat zítra.", "Mohl by to vrátit do pátku.", "Chtěla by ty knihy do pátku.",
+    "Rád by ty knihy vrátil do pátku.", "Kdyby mohl, vrátí knihy do pátku.",
+    "Zavolat by měl do pátku.",
+    "Ehkäpä palautan kirjat huomenna.", "Ehkäs palautan kirjat huomenna.", "Jospa palautan kirjat huomenna.",
+    # A decomposed word must not pass the older unsure check either.
+    unicodedata.normalize("NFD", "Možná vrátím knihy dnes."),
+    unicodedata.normalize("NFD", "Palauta ne, ehkä huomenna."),
 )
 # Firm wording keeps its Event time. Several words look like a soft word and are not one.
 FIRM_SPANS = (
@@ -157,6 +198,24 @@ FIRM_SPANS = (
     ("Petr chtěl knihy zpátky, vrať je do pátku.", "do pátku"),
     ("Měl jsem je doma, vrať je do pátku.", "do pátku"),
     ("Kup chleba, ať by nechyběl, do pátku.", "do pátku"),
+    # Not soft on purpose.
+    ("I can return the books by Friday.", "by Friday"),
+    ("I want to return the books by Friday.", "by Friday"),
+    ("Voin palauttaa kirjat huomenna.", "huomenna"),
+    ("Kannattaa palauttaa kirjat huomenna.", "huomenna"),
+    ("Piti palauttaa ne, vie ne huomenna.", "huomenna"),
+    ("Můžu to udělat do pátku.", "do pátku"),
+    ("Musel jsem odejít, vrať knihy do pátku.", "do pátku"),
+    # Words that only look soft.
+    ("Palauta Kai Virtasen kirjat huomenna.", "huomenna"),
+    ("Palauta kaikki kirjat huomenna.", "huomenna"),
+    ("Vie asiakirjat huomenna.", "huomenna"),
+    # English "by" beside a Czech participle.
+    ("Měl jsem ten seznam, send it by Friday.", "by Friday"),
+    ("Měl jsem ten seznam, send it by tomorrow.", "by tomorrow"),
+    ("Měl jsem ten seznam, send it by next week.", "by next week"),
+    ("Měl jsem ten seznam, send it by 5 May 2027.", "by 5 May 2027"),
+    ("Chtěl ten seznam, send it by May 5, 2027.", "by May 5, 2027"),
 )
 
 
@@ -170,6 +229,9 @@ class SoftWordTests(unittest.TestCase):
         for span, phrase in FIRM_SPANS:
             with self.subTest(span=span):
                 self.assertEqual(spoken_window(span), phrase)
+
+    def test_only_a_time_makes_by_english_beside_a_czech_participle(self):
+        self.assertIsNone(spoken_window("Měl jsem ten seznam from the man by the door, send it tomorrow."))
 
     def test_stored_due_of_a_soft_todo_is_not_shown(self):
         record = {"time": {}, "sources": [{"imported_at": "2026-11-18T21:59:00+00:00"}]}
@@ -186,7 +248,9 @@ class NoonFractionTests(unittest.TestCase):
         for plain, fraction in (("noon", "half past noon"), ("noon", "half to noon"),
                                 ("noon", "quarter past noon"), ("noon", "quarter to noon"),
                                 ("midnight", "half past midnight"), ("midnight", "half to midnight"),
-                                ("midnight", "quarter past midnight"), ("midnight", "quarter to midnight")):
+                                ("midnight", "quarter past midnight"), ("midnight", "quarter to midnight"),
+                                ("noon", "half-past noon"), ("midnight", "quarter-to midnight"),
+                                ("noon", "half-past-noon")):
             for span, summary in ((plain, fraction), (fraction, plain)):
                 with self.subTest(span=span, summary=summary):
                     self.assert_line(f"Call the library at {span}.", f"Call the library at {summary}.", dropped=1)
