@@ -209,6 +209,17 @@ class PassFailureTests(PassBase):
         other = json.loads(second_path.read_text(encoding="utf-8"))
         self.assertEqual(other["processing"], {"transcription": "done", "items": "retry_cloud", "todo_pass": "retry"})
 
+    def test_a_run_wide_failure_stops_the_retry_of_a_marked_record_later_in_the_run(self):
+        self.failed_pass()  # the marked `done` Record
+        pending, _ = self.add_record()
+        marked, sends = self.path.read_bytes(), len(self.log_lines())
+        outcomes = self.run_pass({"exit": 4}, PASS, client=FakeOllama(answer([TODO])), ids=[pending, self.rec_id])
+        self.assertEqual([o.record_id for o in outcomes], [pending, self.rec_id])
+        self.assertEqual((len(self.calls()), len(self.log_lines()) - sends), (1, 1))  # the failed notes2 only
+        self.assertEqual((outcomes[1].status, outcomes[1].detail),
+                         ("pending", "cloud down in this run; retry mark kept"))
+        self.assertEqual(self.path.read_bytes(), marked)
+
     def test_a_bad_pass_answer_does_not_stop_the_next_record(self):
         second, _ = self.add_record()
         self.run_pass(NOTES, {"stdout": "not json"}, NOTES, PASS, ids=[self.rec_id, second])
@@ -449,6 +460,24 @@ class PassCliTests(PassBase):
         self.cli("--pending")
         self.assertEqual(self.models(), [("glm-5.3-flash", "none")])
         self.assertNotIn("todo_pass", self.read()["processing"])
+
+    def test_pending_never_retries_a_record_that_was_labelled_after_the_mark(self):
+        self.failed_pass()
+        self.config("cloud = true\ntodo_pass = true\n")
+        folder = sampling.labels_folder(self.archive)
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        before, sends = self.path.read_bytes(), len(self.log_lines())
+        for name, body in ((labels.SAMPLE_NAME, json.dumps({"id": self.rec_id, "group": "development"}) + "\n"),
+                           (sampling.EXCLUDED_NAME, self.rec_id + "\n")):
+            with self.subTest(list=name):
+                (folder / labels.SAMPLE_NAME).write_text("", encoding="utf-8")
+                (folder / sampling.EXCLUDED_NAME).write_text("", encoding="utf-8")
+                (folder / name).write_text(body, encoding="utf-8")
+                code, out, err = self.cli("--pending")
+                self.assertEqual(code, 0, err)
+                self.assertIn("not in the Todo pass", out)
+                self.assertEqual((self.calls(), len(self.log_lines())), ([], sends))
+                self.assertEqual(self.path.read_bytes(), before)
 
     def test_a_changed_prompt_is_exit_2_with_no_send(self):
         self.config("cloud = true\ntodo_pass = true\n")
