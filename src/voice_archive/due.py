@@ -1,9 +1,13 @@
 """Display the Event time of a Todo from its checked Span and the Record's times."""
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 
-from .clock import change_window
+from .clock import STANDARD, SUMMER, change_window
 from .scoring_dates import calendar_window, spoken_window, window_relation
+
+
+PASSED = " (window passed before import)"
+MAY_HAVE_PASSED = " (window may have passed before import)"
 
 
 def _aware(value: str | None) -> datetime | None:
@@ -34,15 +38,24 @@ def _day(window: tuple, start: datetime | None) -> date | None:
     return start.date() + timedelta(days=days) if days else None
 
 
-def _passed_before_import(day: date, phrase: str, start: datetime, imported: datetime) -> bool:
+def _import_marker(day: date, phrase: str, start: datetime, imported: datetime) -> str:
+    """The late-import marker of a window that ends on or before `day`, or "" when it is still open."""
     # The checked offset applies to the recorder's clock. Do not extrapolate it
     # across a time change to put a deadline on an exact instant.
     try:
         cutoff = day if window_relation(phrase) == "before" else day + timedelta(days=1)
         first, last = change_window(start.date())
+        midnight = datetime.combine(cutoff, time.min)
+        if first < cutoff < last:
+            return PASSED if imported >= midnight.replace(tzinfo=start.tzinfo) else ""
+        # The offset at the cutoff is the winter or the summer one, so the doubt is one hour.
+        if imported >= midnight.replace(tzinfo=timezone(STANDARD)):  # the later of the two instants
+            return PASSED
+        if imported >= midnight.replace(tzinfo=timezone(SUMMER)):
+            return MAY_HAVE_PASSED
     except (ValueError, OverflowError):
-        return False
-    return first < cutoff < last and imported >= datetime.combine(cutoff, time.min, tzinfo=start.tzinfo)
+        pass
+    return ""
 
 
 def event_time_line(item: dict, record: dict) -> str | None:
@@ -66,6 +79,6 @@ def event_time_line(item: dict, record: dict) -> str | None:
     if window[0] != "date":
         line += f" ({day.isoformat()}, computed from Recorded time)"
     imported = _aware(record["sources"][0]["imported_at"])
-    if start and imported and _passed_before_import(day, phrase, start, imported):
-        line += " (window passed before import)"
+    if start and imported:
+        line += _import_marker(day, phrase, start, imported)
     return line

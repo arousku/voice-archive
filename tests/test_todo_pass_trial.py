@@ -782,6 +782,14 @@ class ImportLags(LabelsBase):
                 self.manifest(test_ids)
                 self.assertEqual(self.lags(), (2, "", error + "\n"))
 
+    def test_refuses_a_trial_folder_that_others_can_read(self):
+        rec_id = self.store_times(None, "2026-03-05T12:00:00+02:00", "2026-03-05T10:03:00Z")
+        self.sample([], [rec_id])
+        self.manifest([rec_id])
+        self.assertEqual(self.lags()[0], 0)  # the inputs are good: only the folder mode can refuse them
+        self.trial_folder.chmod(0o755)
+        self.assertEqual(self.lags(), (2, "", "The trial folder is not a private folder (mode 700).\n"))
+
     def test_refuses_bad_run_metadata_without_echoing_it(self):
         rec_id = self.store_times(None, "2026-03-05T12:00:00+02:00", MARKER)
         self.sample([], [rec_id])

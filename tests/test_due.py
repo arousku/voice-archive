@@ -58,11 +58,28 @@ class EventTimeTests(unittest.TestCase):
         self.assertIn("window passed before import", line)
 
     def test_offset_at_a_clock_change_is_uncertain(self):
+        # Recorded Saturday before the autumn change. "huomenna" ends at 26 October 00:00 local:
+        # 25 October 21:00 UTC with +03:00, 22:00 UTC with +02:00. In between, the answer is not known.
         self.record["time"]["recorded_at_candidate"] = "2026-10-24T11:00:00+03:00"
-        self.record["sources"][0]["imported_at"] = "2026-10-25T21:30:00+00:00"
-        line = self.show("Palauta kirjat huomenna.", "huomenna")
-        self.assertIn("2026-10-25", line)
-        self.assertNotIn("window passed before import", line)
+        line = '  Event time (as said): "huomenna" (2026-10-25, computed from Recorded time)'
+        for imported, marker in (("2026-10-25T20:59:00+00:00", ""),
+                                 ("2026-10-25T21:00:00+00:00", " (window may have passed before import)"),
+                                 ("2026-10-25T21:30:00+00:00", " (window may have passed before import)"),
+                                 ("2026-10-25T21:59:00+00:00", " (window may have passed before import)"),
+                                 ("2026-10-25T22:00:00+00:00", " (window passed before import)")):
+            with self.subTest(imported=imported):
+                self.record["sources"][0]["imported_at"] = imported
+                self.assertEqual(self.show("Palauta kirjat huomenna.", "huomenna"), line + marker)
+
+    def test_a_long_passed_window_is_marked_across_a_clock_change(self):
+        self.record["sources"][0]["imported_at"] = "2027-02-01T12:00:00+02:00"
+        for recorded, span, phrase, day in (
+                ("2026-10-24T10:00:00+03:00", "Palauta kirjat huomenna.", "huomenna", "2026-10-25"),
+                ("2026-10-22T10:00:00+03:00", "Return the books by Monday.", "by Monday", "2026-10-26")):
+            with self.subTest(phrase=phrase):
+                self.record["time"]["recorded_at_candidate"] = recorded
+                self.assertEqual(self.show(span, phrase), f'  Event time (as said): "{phrase}" ({day}, '
+                                 "computed from Recorded time) (window passed before import)")
 
     def test_invalid_calendar_date_stays_as_said(self):
         self.assertIn("(ambiguous day)", self.show("Return the books by 2026-02-30.", "by 2026-02-30"))
