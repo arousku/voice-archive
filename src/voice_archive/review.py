@@ -16,6 +16,7 @@ from typing import Callable
 
 from . import migrate
 from . import records as rec
+from .verify import items_text_current
 from .archive import Archive, ArchiveError, append_change, atomic_write_bytes, dumps_json, lock_with_wait
 
 DECISIONS = ("accepted", "edited", "dismissed")
@@ -35,6 +36,8 @@ class Seen:
     run_at: str
     type: str
     span: str
+    item: dict | None = None  # the browser has a snapshot, including the Summary line and timing
+    run: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -45,6 +48,8 @@ class Entry:
     recorded_at: str | None
     run_at: str
     item: dict
+    run: dict
+    stale: bool
 
     @property
     def item_id(self) -> str:
@@ -72,6 +77,14 @@ class Receipt:
     decided_at: str
     span: str
     decided_by: str
+    sidecar_stamp: tuple[int, int, int, int]
+
+
+def _sidecar_stamp(path: Path) -> tuple[int, int, int, int]:
+    # A same-second reopen and repeat decision can give identical Item fields.
+    # Record writes replace the Sidecar, and the stamp detects that replacement.
+    stat = path.stat()
+    return stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns
 
 
 def _now() -> str:
@@ -120,9 +133,10 @@ def queue(archive: Archive, rec_id: str | None = None) -> Queue:
         if not run:
             continue
         recorded_at = record["time"].get("recorded_at_candidate")
+        stale = not items_text_current(record, run)
         for item in record["derived_items"]:
             if _decision(item) == "open":
-                found.append(Entry(record["id"], recorded_at, run["created_at"], dict(item)))
+                found.append(Entry(record["id"], recorded_at, run["created_at"], item, run, stale))
     # sort() is stable, so the Items of one Record keep their stored order
     found.sort(key=lambda e: _sort_key(e.recorded_at, e.record_id))
     return Queue(found, unreadable)
@@ -215,12 +229,16 @@ def decide(archive: Archive, rec_id: str, item_id: str, seen: Seen, decision: st
         path, record = _load(archive, rec_id)
         run = record.get("items_run")
         if not run or run.get("created_at") != seen.run_at:
-            raise ReviewError(f"{rec_id} has new Items since the page was made; nothing written, reload")
+            raise ReviewError(f"{rec_id} has new Items since review started; nothing written")
         item = _find(record, item_id)
         if item["type"] != seen.type or item["span"] != seen.span:
-            raise ReviewError(f"{rec_id} {item_id} is not the Item the page showed; nothing written, reload")
+            raise ReviewError(f"{rec_id} {item_id} is not the Item the page showed; nothing written")
         if _decision(item) != "open":
             raise ReviewError(f"{rec_id} {item_id} already has a decision; nothing written")
+        if seen.item is not None and (item != seen.item or run != seen.run):
+            raise ReviewError("The Item changed since review started. Start a new session.")
+        if seen.item is not None and not items_text_current(record, run):
+            raise ReviewError("The Item is Stale. Review the current text before deciding.")
         before_type = item["type"]
         decided_at = now()
         if decision == "edited":
@@ -243,9 +261,10 @@ def decide(archive: Archive, rec_id: str, item_id: str, seen: Seen, decision: st
                                        "type_from": before_type, "type_to": item["type"],
                                        "summary_changed": decision == "edited"
                                        and item["summary"] != item["model"]["summary"]})
+        stamp = _sidecar_stamp(path)
     finally:
         lock.__exit__(None, None, None)
-    return Receipt(rec_id, item_id, seen.run_at, decision, decided_at, seen.span, by)
+    return Receipt(rec_id, item_id, seen.run_at, decision, decided_at, seen.span, by, stamp)
 
 
 def _reopen_item(item: dict) -> None:
@@ -281,6 +300,8 @@ def undo(archive: Archive, receipt: Receipt, lock_wait: float = LOCK_WAIT_SECOND
         if item["span"] != receipt.span or _decision(item) != receipt.decision \
                 or item.get("decided_at") != receipt.decided_at or item.get("decided_by") != receipt.decided_by:
             raise ReviewError(f"{receipt.record_id} {receipt.item_id} changed since that decision; nothing undone")
+        if _sidecar_stamp(path) != receipt.sidecar_stamp:
+            raise ReviewError("The Record changed since that decision. Nothing undone.")
         change = _reopen_change(receipt.record_id, receipt.item_id, receipt.run_at, item, receipt.decided_by, now)
         _reopen_item(item)
         _write(archive, path, record, change)

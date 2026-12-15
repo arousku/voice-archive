@@ -29,6 +29,7 @@ Archive root: $VOICE_ARCHIVE_ROOT
   va show <id>               print the current text
   va correct <id>            add a Correction
   va local <id>              keep a Record on the local model (--off clears)
+  va review [<id>]           review open Items in a local browser
   va decide <id> <item> ...  accept, edit, dismiss or reopen one Item (--help)
   va labels                  check the agent's text Labels (counts and ids only)
   va score --test-sha256 H   score stored Items against the frozen test Labels

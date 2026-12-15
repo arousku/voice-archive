@@ -20,6 +20,7 @@ class VaLauncherTests(unittest.TestCase):
         r = run_va(["help"], {"VOICE_ARCHIVE_ROOT": "/some/root"})
         self.assertEqual(r.returncode, 0)
         self.assertIn("va transcribe --pending", r.stdout)
+        self.assertIn("va review [<id>]", r.stdout)
         self.assertIn("/some/root", r.stdout)
 
     def test_no_arguments_shows_help(self):

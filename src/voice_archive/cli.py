@@ -1,4 +1,4 @@
-"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show, local, items, decide, path, benchmark, reading, sample."""
+"""Command line interface: init, import, list, verify, migrate, clock-check, timeline, backup, restore-test, transcribe, correct, show, local, items, review, decide, path, benchmark, reading, sample."""
 
 from __future__ import annotations
 
@@ -373,6 +373,13 @@ def cmd_show(args: argparse.Namespace) -> int:
     archive = arch.open_archive(_require_root(args))
     for line in correct.show_text(archive, args.id, args.all):
         print(line)
+    return 0
+
+
+def cmd_review(args: argparse.Namespace) -> int:
+    from . import review_page
+
+    review_page.run(arch.open_archive(_require_root(args)), args.record_id)
     return 0
 
 
@@ -790,6 +797,11 @@ def build_parser() -> argparse.ArgumentParser:
                           "notes2 and the pass on notes; needs cloud = true and todo_pass = true")
     itm.add_argument("--dry-run", action="store_true", help="with --todo-rerun: print ids and groups, send nothing")
     itm.set_defaults(func=cmd_items)
+
+    rev = sub.add_parser("review", help="review open Items in a local browser")
+    _archive_arg(rev)
+    rev.add_argument("record_id", nargs="?", metavar="RECORD_ID", help="review only this Record")
+    rev.set_defaults(func=cmd_review)
 
     dec = sub.add_parser("decide", help="accept, edit, dismiss or reopen one Item (ADR 0007); prints no text")
     _archive_arg(dec)

@@ -106,6 +106,9 @@ class VerifyAndCliTests(ArchiveTestCase):
                     # host that is not this machine (test_items.py checks that).
                     if path.name == "items.py" and module == "urllib":
                         continue
+                    # ADR 0007: the review page binds only to IPv4 loopback. urllib.parse decodes form data.
+                    if path.name == "review_page.py" and words[1] in ("http.server", "urllib.parse"):
+                        continue
                     self.assertFalse(module in banned, f"{path.name}: {stripped}")
 
     def test_cli_verify_exits_1_on_problem(self):

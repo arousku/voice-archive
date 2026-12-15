@@ -36,3 +36,7 @@ The owner does not run `va review` ("I do not want to run va review"). The agent
 - **B4. Rules for the agent.** Types follow the GLOSSARY (Memory, Todo, Memo; `other` may stay). A Summary line holds only what its Span says. Dismiss an Item the speaker would not care about in a week. When the text is garbled or the agent is not sure, the Item stays open: the agent does not guess. The agent hears no audio.
 - **B5.** Q5 stays: an agent decision also stops a rerun of that Record.
 - **B6.** The page (Q2-Q3, A5-A6, plan slice R2) is parked. R1 stays as it is.
+
+## Prototype reopened 2026-12-15
+
+The owner requested the R2 browser page. Run it with `va review [RECORD_ID]` and open the printed loopback URL. The page records owner decisions. The agent still uses `va decide` under B1–B5.

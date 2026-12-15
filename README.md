@@ -20,6 +20,21 @@ To find the launcher from WSL once, open the repository's `scripts` folder. You 
 explorer.exe "$(wslpath -w "$PWD/scripts")"
 ```
 
+## Review Items in a browser
+
+```bash
+va review                 # all open Items
+va review RECORD_ID       # open Items for one Record
+```
+
+Open the printed URL in your browser. From WSL, paste it into your Windows browser. Keep the URL private during the session.
+
+The queue uses oldest Recorded time first. The player starts at the Span when the Item has timing. Otherwise, it starts at the beginning of the Original.
+
+Accept, dismiss or save changes to the type and Summary line. Skip leaves the Item open until a later session. Undo applies to the last decision in this session if its Record has stayed unchanged. If an Item changes during review, start a new session to load it again. The page refuses decisions on Stale Items.
+
+Click **Quit** or press **Ctrl-C** in the terminal to stop the server. Closing the browser tab leaves the server running.
+
 ## The one-sentence product
 
 **Record naturally; later be able to hear it, find it, and act on what matters, without having to file every thought manually.**

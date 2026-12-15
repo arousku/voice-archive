@@ -74,7 +74,7 @@ def _stamp(value: object) -> datetime | None:
     return stamp if stamp.utcoffset() is not None else None
 
 
-def _items_text_current(record: dict, run: dict) -> bool:
+def items_text_current(record: dict, run: dict) -> bool:
     """False when the run's Transcription is not the newest, or a Correction came after it (Stale).
 
     Items always come from a Transcription, never a Correction (ADR 0006 Q8).
@@ -105,7 +105,7 @@ def lines_inventory(archive: Archive) -> list[dict]:
         if record["schema_version"] != rec.RECORD_SCHEMA or run is None:
             continue
         texts = record["transcriptions"]
-        current = _items_text_current(record, run)
+        current = items_text_current(record, run)
         gist = run.get("gist")
         topics = gist if texts and run.get("transcription_id") == texts[-1]["id"] and isinstance(gist, str) else None
         for item in record["derived_items"]:
