@@ -83,6 +83,41 @@ class ReviewPageTests(ReviewBase):
         return self.request("POST", body=data, headers={"Origin": self.origin,
                             "Content-Type": "application/x-www-form-urlencoded"})[0]
 
+    def test_checked_recorded_time_helps_edit_a_blank_summary(self):
+        record = self.read()
+        record["time"].update(recorded_at_candidate="2026-11-19T00:30:45+02:00", recorded_at_status="clock-checked",
+                              recorded_at_conflict=False)
+        record["derived_items"][0]["summary"] = None
+        self.write(record)
+        self.start()
+
+        self.assertIn('<p>Recorded time: Thursday 2026-11-19 00:30:45+02:00</p>\n'
+                      '<label>Summary line <textarea name="summary" rows="2"></textarea></label>', self.page())
+        self.assertEqual(self.post("edit", type="todo", summary="Call on Friday 20 November."), 303)
+        self.assertEqual(self.read()["derived_items"][0]["summary"], "Call on Friday 20 November.")
+        self.assertEqual(self.post("undo"), 303)
+        self.assertIsNone(self.read()["derived_items"][0]["summary"])
+
+    def test_unverified_recorded_time_is_marked(self):
+        record = self.read()
+        record["time"].update(recorded_at_candidate="2026-11-19T00:30:45+02:00", recorded_at_status="unverified",
+                              recorded_at_conflict=False)
+        self.write(record)
+        self.start()
+        self.assertIn("Recorded time: Thursday 2026-11-19 00:30:45+02:00 (unverified)", self.page())
+
+    def test_clock_checked_time_with_a_conflict_is_marked(self):
+        record = self.read()
+        record["time"].update(recorded_at_candidate="2026-11-19T00:30:45+02:00", recorded_at_status="clock-checked",
+                              recorded_at_conflict=True)
+        self.write(record)
+        self.start()
+        self.assertIn("Recorded time: Thursday 2026-11-19 00:30:45+02:00 (unverified)", self.page())
+
+    def test_unknown_recorded_time_has_no_fallback_date(self):
+        self.start()
+        self.assertIn("<p>Recorded time unavailable.</p>", self.page())
+
     def test_owner_edit_undo_skip_dismiss_and_quit(self):
         self.start()
         page = self.page()

@@ -16,8 +16,9 @@ from typing import Callable
 
 from . import migrate
 from . import records as rec
-from .verify import items_text_current
 from .archive import Archive, ArchiveError, append_change, atomic_write_bytes, dumps_json, lock_with_wait
+from .due import trusted_recorded_time
+from .verify import items_text_current
 
 DECISIONS = ("accepted", "edited", "dismissed")
 DECIDERS = ("owner", "agent")
@@ -50,6 +51,7 @@ class Entry:
     item: dict
     run: dict
     stale: bool
+    recorded_at_trusted: bool
 
     @property
     def item_id(self) -> str:
@@ -132,11 +134,14 @@ def queue(archive: Archive, rec_id: str | None = None) -> Queue:
         run = record.get("items_run")
         if not run:
             continue
-        recorded_at = record["time"].get("recorded_at_candidate")
+        times = record["time"]
+        recorded_at = times.get("recorded_at_candidate")
+        recorded_at_trusted = trusted_recorded_time(times) is not None
         stale = not items_text_current(record, run)
         for item in record["derived_items"]:
             if _decision(item) == "open":
-                found.append(Entry(record["id"], recorded_at, run["created_at"], item, run, stale))
+                found.append(Entry(record["id"], recorded_at, run["created_at"], item, run, stale,
+                                   recorded_at_trusted))
     # sort() is stable, so the Items of one Record keep their stored order
     found.sort(key=lambda e: _sort_key(e.recorded_at, e.record_id))
     return Queue(found, unreadable)

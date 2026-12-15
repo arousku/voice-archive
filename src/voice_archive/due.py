@@ -18,7 +18,8 @@ def _aware(value: str | None) -> datetime | None:
     return stamp if stamp.utcoffset() is not None else None
 
 
-def _trusted_start(times: dict) -> datetime | None:
+def trusted_recorded_time(times: dict) -> datetime | None:
+    """Return a clock-checked Recorded time with an offset and no conflict."""
     if times.get("recorded_at_status") == "clock-checked" and times.get("recorded_at_conflict") is False:
         return _aware(times.get("recorded_at_candidate"))
     return None
@@ -68,7 +69,7 @@ def event_time_line(item: dict, record: dict) -> str | None:
     window = calendar_window(phrase)
     if window is None:
         return line + " (no exact day)"
-    start = _trusted_start(record["time"])
+    start = trusted_recorded_time(record["time"])
     try:
         day = _day(window, start)
     except (ValueError, OverflowError):

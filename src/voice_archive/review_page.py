@@ -9,6 +9,7 @@ import secrets
 import signal
 from collections import deque
 from dataclasses import replace
+from datetime import datetime
 from html import escape
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -60,6 +61,21 @@ def _media(entry: review.Entry, url: str, available: bool) -> str:
     else:
         timing = "Span timing unavailable. Play the Original from the beginning."
     return f'<p>{timing}</p><audio controls preload="metadata" src="{escape(url)}"></audio>'
+
+
+def _recorded_time_line(entry: review.Entry) -> str:
+    value = entry.recorded_at
+    # fromisoformat would invent midnight for a date without a time.
+    if not isinstance(value, str) or len(value) <= 10:
+        return "Recorded time unavailable."
+    try:
+        stamp = datetime.fromisoformat(value)
+    except ValueError:
+        return "Recorded time unavailable."
+    line = f"Recorded time: {stamp:%A} {stamp.isoformat(sep=' ', timespec='seconds')}"
+    if stamp.utcoffset() is None:
+        return line + " (unverified, UTC offset unavailable)"
+    return line if entry.recorded_at_trusted else line + " (unverified)"
 
 
 def _byte_range(header: str | None, size: int) -> tuple[int, int]:
@@ -155,6 +171,7 @@ class _Session(HTTPServer):
 {media}
 <h2>Span</h2><p class="span">{escape(item["span"])}</p>
 <label>Type <select name="type">{''.join(options)}</select></label>
+<p>{escape(_recorded_time_line(entry))}</p>
 <label>Summary line <textarea name="summary" rows="2">{summary}</textarea></label>"""
             if not entry.stale:
                 buttons = ('<button name="action" value="edit">Save edit</button>'
