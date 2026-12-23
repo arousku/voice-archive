@@ -7,6 +7,7 @@ On Windows, double-click `scripts/Voice Archive.cmd` to use the existing workflo
 Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
+0. M5 #37–40 open. Owner on the PC, in WSL from the checkout while idle: `PYTHONPATH=src .venv/bin/python -B scripts/pilot_counts.py --private`. Keep output local. Record review time, usefulness, misses, playback times, voluntary opens, late Todos and unlogged failures separately. Check the latest backup against the last tested Snapshot. Review on 5 January (#41).
 1. **M4**: end review done, four findings fixed (LOG 2026-12-13). `todo_pass = true` since 2026-12-13; re-run done. Open: the owner judges the M4 gate at the 2027-01-05 pilot review (friction included) and closes the trial work with a LOG line (ADR 0008 H7).
 2. `va review` (ADR 0007 APPROVED): R1, A1, A2, R3 merged (LOG 2026-12-04). R2 page parked.
 3. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
