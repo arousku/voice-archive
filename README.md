@@ -158,7 +158,19 @@ For an unreviewed cloud gate run, add `--write-tasks` to the score command. The 
 
 Run the local comparison first, with the cloud switch off, and save its counts before starting the approved cloud run. Use the same frozen test Record IDs with `va items --again` in both runs. Compute the SHA-256 of `name-list.txt` in the Archive root. Pass that digest with `--name-list-sha256 H` to both Items runs and both scores. This checks that the same Name list was loaded, even for clips without a matching entry. The cloud run needs the owner's approval and cloud switch. Use the cloud score to make the Q9 list and report the sampled false-positive share. The owner judges whether the volume is tolerable once there is weekly volume evidence.
 
-Exit 1 reports a failed extraction mark or a flagged date or time in cloud mode. Exit 2 reports unusable input. Exit 0 includes counts-only runs. The full M4 gate also needs the separate M4 tests and the owner's decision on the exported Todo volume.
+Read `extraction_mark.pass` as well as the exit code.
+
+| Example | JSON value | Exit |
+|---|---|---|
+| 19-clip Holdout with no date flags | `null` (counts only) | 0 |
+| Eligible 20-clip cloud run meets the mark, no date flags | `true` | 0 |
+| Eligible cloud run falls below the mark | `false` | 1 |
+| Unusable input, such as a missing Items run | Error on stderr | 2 |
+
+A cloud date or time flag also gives exit 1, independently of the mark. The 19-clip
+Holdout cannot receive a verdict from this command. Under [ADR 0008](docs/adr/0008-separate-todo-pass-in-items.md)
+the owner reviews the saved trial evidence, weekly Todos from both stages and review effort
+on 5 January 2027. M4 closure does not require an export.
 
 ### Items (ADR 0006)
 

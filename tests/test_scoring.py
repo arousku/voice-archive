@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import json
 import unittest
 from unittest import mock
 
-from voice_archive import records, task_export
+from voice_archive import cli, records, task_export
 from voice_archive.scoring_dates import unsupported_fields
 
 from .test_labels import MARKER, LabelsBase, line, memory, memo, todo
@@ -160,6 +162,23 @@ class Scoring(LabelsBase):
         code, out = self.score()
         self.assertEqual(code, 0)
         self.assertIsNone(out["extraction_mark"]["pass"])
+
+    def test_nineteen_perfect_clips_do_not_issue_a_verdict(self):
+        self.gate_fixture(10, 10, 10, clip_count=19)
+        code, out = self.score()
+        self.assertEqual(code, 0)
+        self.assertEqual(out["extraction_mark"], {"recall_explicit": None, "pass": None})
+        self.assertEqual(out["recall"]["explicit_todo"]["typed_hits"], 10)
+
+    def test_help_distinguishes_successful_command_from_extraction_mark(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(SystemExit) as result:
+            cli.main(["score", "--help"])
+        self.assertEqual(result.exception.code, 0)
+        help_text = " ".join(output.getvalue().split())
+        for phrase in ("extraction_mark.pass", "null value means counts only", "19-clip Holdout",
+                       "Exit 0 alone gives no verdict", "ADR 0008"):
+            self.assertIn(phrase, help_text)
 
     def test_corrupt_missing_stale_or_wrong_run_never_returns_metrics(self):
         a = self.add(("Fix the shelf.",))
