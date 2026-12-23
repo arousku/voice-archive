@@ -60,6 +60,7 @@ class TranscribeTests(TranscribeBase):
         record = self.load(HELLO)
         self.assertEqual(record["processing"], {"transcription": "done", "items": "pending"})
         [entry] = record["transcriptions"]
+        self.assertNotIn("ctranslate2_version", entry)
         self.assertEqual(entry["audio_sha256"], SHA_HELLO)
         self.assertEqual((entry["engine"], entry["model"], entry["device"]), ("dummy", "dummy-model", "cpu"))
         self.assertEqual(entry["text"], f"Hei {MARKER} kolme")

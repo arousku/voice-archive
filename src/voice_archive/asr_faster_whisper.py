@@ -12,6 +12,7 @@ import glob
 import importlib.util
 import math
 import os
+import sys
 import tomllib
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -237,6 +238,10 @@ class FasterWhisperBackend:
             check_language_codes([config.language], language_codes, "language", allow_auto=True)
             check_language_codes(config.languages, language_codes, "languages")
         self.engine_version = engine_version or "unknown"
+        # faster-whisper imports its runtime. Avoid loading an optional dependency
+        # for a fake backend or guessing the version from another installation.
+        version = getattr(sys.modules.get("ctranslate2"), "__version__", None)
+        self.ctranslate2_version = version.strip() if isinstance(version, str) and version.strip() else "unknown"
         self.model = config.model
         self.settings = {"language": config.language, "multilingual": config.multilingual,
                          "beam_size": config.beam_size, "vad_filter": config.vad_filter}

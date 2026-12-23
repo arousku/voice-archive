@@ -28,7 +28,7 @@ Tests: set up .venv in each checkout per README. `mkdir -p /dev/shm/va-test && T
 - Guide: settle the past-tense must-verb form (explicit or vague) before any future Round of labels (review note, LOG 2026-12-11).
 - After step 3, `replay`/`lines`/`vote` refuse the round-1 trial folders (the sample changed); their numbers stay in the LOG.
 - Removal slice: align AGENTS.md "Keep original audio authoritative" with ADR 0002.
-- #53: real Explorer and WSL integration untested. #54: no CTranslate2 version in old entries.
+- #53: real Explorer and WSL integration untested.
 - OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes; the note has the 7 185-byte copy).
 - OWNER: confirm the agent choices in LOG 2026-11-21 (M3 slice 2) and the 2FA code, `--again` and empty-text choices (s2d, s2e).
 - Q9 weekly rate needs a known observation period. The Event time rules cover single recognized windows and can miss ranges and phrases inside a Span.
