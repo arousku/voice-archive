@@ -18,6 +18,7 @@ Tests: set up .venv in each checkout per README. `mkdir -p /dev/shm/va-test && T
 
 ## Open gaps
 - #57 [privacy audit](docs/research/privacy-data-flows-2026-12-23.md). Prioritize local HTTP proxy bypass, changes to local flags between chats and State root overlap with backups. Also review Name list overmatching, diagnostic text and allowed cloud models.
+- #58 [family privacy](docs/research/family-privacy-2026-12-23.md). Owner decisions pending on consent, access, objections and succession. Legal questions separate. No policy changes.
 - Long Unclear Records: passage trial caught 10 of 12 readable Memory Labels but added unsupported Memories. Proposed offline replay in the extraction-quality plan needs separate text review approval.
 - Event time known limits (docs/02): ranges, unchecked clock, `saattaa` as "to escort", one-hour doubt past a clock change. Stored Summary lines are not re-checked for noon.
 - Todo pass: `va score` task lines label each Todo with the run model (labelled clips only, which get no pass).
