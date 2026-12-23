@@ -198,6 +198,14 @@ python3 scripts/mutation_check.py     # once per milestone: breaks the code on p
 
 Tests use only synthetic data, run offline, and keep the archive in a temporary folder.
 
+For a recovery drill, install restic on the test machine (0.16.4 tested). From the checkout run
+`PYTHONPATH=src .venv/bin/python -m unittest -v tests.test_restic_real`. The suite skips these tests
+if restic is missing or `VOICE_ARCHIVE_SKIP_REAL_RESTIC` is set. Check the output for skips.
+The tests use disposable local repositories. They restore a fictional Archive, verify three Records,
+run pilot counts before the first write and check that removing an Original from the copy makes
+`verify` fail. Other cases check selection across two Archive roots. Only the owner’s
+[restore-test](docs/BACKUP.md#check-the-backup) can check the actual backup.
+
 ### Known limits (M0)
 
 - The writer lock uses `fcntl` on Linux/macOS and `msvcrt` on Windows. The Windows path is not tested yet.
