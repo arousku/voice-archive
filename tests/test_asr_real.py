@@ -84,6 +84,7 @@ class RealAsrTests(ArchiveTestCase):
         entry = self.load(self.ids["fi"])["transcriptions"][0]
         self.assertEqual((entry["engine"], entry["model"]), ("faster-whisper", MODEL))
         self.assertEqual(entry["engine_version"], importlib.metadata.version("faster-whisper"))
+        self.assertEqual(entry["ctranslate2_version"], importlib.metadata.version("ctranslate2"))
         self.assertIn((entry["device"], entry["compute_type"]), (("cuda", "float16"), ("cpu", "int8")))
         self.assertEqual(entry["settings"], {"language": "fi", "multilingual": False, "beam_size": 5, "vad_filter": True})
         self.assertTrue(entry["text"].strip())

@@ -4,7 +4,7 @@ Milestone: M5 real-use pilot started 2026-12-06. First review 2027-01-05. See th
 On Windows, double-click `scripts/Voice Archive.cmd` to use the existing workflow in one window.
 
 **High-priority follow-up — M4.** It closes on its gate alone (docs/02); `tasks.md`, `.ics`, sync and handoff states wait for the pilot review.
-Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
+Tests: set up .venv in each checkout per README. `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
 0. M5 #37–40 open. Owner on the PC, in WSL from the checkout while idle: `PYTHONPATH=src .venv/bin/python -B scripts/pilot_counts.py --private`. Keep output local. Record review time, usefulness, misses, playback times, voluntary opens, late Todos and unlogged failures separately. Check the latest backup against the last tested Snapshot. Review on 5 January (#41).
@@ -12,8 +12,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 2. `va review` (ADR 0007 APPROVED): R1, A1, A2, R3 merged (LOG 2026-12-04). R2 page parked.
 3. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
 4. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
-5. Pilot backup baseline: 2026-12-04 22:30 EET, Snapshot d3e1b80d. Latest: Snapshot a8cae33f (2026-12-13, after the Todo-pass re-run). Last restore-test: 2026-12-11, on a52e2dbe, passed (LOG). `cloud` remains true by owner request.
-6. PR #10-#12 merged (834f470): restore-test log, ADR 0005 (t), `--pending` skip, C3 closed as designed.
+5. #40: last documented backup 2026-12-13. Last documented restore-test passed 2026-12-11 on an earlier Snapshot. Owner to compare current local evidence for the same Archive root and repository. `cloud` remains true by owner request.
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed again 2026-12-11 (ADR 0005 (aa)-(ae): Chirp 3, Gemini, OpenAI, Soniox all fail); Whisper large-v3 stays.
@@ -27,7 +26,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 - Guide: settle the past-tense must-verb form (explicit or vague) before any future Round of labels (review note, LOG 2026-12-11).
 - After step 3, `replay`/`lines`/`vote` refuse the round-1 trial folders (the sample changed); their numbers stay in the LOG.
 - Removal slice: align AGENTS.md "Keep original audio authoritative" with ADR 0002.
-- Windows lock and paths untested. The entry records no ctranslate2 version.
+- #53: native Windows lock and PowerShell self-test passed in CI. Explorer and real WSL integration remain untested.
 - OWNER: update the Bitwarden note (RECOVERY.md is 7 210 bytes; the note has the 7 185-byte copy).
 - OWNER: confirm the agent choices in LOG 2026-11-21 (M3 slice 2) and the 2FA code, `--again` and empty-text choices (s2d, s2e).
 - Q9 weekly rate needs a known observation period. The Event time rules cover single recognized windows and can miss ranges and phrases inside a Span.

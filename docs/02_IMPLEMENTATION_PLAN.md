@@ -131,6 +131,13 @@ Use in normal life, tracking only operational metrics, not sensitive content: im
 
 **Pilot window.** Start 2026-12-06. Review after 30 days on 2027-01-05. Use the existing import, Transcription, Items and Timeline workflow.
 
+Use the [local pilot helper](../README.md#pilot-observations) for first imports through 4 January EET.
+It groups weeks from Sunday, excludes both research samples and the one-time Todo additions,
+and leaves ambiguous weekly counts blank. Record useful suggestions and review minutes manually.
+Check for missed actions on a separate listening sample before looking at suggestions. Time finding
+the Record and hearing the words separately. Count failed attempts and voluntary opens.
+Keep failures and late arrivals that the logs cannot establish in the local note.
+
 Keep a short weekly note outside the repository. Record counts and elapsed times. Use the Recorder time only when a Clock check supports it. Leave an unmeasured field blank and use zero for a measured zero.
 
 | Week ending | Imports and delays | Processing failures | Review minutes and Corrections | Retrieval attempts and time to playback | Voluntary opens | False and missed actions in a small checked sample | Backup and restore status |
@@ -151,6 +158,8 @@ During ordinary use, record the time from looking for a known moment to hearing 
 - Return path for alert candidates requires actual phone-side acceptance/scheduling and delivery tests; 'uploaded' or 'processed' is not 'reminder set'.
 - Only after user-reviewed payload and attestation/provenance testing: optional confidential remote AI adapter. Not required.
 
-## What the coding agent should do today
+## Original M0 assignment (historical)
 
-**Implement M0 only.** First show a short file tree and tests you intend to write; then create code, write tests and run them. No production audio, GPU work, Google APIs, Obsidian plugins, UpCloud credentials, network sockets or cloud model calls.
+The current milestone is M5. See [HANDOFF.md](../HANDOFF.md) for active work and owner decisions.
+
+The first assignment covered M0 alone and used synthetic data. Its original instructions are in [the launch prompt](../prompts/START_IMPLEMENTATION.md).

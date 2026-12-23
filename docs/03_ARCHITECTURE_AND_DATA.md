@@ -56,6 +56,18 @@ Avoid using device filenames as unique IDs. Content hash identifies identical *b
 }
 ```
 
+### Transcription runtime versions
+
+New faster-whisper entries store `ctranslate2_version` alongside `engine_version` in
+`transcriptions[]`. The latter continues to identify faster-whisper. The former reports
+the loaded CTranslate2 runtime version or `"unknown"` if unavailable. An absent field means
+the writer did not record it. Never fill it from a later installation.
+
+This optional field follows the precedent of the per-entry `language`. The Sidecar reader
+accepts additional fields, so no migration or schema change is needed. A new run appends
+its own entry and preserves earlier Transcriptions and Corrections. This information does
+not affect inference settings or model selection.
+
 ### Items, `items.toml` and `cloud-sends.jsonl` (schema 4, ADR 0006)
 
 After `va items` a Record holds Items in `derived_items`, one object per Item, and one `items_run` object. The values below are fictional.

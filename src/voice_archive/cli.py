@@ -858,7 +858,12 @@ def build_parser() -> argparse.ArgumentParser:
     _archive_arg(lb)
     lb.set_defaults(func=cmd_labels)
 
-    sc = sub.add_parser("score", help="score stored Items against the frozen test Labels (counts and IDs only)")
+    sc = sub.add_parser(
+        "score", help="score stored Items against the frozen test Labels (counts and IDs only)",
+        description="Read extraction_mark.pass in the JSON report. A null value means counts only, "
+                    "including the 19-clip Holdout. Exit 0 alone gives no verdict.",
+        epilog="Exit 1 indicates a failed mark or a cloud date/time flag. Exit 2 indicates unusable input. "
+               "See ADR 0008 for the owner's M4 decision.")
     _archive_arg(sc)
     sc.add_argument("--test-sha256", required=True, help="frozen SHA-256 from the LOG")
     sc.add_argument("--name-list-sha256", metavar="H", help="require the stored Name list SHA-256 on every run")

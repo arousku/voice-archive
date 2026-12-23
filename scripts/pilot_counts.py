@@ -7,10 +7,13 @@ local backup logs. Never opens Originals, starts a model, calls restic or writes
 """
 from __future__ import annotations
 
+import contextlib
 import fcntl
+import io
 import json
 import os
 import re
+import stat
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
@@ -57,6 +60,29 @@ def latest(path, root, repo, private):
         return at.astimezone(EET).isoformat() + (f"  {ref}" if private else "")
     except ERRORS:
         return "unknown (missing, ambiguous or unreadable log)"
+
+
+@contextlib.contextmanager
+def stable_read(path):
+    """A fresh restore has no lock. Every Archive writer creates it and leaves it behind."""
+    try:
+        initial = path.lstat()
+    except FileNotFoundError:
+        yield
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            return
+        raise ValueError  # a writer appeared, even if it has already finished
+    if not stat.S_ISREG(initial.st_mode):
+        raise ValueError
+    with path.open("rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        if not os.path.samestat(initial, os.fstat(lock.fileno())):
+            raise ValueError
+        yield
+        if not os.path.samestat(initial, path.lstat()):
+            raise ValueError
 
 
 def report(store, now):
@@ -134,15 +160,22 @@ def report(store, now):
                 if "items" not in change:
                     add(at, "Pass retries")
         run = rec.get("items_run")
-        if not run:
-            gaps += bool(full)
+        if not run and not full and not passes:
             continue
         # History is appended before the Sidecar write. Require corroboration.
         # Earlier versions of overwritten runs cannot be reconstructed reliably.
-        at = scoring._timestamp(run["created_at"])
-        if (len(full) != 1 or "todo_rerun" in full[0] or full[0]["at"] != run["created_at"]
+        at = scoring._timestamp(run["created_at"]) if run else None
+        if (not run or len(full) != 1 or "todo_rerun" in full[0] or full[0]["at"] != run["created_at"]
                 or not imported <= at < stop):
             gaps += 1
+            # An omitted Record makes even a nonzero weekly subtotal incomplete.
+            # The pass may have arrived in a different week from the first Items.
+            for change in full + passes:
+                add(scoring._timestamp(change["at"]), "incomplete")
+            if run:
+                add(at, "incomplete")
+                if "todo_pass" in run:
+                    add(scoring._timestamp(run["todo_pass"]["created_at"]), "incomplete")
             continue
         after.append((at - imported).total_seconds())
         todos = [i for i in rec["derived_items"] if i.get("model", i)["type"] == "todo"]
@@ -167,14 +200,15 @@ def report(store, now):
     print("Ordinary first imports only. Both samples excluded. Times in EET through", stop.isoformat(), "(exclusive)")
     print("Week start\t" + "\t".join(COLUMNS))
     for day, row in rows.items():
-        print(day.date(), *(row[name] for name in COLUMNS), sep="\t")
+        unknown = ("Todos", "From pass") if row["incomplete"] else ()
+        print(day.date(), *("" if name in unknown else row[name] for name in COLUMNS), sep="\t")
     print("Recorded to first import", scoring._lag_counts(before))
     print("First import to Items", scoring._lag_counts(after))
     print(f"Current state for these imports: pending {pending}, failed {failed}, awaiting retry {retry}")
     print(f"Pass additions excluded from re-runs within this group: {excluded}")
     print(f"Records omitted for uncertain Items history: {gaps}")
     if gaps:
-        print("PARTIAL: Todo counts and processing delays omit these Records.")
+        print("PARTIAL: Blank Todo and pass counts mean unknown. Processing delays omit uncertain runs.")
     print("Retry marks are logged requests. Count other failures and attempts manually.")
 
 
@@ -185,13 +219,15 @@ def main(args):
     try:
         root = Path(os.environ.get("VOICE_ARCHIVE_ROOT") or Path.home() / "voice-archive-data")
         store = archive.open_archive(root)
-        with (store.root / archive.LOCK).open("rb") as lock:
-            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        # Publish only after the stability check, including on an untouched restore.
+        output = io.StringIO()
+        with stable_read(store.root / archive.LOCK), contextlib.redirect_stdout(output):
             repo = backup.configured_repo()
             print("Local log evidence only for the configured Archive root and repository. No live check.")
             print("Backup logged:", latest(backup_log.log_path(), store.root, repo, bool(args)))
             print("Restore-test logged:", latest(backup_log.restore_log_path(), store.root, repo, bool(args)))
             report(store, datetime.now(EET))
+        print(output.getvalue(), end="")
     except ERRORS:
         print("Counts unavailable. Check the idle Archive, both M4 samples, Sidecars and history locally.")
         return 1

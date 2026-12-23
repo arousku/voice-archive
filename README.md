@@ -30,9 +30,9 @@ The user's Kodak VRC550 is the primary recorder. Short Finnish voice recordings 
 
 1. Read `AGENTS.md` and `docs/01_PRODUCT_SCOPE.md`.
 2. Read `docs/02_IMPLEMENTATION_PLAN.md`, `docs/03_ARCHITECTURE_AND_DATA.md`, and `docs/04_TESTS_AND_ACCEPTANCE.md`.
-3. In Codex or Claude Code, paste `prompts/START_IMPLEMENTATION.md` and ask for **M0 only**. Do not commission a whole life-OS build.
+3. Check [HANDOFF.md](HANDOFF.md) for current work. The original M0 prompt is historical. The M5 pilot runs from 6 December 2026 through 4 January 2027, with the owner review on 5 January.
 4. Start with **fictional test recordings**. Real family data should not enter the project, issue tracker, telemetry, coding-agent chat, or public test fixtures.
-5. Finish M0–M2 (ingest, backup, tested restore, local Finnish transcription) before evaluating optional mobile integration.
+5. Use [Tests](#tests) for a clean development checkout. The installed owner workflow also needs [local speech setup](docs/ASR.md) and [backup setup](docs/BACKUP.md). Keep the existing pilot settings.
 
 ## Contents
 
@@ -56,9 +56,9 @@ Success is not lines of code or number of features. It's a working habit and an 
 
 `examples/synthetic_tone.wav` is a short generated tone, not personal speech. `examples/record_example.json` refers to its exact SHA-256 and demonstrates the planned record format.
 
-## M0 setup and usage
+## Core CLI setup and synthetic check
 
-Needs Python 3.12. No third-party dependencies.
+The base CLI uses Python 3.12 and the standard library. The Windows app expects a WSL checkout with its own Linux `.venv`. A native Windows installation is separate.
 
 ```bash
 # Linux / macOS / WSL2
@@ -72,20 +72,41 @@ py -3.12 -m venv .venv; .venv\Scripts\Activate.ps1
 pip install -e .
 ```
 
-Without installing, run `PYTHONPATH=src python3 -m voice_archive ...`.
+In WSL, commands written as `va` use the launcher at `./scripts/va`. To use the short form in this shell, run `export PATH="$PWD/scripts:$PATH"` from the checkout. The launcher defaults to `~/voice-archive-data` when `VOICE_ARCHIVE_ROOT` is unset. The plain CLI requires that variable or `--archive`.
 
-Choose an archive folder **outside this repository and outside OneDrive or pCloud folders**. `init` refuses such paths.
+For a first smoke test in Bash, activate the environment above and run this block from the checkout. The subshell keeps the temporary paths separate from any existing setup. The temporary folder contains only the generated test tone and its derived files.
 
 ```bash
-export VOICE_ARCHIVE_ROOT=~/voice-archive-data      # or pass --archive PATH
-voice-archive init
-voice-archive import /path/to/exported-audio --dry-run   # shows what would happen
-voice-archive import /path/to/exported-audio             # copy-only, source never changed
-voice-archive list [--json]                              # records, or a deterministic inventory
-voice-archive verify                                     # checks hashes and references, exit 1 on problems
+(
+  set -e
+  base=$(mktemp -d)
+  export VOICE_ARCHIVE_ROOT="$base/archive" VOICE_ARCHIVE_STATE="$base/state"
+  export VOICE_ARCHIVE_TIMELINE="$base/timeline"
+  mkdir "$base/input"
+  cp examples/synthetic_tone.wav "$base/input/"
+  voice-archive init
+  voice-archive import "$base/input" --dry-run
+  voice-archive import "$base/input"
+  voice-archive list --json
+  voice-archive verify
+)
 ```
 
-Import options: `--device NAME` (default `unknown`), `--recursive` (sub-folders; symbolic links are never followed).
+Expect one Record and zero problems. For normal use, select an Archive root outside Git and sync folders. Confirm the active root before importing or backing up. Imports copy files and leave the source unchanged. Options include `--device NAME` (default `unknown`) and `--recursive` (skip symbolic links).
+
+### Pilot observations
+
+On the owner PC, use the same WSL environment, Archive root, State root and restic repository as the app.
+While the Archive is idle, run this from the checkout.
+
+```bash
+PYTHONPATH=src .venv/bin/python -B scripts/pilot_counts.py
+```
+
+Keep the output outside Git and sync folders. Add `--private` only to view logged Snapshot references locally.
+The helper reads Sidecars, both sample lists, history and local logs. It does not open audio or contact storage.
+Blank Todo cells mean incomplete evidence. A measured zero is printed as 0. Keep manual observations
+alongside the counts as described in the [M5 plan](docs/02_IMPLEMENTATION_PLAN.md#m5--3060-day-real-pilot-and-decision-gate).
 
 ### Timeline and recorder time (M0.6)
 
@@ -111,7 +132,7 @@ voice-archive backup          # restic Snapshot of the Archive root to rclone:pc
 voice-archive restore-test    # restic check, full restore to a temporary folder, hash check, folder deleted
 ```
 
-Options for both: `--repo` (or `RESTIC_REPOSITORY`) and `--password-file` (default `~/.config/voice-archive/restic-password`). `backup` takes the archive lock and stops if an import runs. Any failure prints `NOT REMOTELY PROTECTED` (`backup`) or `RESTORE TEST FAILED` (`restore-test`) and exits non-zero. `list` and `import` print "Last good backup: …; N Records imported since". It counts only backups of this Archive root to the configured repository (`RESTIC_REPOSITORY` or the default). `restore-test` restores the latest Snapshot of this Archive root and fails if there is none. The log is in the State root (`VOICE_ARCHIVE_STATE`, default `~/.local/state/voice-archive`). A successful `backup` alone does not prove recovery: run `restore-test` after the first backup and now and then after that.
+The options `--repo` and `--password-file` override `RESTIC_REPOSITORY` and `RESTIC_PASSWORD_FILE`. The default password file is `~/.config/voice-archive/restic-password`. Check the exit status and warnings. A successful backup and a verified restore have separate logs in the State root. A failure to write either log returns a nonzero status even when the underlying operation succeeded. See [Backup](docs/BACKUP.md) for the owner procedure.
 
 ### Reading pages (M2)
 
@@ -122,7 +143,9 @@ voice-archive reading --clean            # delete the pages and the audio copies
 
 Writes local HTML pages to `<State root>/reading/` (folder mode 700, files mode 600): `index.html`, one page per Record and a copy of each Original. A click on a segment plays the audio from its start time. The pages show the newest Transcription with its timings, not Correction text. The pages hold transcript text and audio: open them locally; never paste the audio anywhere, and the text into a coding assistant only for a task the owner approves (AGENTS.md). The command prints counts, ids and paths only. A Record without a Transcription, or an Original that fails its hash, is skipped and reported, and the exit code is 1. Each run replaces the pages of the earlier run. It changes no Record.
 
-### Labelled-test sample (M3)
+### Historical labelled-test sample (M3)
+
+The sampling, labelling and scoring sections document evaluation tools. Both pilot research samples have already been used. Keep the frozen files and stored Items unchanged during M5.
 
 ```bash
 voice-archive sample --dry-run           # show the choice and the counts, write nothing
@@ -156,16 +179,28 @@ Use `--exports FILE` for Q9 if you have evidence of which Todos reached `tasks.m
 
 For an unreviewed cloud gate run, add `--write-tasks` to the score command. The score writes `tasks.md` and `exports.json` in the private State root subfolder named by `tasks_export`. Both use the same test Todos. Each line shows the model and the Span, with an audio time link when available. The list marks unsure Todos and uses the Span if the Summary line is missing or the date check flags the Item. `--tasks-weeks N` reports a sampled rate when the observation period is known. The quota sample alone leaves the actual weekly inbox volume pending.
 
-Run the local comparison first, with the cloud switch off, and save its counts before starting the approved cloud run. Use the same frozen test Record IDs with `va items --again` in both runs. Compute the SHA-256 of `name-list.txt` in the Archive root. Pass that digest with `--name-list-sha256 H` to both Items runs and both scores. This checks that the same Name list was loaded, even for clips without a matching entry. The cloud run needs the owner's approval and cloud switch. Use the cloud score to make the Q9 list and report the sampled false-positive share. The owner judges whether the volume is tolerable once there is weekly volume evidence.
+The original comparison used the same frozen Record IDs and Name list digest for local and approved cloud runs. Repeating `items --again` would replace stored Items. Keep those comparisons and exports outside the current pilot workflow.
 
-Exit 1 reports a failed extraction mark or a flagged date or time in cloud mode. Exit 2 reports unusable input. Exit 0 includes counts-only runs. The full M4 gate also needs the separate M4 tests and the owner's decision on the exported Todo volume.
+Read `extraction_mark.pass` as well as the exit code.
+
+| Example | JSON value | Exit |
+|---|---|---|
+| 19-clip Holdout with no date flags | `null` (counts only) | 0 |
+| Eligible 20-clip cloud run meets the mark, no date flags | `true` | 0 |
+| Eligible cloud run falls below the mark | `false` | 1 |
+| Unusable input, such as a missing Items run | Error on stderr | 2 |
+
+A cloud date or time flag also gives exit 1, independently of the mark. The 19-clip
+Holdout cannot receive a verdict from this command. Under [ADR 0008](docs/adr/0008-separate-todo-pass-in-items.md)
+the owner reviews the saved trial evidence, weekly Todos from both stages and review effort
+on 5 January 2027. M4 closure does not require an export.
 
 ### Items (ADR 0006)
 
 `va show` displays Event time for new Todos with one recognized fixed window at the end of the Span. Examples include `perjantaina` and `before Friday`. The display keeps the words as said beside any computed day. Relative days need a Clock check and a Recorded time without conflicts. A Todo whose Span has a soft word (for example might, would, probably; pitäisi, voisi, taidan; bych, snad) gets no Event time; docs/02 (M4) has the list. Weekdays without a deadline phrase, ambiguous numeric dates, and compound windows have limited support. The late flag uses the first Import occurrence and the recorder's checked offset within its time-change window. The Items guard drops a Summary line with a recognized time expression that the Span cannot support.
 
 ```bash
-voice-archive items --pending [--limit N]      # Records with a Transcription and no Items yet
+voice-archive items --pending --keep-unread-before 2026-12-06  # pilot queue, same cutoff as the app
 voice-archive items --again <ids>|--all        # replace stored Items (stops on a decided Item)
 voice-archive items --again --cloud-only <id>   # replace one eligible local result after a cloud success
 voice-archive local <ids>  [--off]             # keep a Record on the local model; never sent to the cloud
@@ -175,7 +210,7 @@ voice-archive local <ids>  [--off]             # keep a Record on the local mode
 
 The Todo pass (ADR 0008) is a second cloud chat after a cloud `notes2` answer that looks for Todos only. It runs only when `items.toml` has both `cloud = true` and `todo_pass = true` (off by default). It uses Privatemode `glm-5.3`, reasoning `low`, with the frozen prompt `m4-todo-span-child`; a prompt whose SHA-256 differs stops the run before any send (exit 2). It covers a Record from its first `va items` run with both switches on. Older Records get it once from the re-run below, and the labelled clips (`labels/sample.jsonl`, `labels/excluded.txt`) stay out. The pass never runs on an `items_local` Record or after a local answer. An added Todo is kept only when its Span is in the Transcription exactly as written and its Span is not already the Span of a Todo. A failed pass keeps the `notes2` Items and sets a retry mark (exit 1); `--pending` with both switches on then sends the pass alone. `show` marks each added Todo with "Todo pass glm-5.3", and `va list --lines` gives it the flag `todo pass`.
 
-The Todo-pass re-run (ADR 0008 Q12-Q17) is run once, with the owner's approval, on Records that already have Items. First run `va items --todo-rerun --dry-run --archive <Archive root>`: it needs no switch, sends nothing and writes nothing, and prints each Record id with its group and the count per group. Then `va items --todo-rerun --archive <Archive root>` (both switches on) works on two groups only:
+**Historical re-run.** The owner-approved `--todo-rerun` batch finished on 13 December 2026. Do not repeat it for pilot measurement. The command classified eligible Records into two groups (ADR 0008 Q12–Q17).
 - **add-only**: a cloud `notes2` run on the newest Transcription. Only the pass chat is sent; every stored Item stays as it is. An empty text sends nothing and gets an empty pass result.
 - **full re-run**: a `notes` run. Cloud `notes2`, then the pass. There is no local fallback: a failed `notes2` chat leaves the Record as it was, and an `unclear` answer keeps good old Items.
 
@@ -191,16 +226,41 @@ voice-archive decide <id> <item> reopen --by owner|agent --run <time>
 
 ### Tests
 
+The [GitHub Actions workflow](.github/workflows/tests.yml) checks pull requests and pushes to
+`main` in a fresh checkout. This catches missing test dependencies and launcher setup that an
+existing development environment can hide. It uses Python 3.12, Node 24 for the fake provider
+and restic 0.16.4 on Linux. No cloud accounts, GPU or model downloads are needed.
+
+To reproduce the job locally, start in a clean checkout with those tools on PATH. The first
+three commands set up the test environment. NumPy supplies the dummy model's warm-up input.
+
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -t .
-python3 scripts/mutation_check.py     # once per milestone: breaks the code on purpose; every mutant must fail a test
+python3.12 -m venv .venv
+.venv/bin/python -m pip install setuptools==80.9.0 wheel==0.45.1 numpy==2.2.6
+.venv/bin/python -m pip install --no-build-isolation --no-deps -e .
+VOICE_ARCHIVE_SKIP_REAL_ASR=1 PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t . -v
+```
+
+Omit `VOICE_ARCHIVE_SKIP_REAL_ASR` to include optional local speech tests when their
+prerequisites are installed. Run the separate mutation check once per milestone.
+
+```bash
+.venv/bin/python scripts/mutation_check.py
 ```
 
 Tests use only synthetic data, run offline, and keep the archive in a temporary folder.
 
+For a recovery drill, install restic on the test machine (0.16.4 tested). From the checkout run
+`PYTHONPATH=src .venv/bin/python -m unittest -v tests.test_restic_real`. The suite skips these tests
+if restic is missing or `VOICE_ARCHIVE_SKIP_REAL_RESTIC` is set. Check the output for skips.
+The tests use disposable local repositories. They restore a fictional Archive, verify three Records,
+run pilot counts before the first write and check that removing an Original from the copy makes
+`verify` fail. Other cases check selection across two Archive roots. Only the owner’s
+[restore-test](docs/BACKUP.md#check-the-backup) can check the actual backup.
+
 ### Known limits (M0)
 
-- The writer lock uses `fcntl` on Linux/macOS and `msvcrt` on Windows. The Windows path is not tested yet.
+- The Windows launcher starts the Linux CLI in WSL. Run `powershell.exe -NoProfile -File .\scripts\voice-archive-gui.ps1 -SelfTest` to check WSL share paths and quoting without opening the app. The Windows CI job also runs the native Python writer lock test (`msvcrt`). Linux tests exercise `fcntl` and simulate the WSL distribution name. These checks do not exercise Explorer, a real `wslpath` conversion, or locking across Windows and WSL. Use one environment for writes.
 - A repeat import counts as the same occurrence when relative path, size, mtime and hash match. Two different folders with the same relative path and mtime look the same.
 - File names are stored as the OS reports them. macOS may return different Unicode forms (NFC/NFD) for the same name.
 - Duration is read for WAV only. File mtime is End time only; its `+00:00` comes from the copying OS, not from the recorder.

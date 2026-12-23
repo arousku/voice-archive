@@ -195,6 +195,33 @@ class BackendTranscribeTests(BackendBase):
         self.assertEqual(record["processing"]["transcription"], "failed")
         self.assertEqual(record["transcriptions"], [])
 
+    def test_runtime_provenance_preserves_an_older_entry_without_a_version(self):
+        path = records.find_record_path(self.archive, HELLO)
+        with mock.patch.dict(sys.modules, {"ctranslate2": types.SimpleNamespace(__version__="4.7.2")}):
+            backend = self.backend(fake_model(), device="cpu")
+        transcribe.transcribe_records(self.archive, backend, [HELLO], again=False, notice=self.lines.append)
+        record = records.load_record(path)
+        old = record["transcriptions"][0]
+        self.assertEqual(old.pop("ctranslate2_version"), "4.7.2")
+        self.assertEqual(old["engine_version"], "9.9.9")
+        path.write_text(json.dumps(record), encoding="utf-8")
+        self.assertEqual(records.load_record(path)["transcriptions"], [old])
+
+        with mock.patch.dict(sys.modules, {"ctranslate2": types.SimpleNamespace(__version__="4.8.5")}):
+            newer = self.backend(fake_model(), device="cpu")
+        transcribe.transcribe_records(self.archive, newer, [HELLO], again=True, notice=self.lines.append)
+        first, second = records.load_record(path)["transcriptions"]
+        self.assertEqual(first, old)
+        self.assertEqual(second["ctranslate2_version"], "4.8.5")
+        self.assertEqual(second["settings"], first["settings"])
+
+    def test_missing_runtime_version_is_explicit(self):
+        for module in (None, types.SimpleNamespace(), types.SimpleNamespace(__version__=" ")):
+            with self.subTest(module=module), mock.patch.dict(sys.modules, {"ctranslate2": module}):
+                backend = self.backend(fake_model(), device="cpu")
+                entry = transcribe._entry(backend, [], SHA_HELLO, 1)
+                self.assertEqual(entry["ctranslate2_version"], "unknown")
+
     def test_entry_has_real_device_and_no_local_path(self):
         model = fake_model(fail_load=("cuda",), segments=[Seg(0.0, 1.0, "a", -0.1, 0.1)])
         out = transcribe.transcribe_records(self.archive, self.backend(model), [HELLO], again=False,

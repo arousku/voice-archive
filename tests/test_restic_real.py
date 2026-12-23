@@ -1,15 +1,20 @@
 """A few tests with real restic and a local repository in a temporary folder. Skipped without restic."""
 
+import contextlib
+import io
+import json
 import os
 import shutil
 import subprocess
 import unittest
+from datetime import datetime
 from unittest import mock
 
+from scripts import pilot_counts
 from voice_archive import archive as arch
-from voice_archive import backup, importer
+from voice_archive import asr, backup, importer, transcribe
 
-from .base import NOW, ArchiveTestCase
+from .base import NOW, SHA_ABC, SHA_HELLO, SHA_WORLD, ArchiveTestCase
 
 
 @unittest.skipUnless(shutil.which("restic"), "restic not installed")
@@ -24,6 +29,8 @@ class RealResticTests(ArchiveTestCase):
         env = mock.patch.dict(os.environ, {"RESTIC_CACHE_DIR": str(self.tmp / "restic-cache")})
         env.start()
         self.addCleanup(env.stop)
+        for key in backup.DROPPED_ENV:
+            os.environ.pop(key, None)
         subprocess.run(["restic", "-r", str(self.repo), "init", "-q"], check=True, capture_output=True,
                        env=dict(os.environ, RESTIC_PASSWORD_FILE=str(self.pw)))
         self.make("a.wav", b"abc", mtime=1_700_000_000)
@@ -81,6 +88,46 @@ class RealResticTests(ArchiveTestCase):
         code, out, err = self.run_cli("import", str(self.src), "--archive", str(restored))
         self.assertEqual(code, 0, out + err)
         self.assertTrue((restored / ".staging").is_dir())
+
+    def test_pilot_recovery_before_first_write_and_missing_original(self):
+        # A fresh restore has no lock. Exercise real Sidecars and history, then
+        # move one fictional Original out of the copy to check the failure path.
+        self.make("b.wav", b"hello")
+        self.make("c.wav", b"world")
+        importer.import_folder(self.archive, self.src, now=datetime.fromisoformat("2026-12-07T10:00:00+02:00"))
+        for folder, sha in (("labels", SHA_ABC), ("labels/round-1", SHA_HELLO)):
+            sample = self.root / folder / "sample.jsonl"
+            sample.parent.mkdir(parents=True)
+            sample.write_text(json.dumps({"id": "rec-" + sha[:16]}) + "\n")
+        backend = asr.DummyBackend(script={SHA_WORLD: []})
+        with mock.patch.object(transcribe, "_now", return_value="2026-12-07T10:01:00+02:00"):
+            [outcome] = transcribe.transcribe_records(self.archive, backend, ["rec-" + SHA_WORLD[:16]], False,
+                                                       notice=lambda _: None)
+        self.assertEqual(outcome.status, "done")
+        source = self.snapshot(self.root)
+        self.assertEqual(self.cli("backup")[0], 0)
+        restored = self.tmp / "fresh restore"
+        subprocess.run(["restic", "-r", str(self.repo), "restore", f"latest:{self.root}", "--target", str(restored)],
+                       check=True, capture_output=True, env=backup.restic_env(self.pw))
+        before = self.snapshot(restored)
+        self.assertNotIn(".lock", before)
+        code, out, _ = self.run_cli("verify", "--archive", str(restored))
+        self.assertEqual(code, 0, out)
+        self.assertIn("checked 3 record(s), 0 problem(s)", out)
+        screen = io.StringIO()
+        with mock.patch.dict(os.environ, VOICE_ARCHIVE_ROOT=str(restored), RESTIC_REPOSITORY=str(self.repo)), \
+                mock.patch.object(pilot_counts, "datetime", wraps=datetime) as clock, contextlib.redirect_stdout(screen):
+            clock.now.return_value = datetime.fromisoformat("2027-01-05T12:00:00+02:00")
+            self.assertEqual(pilot_counts.main([]), 0)
+        self.assertIn("2026-12-06\t1\t0\t0\t", screen.getvalue())
+        self.assertIn("Backup logged: unknown (no matching entry)", screen.getvalue())
+        self.assertEqual(self.snapshot(restored), before)
+        [original] = (restored / "originals").rglob(SHA_WORLD + ".*")
+        original.rename(self.tmp / "withheld-test-file")
+        code, out, _ = self.run_cli("verify", "--archive", str(restored))
+        self.assertEqual(code, 1, out)
+        self.assertIn("missing original", out)
+        self.assertEqual(self.snapshot(self.root), source)
 
     def test_restore_test_uses_this_roots_snapshot_not_the_newest_in_the_repository(self):
         # M1 review F2: restic `latest` without --path picked a newer Snapshot of another Archive root.
