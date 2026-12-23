@@ -115,6 +115,50 @@ class PilotTests(ArchiveTestCase):
         text = self.run_report()
         self.assertIn("PARTIAL", text)
         self.assertIn("uncertain Items history: 1", text)
+        self.assertIn("2026-12-06\t1\t\t\t0\t0\t0\t0\t0\t0\n", text)
+        self.assertIn("2026-12-13\t0\t\t\t0\t0\t0\t0\t0\t0\n", text)
+        self.assertIn("2026-12-20\t0\t0\t0\t", text)
+        self.assertIn("'median_seconds': 1800.0", text)
+
+    def test_missing_run_hides_even_a_nonzero_subtotal_and_later_pass(self):
+        extra = self.seed("1" * 64)
+        archive.append_change(self.archive, dict(at=RUN, command="items", record=extra["id"], items=1))
+        archive.append_change(self.archive, dict(at=PASS, command="items", record=extra["id"],
+                                                  todo_pass={"added": 1}))
+        text = self.run_report()
+        self.assertIn("2026-12-06\t2\t\t\t0\t1\t", text)
+        self.assertIn("2026-12-13\t0\t\t\t0\t", text)
+        self.assertIn("'max_seconds': 120.0", text)
+
+    def test_sidecar_without_history_keeps_independent_imports(self):
+        (self.root / "history/changes.jsonl").write_text("")
+        text = self.run_report()
+        self.assertIn("2026-12-06\t1\t\t\t0\t", text)
+        self.assertIn("2026-12-13\t0\t\t\t0\t", text)
+
+    def test_fresh_restore_never_creates_a_lock(self):
+        (self.root / ".lock").unlink()
+        before = self.snapshot(self.tmp)
+        self.assertIn("2026-12-06\t1\t1\t0\t", self.run_report())
+        self.assertEqual(self.snapshot(self.tmp), before)
+
+    def test_first_writer_during_read_discards_output_even_if_already_finished(self):
+        (self.root / ".lock").unlink()
+        original = records.record_files
+
+        def race(store):
+            with archive.writer_lock(store):
+                pass
+            return original(store)
+
+        with mock.patch.object(records, "record_files", race):
+            self.assertNotIn("Week start", self.run_report(code=1))
+
+    def test_dangling_lock_link_is_not_a_fresh_restore(self):
+        lock = self.root / ".lock"
+        lock.unlink()
+        lock.symlink_to(self.tmp / "missing")
+        self.assertNotIn("Week start", self.run_report(code=1))
 
     def test_missing_and_damaged_data_never_echoed(self):
         self.assertIn("unknown", self.run_report())
