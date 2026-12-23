@@ -1,16 +1,22 @@
 # Backup
 
 Owner tasks for the restic backup to pCloud (ADR 0003). Recovery steps, the Recovery kit and the password file rules are in `docs/RECOVERY.md`.
-The restic commands below need the shell setup from `docs/RECOVERY.md` first (`RESTIC_PASSWORD_FILE` and `R`).
+For an existing installation, skip first-time setup. In the WSL shell, activate the
+checkout's virtual environment and confirm `VOICE_ARCHIVE_ROOT` points to the intended Archive.
+The commands below use the plain CLI. If you have a custom repository, State root or password
+file, keep those settings consistent for backup, testing and pilot counts.
 
 ## First-time setup (owner runs these)
+
+Only for a new repository. For an existing backup, use the existing password from the
+[Recovery kit](RECOVERY.md). Stop on any error. Never regenerate an existing password.
 
 ```bash
 sudo apt install restic rclone          # restic 0.16.4, rclone 1.60.1 tested
 rclone config                           # new remote "pcloud", type pcloud, choose the EU region; browser login
 mkdir -p ~/.config/voice-archive && chmod 700 ~/.config/voice-archive
 # write a long random password into the file, then store it in Bitwarden at once:
-( umask 077; openssl rand -base64 32 > ~/.config/voice-archive/restic-password )
+( set -C; umask 077; openssl rand -base64 32 > ~/.config/voice-archive/restic-password )
 export RESTIC_PASSWORD_FILE=~/.config/voice-archive/restic-password
 restic -r rclone:pcloud:voice-archive-restic init
 ```
@@ -26,12 +32,17 @@ voice-archive backup --archive "$VOICE_ARCHIVE_ROOT"
 The command uses the repository and the password file (see Secrets on the PC in `docs/RECOVERY.md`). `--repo` and `--password-file` (or `RESTIC_REPOSITORY` and `RESTIC_PASSWORD_FILE`) change them.
 It takes the Archive write lock, so it stops if an `import` runs.
 
-On failure the command prints **NOT REMOTELY PROTECTED** and exits non-zero. Nothing is deleted. Fix the cause and run it again.
-One failure prints "snapshot … was made, but the backup log was not written". The Snapshot exists, but `list` and `import` do not show it. Fix the State root (`~/.local/state/voice-archive`) and run `backup` again.
+Check the exit status. **NOT REMOTELY PROTECTED** means the backup failed. Nothing is deleted. Fix the cause and run it again.
+A different nonzero result warns that the Snapshot was made but the backup log was not written. The Snapshot exists, but `list` and `import` do not show it. Fix the State root (`VOICE_ARCHIVE_STATE`, default `~/.local/state/voice-archive`) and run `backup` again.
 
 The first backup to pCloud can take hours. The command shows no progress until restic ends. Do not stop it with Ctrl-C: that can leave a stale lock in the repository (see Problems in `docs/RECOVERY.md`).
 
 ## Check the backup
+
+The owner runs this check on the PC. It uses the newest Snapshot for the exact Archive
+root in the selected repository. This can differ from the last successful backup in the
+local log. A failed backup can leave an incomplete Snapshot. Record the reference tested
+and check the exit code. Keep all identifiers and output local.
 
 ```bash
 voice-archive restore-test --archive "$VOICE_ARCHIVE_ROOT"
