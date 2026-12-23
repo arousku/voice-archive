@@ -289,6 +289,12 @@ class ReadingSelectionTests(ReadingBase):
 
 
 class ReadingWslTests(ReadingBase):
+    def test_unc_path_preserves_unicode_and_spaces(self):
+        page = self.tmp / "Ääni Praha" / "červen.html"
+        with mock.patch.dict(os.environ, {"WSL_DISTRO_NAME": "Ubuntu-24.04"}):
+            expected = "\\\\wsl.localhost\\Ubuntu-24.04\\" + "\\".join(self.tmp.parts[1:])
+            self.assertEqual(reading.windows_path(page), expected + "\\Ääni Praha\\červen.html")
+
     def test_windows_path_only_under_wsl(self):
         self.transcribe_both()
         with mock.patch.dict(os.environ, {"WSL_DISTRO_NAME": "Ubuntu"}):

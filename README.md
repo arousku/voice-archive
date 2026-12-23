@@ -225,7 +225,7 @@ run pilot counts before the first write and check that removing an Original from
 
 ### Known limits (M0)
 
-- The writer lock uses `fcntl` on Linux/macOS and `msvcrt` on Windows. The Windows path is not tested yet.
+- The Windows launcher starts the Linux CLI in WSL. Run `powershell.exe -NoProfile -File .\scripts\voice-archive-gui.ps1 -SelfTest` to check WSL share paths and quoting without opening the app. The Windows CI job also runs the native Python writer lock test (`msvcrt`). Linux tests exercise `fcntl` and simulate the WSL distribution name. These checks do not exercise Explorer, a real `wslpath` conversion, or locking across Windows and WSL. Use one environment for writes.
 - A repeat import counts as the same occurrence when relative path, size, mtime and hash match. Two different folders with the same relative path and mtime look the same.
 - File names are stored as the OS reports them. macOS may return different Unicode forms (NFC/NFD) for the same name.
 - Duration is read for WAV only. File mtime is End time only; its `+00:00` comes from the copying OS, not from the recorder.

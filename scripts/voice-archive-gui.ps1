@@ -17,6 +17,14 @@ function Resolve-Checkout([string]$Folder) {
 if ($SelfTest) {
     $location = Resolve-Checkout '\\wsl.localhost\Ubuntu\home\tester\Voice Archive\scripts'
     if ($location.Distro -ne 'Ubuntu' -or $location.Repo -ne '/home/tester/Voice Archive') { throw 'Checkout path' }
+    # Keep the script readable by Windows PowerShell 5.1 regardless of code page.
+    $name = ([string][char]0x00C4) + ([char]0x00E4) + 'ni ' + ([char]0x010D) + 'erven'
+    $legacy = Resolve-Checkout ('\\wsl$\Ubuntu-24.04\home\tester\' + $name + '\scripts')
+    if ($legacy.Distro -ne 'Ubuntu-24.04' -or $legacy.Repo -cne "/home/tester/$name") { throw 'WSL share' }
+    if ((Quote-Argument $legacy.Repo) -cne ('"/home/tester/' + $name + '"')) { throw 'Unicode path' }
+    $rejected = $false
+    try { $null = Resolve-Checkout 'C:\Voice Archive\scripts' } catch { $rejected = $true }
+    if (-not $rejected) { throw 'Expected a WSL checkout' }
     if ((Quote-Argument '--distribution') -ne '--distribution') { throw 'WSL switch quoting' }
     if ((Quote-Argument 'C:\my clips\') -ne '"C:\my clips\\"') { throw 'Folder quoting' }
     if ((Quote-Argument 'a"b') -ne '"a\"b"') { throw 'Quote escaping' }
