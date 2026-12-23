@@ -1,0 +1,54 @@
+name: Voice Archive tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install test dependencies and the local launcher
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install setuptools==80.9.0 wheel==0.45.1 numpy==2.2.6
+          .venv/bin/python -m pip install --no-build-isolation --no-deps -e .
+          test -x .venv/bin/voice-archive
+      - name: Install restic for local recovery drills
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/restic/restic/releases/download/v0.16.4/restic_0.16.4_linux_amd64.bz2 -o restic.bz2
+          echo '3d4d43c169a9e28ea76303b1e8b810f0dcede7478555fdaa8959971ad499e324  restic.bz2' | sha256sum --check
+          mkdir -p va-tools
+          bzip2 -dc restic.bz2 > va-tools/restic
+          chmod +x va-tools/restic
+          echo "$RUNNER_TEMP/va-tools" >> "$GITHUB_PATH"
+      - name: Run the offline suite and require real restic coverage
+        shell: bash
+        env:
+          VOICE_ARCHIVE_SKIP_REAL_ASR: '1'
+          PYTHONPATH: src
+        run: |
+          restic version
+          .venv/bin/python -m unittest discover -s tests -t . -v 2>&1 | tee "$RUNNER_TEMP/unittest.log"
+          grep -E '^test_pilot_recovery_before_first_write_and_missing_original .* ok$' "$RUNNER_TEMP/unittest.log"
+          if grep -E 'tests[.]test_restic_real.* skipped ' "$RUNNER_TEMP/unittest.log"; then
+            echo '::error::A local restic test was skipped'
+            exit 1
+          fi

@@ -191,9 +191,26 @@ voice-archive decide <id> <item> reopen --by owner|agent --run <time>
 
 ### Tests
 
+The [GitHub Actions workflow](.github/workflows/tests.yml) checks pull requests and pushes to
+`main` in a fresh checkout. This catches missing test dependencies and launcher setup that an
+existing development environment can hide. It uses Python 3.12, Node 24 for the fake provider
+and restic 0.16.4 on Linux. No cloud accounts, GPU or model downloads are needed.
+
+To reproduce the job locally, start in a clean checkout with those tools on PATH. The first
+three commands set up the test environment. NumPy supplies the dummy model's warm-up input.
+
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -t .
-python3 scripts/mutation_check.py     # once per milestone: breaks the code on purpose; every mutant must fail a test
+python3.12 -m venv .venv
+.venv/bin/python -m pip install setuptools==80.9.0 wheel==0.45.1 numpy==2.2.6
+.venv/bin/python -m pip install --no-build-isolation --no-deps -e .
+VOICE_ARCHIVE_SKIP_REAL_ASR=1 PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t . -v
+```
+
+Omit `VOICE_ARCHIVE_SKIP_REAL_ASR` to include optional local speech tests when their
+prerequisites are installed. Run the separate mutation check once per milestone.
+
+```bash
+.venv/bin/python scripts/mutation_check.py
 ```
 
 Tests use only synthetic data, run offline, and keep the archive in a temporary folder.

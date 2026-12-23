@@ -4,7 +4,7 @@ Milestone: M5 real-use pilot started 2026-12-06. First review 2027-01-05. See th
 On Windows, double-click `scripts/Voice Archive.cmd` to use the existing workflow in one window.
 
 **High-priority follow-up — M4.** It closes on its gate alone (docs/02); `tasks.md`, `.ics`, sync and handoff states wait for the pilot review.
-Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
+Tests: set up .venv in each checkout per README. `mkdir -p /dev/shm/va-test && TMPDIR=/dev/shm/va-test PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -t .`
 
 ## Next
 0. M5 #37–40 open. Owner on the PC, in WSL from the checkout while idle: `PYTHONPATH=src .venv/bin/python -B scripts/pilot_counts.py --private`. Keep output local. Record review time, usefulness, misses, playback times, voluntary opens, late Todos and unlogged failures separately. Check the latest backup against the last tested Snapshot. Review on 5 January (#41).
@@ -20,6 +20,7 @@ Tests (4 `tests/test_va.py` launcher tests fail in a worktree: no .venv): `mkdir
 - Backup, language, Correction and WER decisions: docs/LOG.md, ADR 0003-0005.
 
 ## Open gaps
+- #52: confirm the first GitHub Actions run includes the real local restic drill. #40 stays with the owner.
 - Long Unclear Records: passage trial caught 10 of 12 readable Memory Labels but added unsupported Memories. Proposed offline replay in the extraction-quality plan needs separate text review approval.
 - Event time known limits (docs/02): ranges, unchecked clock, `saattaa` as "to escort", one-hour doubt past a clock change. Stored Summary lines are not re-checked for noon.
 - Todo pass: `va score` task lines label each Todo with the run model (labelled clips only, which get no pass).
