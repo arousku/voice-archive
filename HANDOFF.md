@@ -9,16 +9,16 @@ Tests: set up .venv in each checkout per README. `mkdir -p /dev/shm/va-test && T
 ## Next
 0. M5 #37–40 open. Owner on the PC, in WSL from the checkout while idle: `PYTHONPATH=src .venv/bin/python -B scripts/pilot_counts.py --private`. Keep output local. Record review time, usefulness, misses, playback times, voluntary opens, late Todos and unlogged failures separately. Check the latest backup against the last tested Snapshot. Review on 5 January (#41).
 1. **M4**: end review done, four findings fixed (LOG 2026-12-13). `todo_pass = true` since 2026-12-13; re-run done. Open: the owner judges the M4 gate at the 2027-01-05 pilot review (friction included) and closes the trial work with a LOG line (ADR 0008 H7).
-2. `va review` (ADR 0007 APPROVED): R1, A1, A2, R3 merged (LOG 2026-12-04). R2 page parked.
-3. Items: `notes2` is the default (ADR 0005 (r); PR #4, 9036688). Memo/memory fault CLOSED: (s) `notes3` FAILED; wrong types get fixed with `va decide` (ADR 0007). `notes3` stays in the code, unused.
-4. Scene Items (ADR 0005 (o)): tuning trial FAILED (LOG 2026-12-03). No holdout run. ROVER: CLOSED ((q) FAIL).
-5. #40: last documented backup 2026-12-13. Last documented restore-test passed 2026-12-11 on an earlier Snapshot. Owner to compare current local evidence for the same Archive root and repository. `cloud` remains true by owner request.
+2. #40: last documented backup 2026-12-13. Last documented restore-test passed 2026-12-11 on an earlier Snapshot. Owner to compare current local evidence for the same Archive root and repository. `cloud` remains true by owner request.
+3. R2 review page parked. Keep `notes2` and use `va decide` for wrong types (ADRs 0005 and 0007).
 
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed again 2026-12-11 (ADR 0005 (aa)-(ae): Chirp 3, Gemini, OpenAI, Soniox all fail); Whisper large-v3 stays.
 - Backup, language, Correction and WER decisions: docs/LOG.md, ADR 0003-0005.
 
 ## Open gaps
+- #57 [privacy audit](docs/research/privacy-data-flows-2026-12-23.md). Prioritize local HTTP proxy bypass, changes to local flags between chats and State root overlap with backups. Also review Name list overmatching, diagnostic text and allowed cloud models.
+- #58 [family privacy](docs/research/family-privacy-2026-12-23.md). Owner decisions pending on consent, access, objections and succession. Legal questions separate. No policy changes.
 - Long Unclear Records: passage trial caught 10 of 12 readable Memory Labels but added unsupported Memories. Proposed offline replay in the extraction-quality plan needs separate text review approval.
 - Event time known limits (docs/02): ranges, unchecked clock, `saattaa` as "to escort", one-hour doubt past a clock change. Stored Summary lines are not re-checked for noon.
 - Todo pass: `va score` task lines label each Todo with the run model (labelled clips only, which get no pass).

@@ -12,7 +12,7 @@ from unittest import mock
 
 from scripts import pilot_counts
 from voice_archive import archive as arch
-from voice_archive import asr, backup, importer, transcribe
+from voice_archive import asr, backup, importer, local, records, transcribe
 
 from .base import NOW, SHA_ABC, SHA_HELLO, SHA_WORLD, ArchiveTestCase
 
@@ -52,6 +52,23 @@ class RealResticTests(ArchiveTestCase):
         self.assertTrue(any(p.startswith("originals/sha256/") and p.endswith(".wav") for p in inside))
         self.assertTrue(any(p.startswith("records/") and p.endswith(".json") for p in inside))
         self.assertFalse([p for p in inside if p.startswith((".staging", ".lock"))])
+
+    def test_local_record_is_backed_up_but_separate_state_is_outside_the_snapshot(self):
+        [path] = records.record_files(self.archive)
+        local.set_local(self.archive, [path.stem])
+        self.state.mkdir(exist_ok=True)
+        (self.state / "privatemode.key").write_text("fictional-key-marker")
+        (self.state / "cloud-sends.jsonl").write_text("{}\n")
+        code, out, err = self.cli("backup")
+        self.assertEqual(code, 0, out + err)
+        env = dict(os.environ, RESTIC_PASSWORD_FILE=str(self.pw))
+        repo = ["restic", "-r", str(self.repo)]
+        listing = subprocess.run(repo + ["ls", "latest"], check=True, capture_output=True, text=True, env=env)
+        self.assertNotIn("privatemode.key", listing.stdout)
+        self.assertNotIn("cloud-sends.jsonl", listing.stdout)
+        self.assertIn("/originals/sha256/", listing.stdout)
+        snapshot = subprocess.run(repo + ["dump", "latest", str(path)], check=True, capture_output=True, env=env)
+        self.assertIs(json.loads(snapshot.stdout)["processing"]["items_local"], True)
 
     def test_restore_test_uses_the_newer_of_two_snapshots(self):
         self.assertEqual(self.cli("backup")[0], 0)
