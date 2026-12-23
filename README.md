@@ -43,6 +43,7 @@ The user's Kodak VRC550 is the primary recorder. Short Finnish voice recordings 
 - `docs/04_TESTS_AND_ACCEPTANCE.md` — realistic synthetic Finnish cases and test plan.
 - `docs/05_DECISIONS_AND_RISKS.md` — working decisions and unresolved spikes.
 - `docs/06_OPTIONAL_S24_UPCLOUD.md` — deferred mobile source, encrypted relay and wake strategies.
+- [Privacy audit](docs/research/privacy-data-flows-2026-12-23.md) — where audio and text go, what local mode covers and which gaps were reproduced.
 - `prompts/START_IMPLEMENTATION.md` — first agent prompt; intentionally narrow.
 - `examples/record_example.json` — example sidecar format, **illustrative and not frozen**.
 
