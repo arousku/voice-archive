@@ -12,6 +12,8 @@ Tests: set up .venv in each checkout per README. `mkdir -p /dev/shm/va-test && T
 2. #40: last documented backup 2026-12-13. Last documented restore-test passed 2026-12-11 on an earlier Snapshot. Owner to compare current local evidence for the same Archive root and repository. `cloud` remains true by owner request.
 3. R2 review page parked. Keep `notes2` and use `va decide` for wrong types (ADRs 0005 and 0007).
 
+Post-pilot proposals: docs/02, “Post-pilot considerations”. Not commitments.
+
 ## Decisions
 - Privatemode GLM-5.3-Flash, reasoning `none`, Name list; fallback qwen3:14b. First cloud run 2026-12-03: 3 Records, attestation ok, DPA EEA wording accepted. ASR search closed again 2026-12-11 (ADR 0005 (aa)-(ae): Chirp 3, Gemini, OpenAI, Soniox all fail); Whisper large-v3 stays.
 - Backup, language, Correction and WER decisions: docs/LOG.md, ADR 0003-0005.

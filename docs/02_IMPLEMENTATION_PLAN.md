@@ -158,6 +158,29 @@ During ordinary use, record the time from looking for a known moment to hearing 
 - Return path for alert candidates requires actual phone-side acceptance/scheduling and delivery tests; 'uploaded' or 'processed' is not 'reminder set'.
 - Only after user-reviewed payload and attestation/provenance testing: optional confidential remote AI adapter. Not required.
 
+## Post-pilot considerations (proposals, not commitments)
+
+Recorded 2026-12-27 against baseline `6a2bf0df`. Nothing here starts before the 2027-01-05 review. A change to an ADR needs a separate decision.
+
+1. **Labelled Records before a bulk ASR rebuild.** Block reruns on labelled Records until evaluation Labels pin a Transcription or use anchors in audio milliseconds. A Label line stores a Transcription id today, but `va labels` and `va score` require it to be the newest one. A rerun therefore makes frozen Labels stale.
+2. **Audio removal.** Revisit the eventual removal in [ADR 0002](adr/0002-audio-removed-only-after-verified-transcript.md). Retranscription over several years needs recoverable Originals. Removal is not built.
+3. **Durable data and model output.** Layer 1 (Originals and source facts) and Layer 3 (human or agent decisions) are durable. Layer 2 is model output. Where a Sidecar mixes them, consider separating durable Corrections, Item decisions and device metadata from Layer 2. Labels and Clock checks already have their own files. Include Labels and device metadata in backup reminders and restore tests. The reminder already watches device files, but not Labels. The restore test does not compare either with the live Archive.
+4. **Safe rebuild.**
+   - Write an immutable run manifest (a new file, not the Sidecar) for each (`clip_id`, `run_id`) pair. `clip_id` means the Record id.
+   - Build in a shadow location first, and keep a rollback.
+   - Use spans in audio milliseconds as the primary spans.
+   - Let Stage 2 (Item extraction) accept a chosen Transcription or Correction as an optional input.
+   - Add a lock for each stage.
+   - Keep an edited type and Summary line on reopen. Today reopen restores the model's values, and the edited Summary line is lost. This needs an [ADR 0007](adr/0007-item-review.md) change.
+   - Freeze historical Todos when an Item decision is made (Freeze-on-Triage), so that a rebuild does not replace them.
+5. **Second recorder.** A second recorder triggers a thin Stage 0 (ingest) adapter into the same pipeline. Give each `device_id` a profile for the timestamp format and the Clock check offset ([ADR 0001](adr/0001-device-clock-offset-not-zone-rules.md)); zone rules would need a new decision. Detect the codec with `ffprobe`, not by the extension alone. Add an optional `decode_channel_mode` and a browser cache for Layer 2 data only if needed.
+6. **Audio timing: closed for the current recorder only** (Researcher, 2026-12-27; reported, not probed again here).
+   - Evidence: a synthetic 30-minute `ffmpeg` timing test (Path A), and reported `ffprobe` results.
+   - Format: MP3 (MPEG-2 Layer III), 16 kHz stereo, strict 160 kbps CBR, uniform 720-byte frames, no Xing/LAME header.
+   - No VBR drift concern, and no offset math for each codec.
+   - Recommended: match spans by overlap with a ±500 ms tolerance, and start playback about 300–500 ms early (preroll).
+   - A different recorder needs its own check.
+
 ## Original M0 assignment (historical)
 
 The current milestone is M5. See [HANDOFF.md](../HANDOFF.md) for active work and owner decisions.
