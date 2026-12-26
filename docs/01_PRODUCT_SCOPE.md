@@ -2,7 +2,7 @@
 
 ## User situation (as understood at handoff)
 
-- Primary capture: Kodak VRC550, generally several 5–10-second voice memos per day, sometimes longer. Content often Finnish; occasional English/code-switching and potentially a child's direct speech. **Actual Kodak output format, USB behavior, clock accuracy and ASR quality remain unverified** until tested on the user's device.
+- Primary capture: Kodak VRC550, generally several 5–10-second voice memos per day, sometimes longer. Content often Finnish; occasional English/code-switching and potentially a child's direct speech. **Actual Kodak output format, USB behavior, clock accuracy and ASR quality remain unverified** until tested on the user's device. Update 2026-12-27: [U-01](05_DECISIONS_AND_RISKS.md#decision-log-d--decided-u--unresolved) is closed for the output format and file names of the current recorder; USB behaviour and long-term clock accuracy remain unverified.
 - Processing host: user's own Windows 11 Pro desktop; Intel i5-9600K, 16 GB RAM, RTX 3060 12 GB, around 200 GB SSD headroom. Work-owned Apple laptop must not be used as a personal AI host by default.
 - Privacy: original audio stays local; encrypted pCloud off-site backup is acceptable. Cloud LLM processing, if ever used, requires viewing and explicitly approving the exact outgoing content and provider/security details. Confidential compute is an **optional future evaluation**, not a promise.
 - Portability: archive must be readable and migratable 10–20 years later on Windows, Linux or macOS, independently of any currently popular PKM application.

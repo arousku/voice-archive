@@ -22,7 +22,7 @@
 | D-06 | D | Existing Google Calendar may receive *user-confirmed* drafts; no blind writes | M4 calendar handoff test |
 | D-07 | D | No EGM plugin for M1 (was U-09). Use a manual fresh-session review at the end of M1. | M1 end review |
 | D-08 | D | Voikko not used; the guard keeps a hand-written stem list. Reason: system library dependency and word-sense ambiguity (kuusi = six or spruce). Revisit only if the stem list fails on new clips. | Guard results on new clips |
-| U-01 | U | Actual Kodak file format, filenames, metadata timestamps, charging/USB access | Inspect a user-selected *nonprivate* short test recording locally |
+| U-01 | D | Closed 2026-12-27 for the current Kodak VRC550 only. Format: MP3 (MPEG-2 Layer III), 16 kHz stereo, 160 kbps CBR (Researcher, 2026-12-27; reported, not probed again; [plan](02_IMPLEMENTATION_PLAN.md#post-pilot-considerations-proposals-not-commitments)). File name: `DDMMYYYYHHMMSS`, local start time with no zone ([ADR 0001](adr/0001-device-clock-offset-not-zone-rules.md)). File mtime: End time only; its zone comes from the copying OS. Real files from the recorder are imported ([LOG](LOG.md), 2026-11-03 and 2026-11-16). | Still unverified: charging, USB behaviour, embedded metadata timestamps and long-term clock accuracy. A different recorder needs its own check. |
 | U-02 | U | GPU/CPU transcription backend accuracy and speed on colloquial Finnish | M2 measurements |
 | U-03 | U | Obsidian vs local browser daily UX | M3 synthetic vault pilot |
 | U-04 | U | How often Kodak is imported; how late reminders arrive | Real pilot |
