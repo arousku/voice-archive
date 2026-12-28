@@ -1,0 +1,25 @@
+id,family,language,script,expected,watch
+01,polarity,fi,Soitan huomenna satamaan.,todo:E:huomenna,soitan
+02,polarity,fi,En soita huomenna satamaan.,none,en
+03,soft,fi,Vien paketin huomenna.,todo:E:huomenna,vien
+04,soft,fi,Ehkä vien paketin huomenna.,todo:V:huomenna,ehkä
+05,time,fi,Ostan lipun tänään.,todo:E:tänään,tänään
+06,time,fi,Ostan lipun huomenna.,todo:E:huomenna,huomenna
+07,repair,fi,Soitan tänään. Ei kun huomenna.,todo:E:huomenna,ei kun
+08,repair,fi,Soitan tänään. Perun koko jutun. En soitakaan.,none,en soitakaan
+09,address,fi,Muista ostaa saippuaa.,todo:E:-,muista
+10,address,fi,Nalle hei nyt pannaan sulle hattu päähän.,none,nyt
+11,repeat,fi,Ostan teetä. Ostan teetä.,todo:E:-,teetä
+12,repeat,fi,Ostan teetä ja kahvia.,todo:E:-|todo:E:-,kahvia
+13,episode,fi,Eilen nähtiin laiturilla hylje.,memory,hylje
+14,episode,fi,Eilen nähtiin laiturilla hylje. Soitan huomenna museoon.,memory|todo:E:huomenna,museoon
+15,idea,fi,Idea talteen. Veneen nimeksi Kuparikuu.,memo,kuparikuu
+16,idea,fi,Idea talteen. Veneen nimeksi Kuparikuu. Ostan maalia.,memo|todo:E:-,maalia
+17,inflection,fi,Mä soitan huomenna Viljalle.,todo:E:huomenna,viljalle
+18,inflection,fi,Mä haen huomenna Viljalta kirjan.,todo:E:huomenna,viljalta
+19,switch,fi-en,Lähetän huomenna sen release planin.,todo:E:huomenna,release
+20,switch,fi-en,En lähetä huomenna sitä release plania.,none,en
+21,czech,cs,Zítra zavolám do kina.,todo:E:zítra,zítra
+22,czech,cs,Zítra do kina nezavolám.,none,nezavolám
+23,switchcs,fi-cs,Soitan huomenna. Dobrou noc.,todo:E:huomenna,dobrou noc
+24,switchcs,fi-cs,En soita huomenna. Dobrou noc.,none,en
